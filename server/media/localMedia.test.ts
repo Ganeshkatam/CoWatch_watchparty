@@ -14,6 +14,7 @@ import {
   type ServerLocalMediaManifest,
 } from "./local/LocalMediaSession.ts";
 import { LocalMediaSignaling } from "./local/LocalMediaSignaling.ts";
+import { RoomSignalingCoordinator } from "../room/roomSignalingCoordinator.ts";
 
 class MockDatabase {
   public queries: { sql: string; params: any[] }[] = [];
@@ -564,12 +565,203 @@ async function runLocalMediaServerTests() {
   assert(failingSignaling.broadcasts.length === 0, "Case 27.3: Signaling broadcast strictly suppressed on persistence failure");
   console.log("  PASS [Case 27: DB persistence failure triggers atomic rollback and suppresses broadcast]");
 
+  // Case 28: P0-1 & P0-2 Fail-closed signaling & strict payload validation via RoomSignalingCoordinator
+  {
+    const emittedEvents: Array<{ target: string; event: string; payload: any }> = [];
+    const mockIo = {
+      of: () => ({
+        to: (targetSocketId: string) => ({
+          emit: (event: string, payload: any) => {
+            emittedEvents.push({ target: targetSocketId, event, payload });
+          },
+        }),
+        emit: () => {},
+        sockets: new Map(),
+      }),
+    };
+    const coordDb = new MockDatabase();
+    const coordSignaling = new LocalMediaSignaling(mockIo.of() as any);
+    const coordAuthority = new LocalMediaAuthority(coordDb as any, coordSignaling);
+
+    const senderSocket: any = { id: "sock_sender", clientId: "peer_sender", uid: "uid_sender", emit: () => {} };
+    const targetSocket: any = {
+      id: "sock_target",
+      clientId: "peer_target",
+      uid: "uid_target",
+      emit: (event: string, payload: any) => {
+        emittedEvents.push({ target: "direct:" + event, event, payload });
+      },
+    };
+    const socketMap: Record<string, any> = {
+      peer_sender: senderSocket,
+      peer_target: targetSocket,
+    };
+
+    const coordinator = new RoomSignalingCoordinator({
+      roomId: "room_p0_sig",
+      getRoomUuid: () => "11111111-1111-4111-8111-111111111111",
+      io: mockIo as any,
+      roster: [],
+      socketIdMap: { peer_sender: "sock_sender", peer_target: "sock_target" },
+      findSocket: (cid: string) => socketMap[cid],
+      getRosterForApp: () => [],
+      buildAuthorizationContext: () => ({} as any),
+      setMediaSource: () => {},
+      localMediaAuthority: coordAuthority,
+    });
+
+    coordinator.registerPeer("peer_sender", "uid_sender", "sock_sender");
+    coordinator.registerPeer("peer_target", "uid_target", "sock_target");
+
+    // 28.1 No active session -> must fail closed (never emit CMD_LOCAL_MEDIA_SIGNAL or LOCAL_MEDIA_SIGNAL)
+    coordinator.handleLocalMediaSignal(senderSocket, {
+      mediaId: "media_p0_1",
+      toPeerId: "peer_target",
+      signal: { sdp: "offer" },
+      epoch: 1,
+    });
+    assert(emittedEvents.length === 0, "Case 28.1: Unannounced session signal must fail closed");
+
+    // Announce valid session
+    await coordAuthority.announceSession("room_p0_sig", "uid_sender", true, {
+      ...baseManifest,
+      mediaId: "media_p0_1",
+      roomId: "room_p0_sig",
+    }, "peer_sender");
+    emittedEvents.length = 0;
+
+    // 28.2 Invalid payloads must all be rejected fail-closed
+    const invalidPayloads: any[] = [
+      null,
+      [],
+      { mediaId: "", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1 }, // empty mediaId
+      { toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1 }, // missing mediaId
+      { mediaId: "wrong_media", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1 }, // wrong mediaId
+      { mediaId: "media_p0_1", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 2 }, // wrong epoch
+      { mediaId: "media_p0_1", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1.5 }, // fractional epoch
+      { mediaId: "media_p0_1", toPeerId: "peer_target", signal: { sdp: "x" } }, // missing epoch
+      { mediaId: "media_p0_1", toPeerId: "peer_sender", signal: { sdp: "x" }, epoch: 1 }, // self-signal
+      { mediaId: "media_p0_1", fromPeerId: "peer_spoof", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1 }, // spoofed fromPeerId
+      { mediaId: "media_p0_1", roomId: "wrong_room", toPeerId: "peer_target", signal: { sdp: "x" }, epoch: 1 }, // wrong roomId
+      { mediaId: "media_p0_1", toPeerId: "peer_target", signal: null, epoch: 1 }, // null signal
+      { mediaId: "media_p0_1", toPeerId: "peer_target", signal: ["bad"], epoch: 1 }, // array signal
+    ];
+    for (const bad of invalidPayloads) {
+      coordinator.handleLocalMediaSignal(senderSocket, bad);
+    }
+    assert(emittedEvents.length === 0, `Case 28.2: All invalid signal payloads must fail closed, got ${emittedEvents.length}`);
+
+    // 28.3 Spoofed socket id/uid rejected fail-closed
+    coordinator.handleLocalMediaSignal({ id: "sock_evil", clientId: "peer_sender", uid: "uid_sender" } as any, {
+      mediaId: "media_p0_1",
+      toPeerId: "peer_target",
+      signal: { sdp: "offer" },
+      epoch: 1,
+    });
+    assert(emittedEvents.length === 0, "Case 28.3: Spoofed socket.id must fail closed");
+
+    // 28.4 Valid signal with canonical roomUuid relays via LOCAL_MEDIA_SIGNAL
+    coordinator.handleLocalMediaSignal(senderSocket, {
+      roomId: "11111111-1111-4111-8111-111111111111",
+      mediaId: "media_p0_1",
+      toPeerId: "peer_target",
+      signal: { sdp: "offer" },
+      epoch: 1,
+    });
+    assert(emittedEvents.length === 1, "Case 28.4: Valid signal relays exactly once");
+    assert(emittedEvents[0].event === "LOCAL_MEDIA_SIGNAL", "Case 28.4: Relays via LOCAL_MEDIA_SIGNAL");
+    assert(emittedEvents[0].target === "direct:LOCAL_MEDIA_SIGNAL", "Case 28.4: Relays to verified target socket");
+  }
+  console.log("  PASS [Case 28: Fail-closed signaling and strict payload validation]");
+
+  // Case 29: P0-3 Atomic session replacement preserves prior session on DB failure & serializes concurrent replacements
+  {
+    let failMediaV2Fail = false;
+    let failMediaV3Fail = false;
+    let queryDelayMs = 0;
+    let queryCount = 0;
+    const atomicDb = {
+      query: async (_sql: string, params: any[] = []) => {
+        queryCount++;
+        const callIndex = queryCount;
+        if (queryDelayMs > 0) {
+          await new Promise((r) => setTimeout(r, queryDelayMs));
+        }
+        // Fail specific calls based on media filename ($5 is params[4]) or flags
+        if ((failMediaV2Fail && callIndex === 2) || (failMediaV3Fail && callIndex === 4)) {
+          throw new Error("SIMULATED_DB_FAILURE");
+        }
+        return { rows: [] };
+      },
+    };
+    const atomicSignaling = new MockSignaling();
+    const atomicAuthority = new LocalMediaAuthority(atomicDb as any, atomicSignaling as any);
+
+    // 29.1 Establish initial active session v1 (callIndex = 1)
+    const v1 = await atomicAuthority.announceSession("room_atomic", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_v1",
+      roomId: "room_atomic",
+    }, "peer_host_1");
+    assert(v1 !== null && v1.isActive(), "Case 29.1: Initial session v1 established");
+    atomicAuthority.registerPeer("room_atomic", "host_1", "peer_host_1", "sock_host_1");
+    atomicAuthority.registerPeer("room_atomic", "user_2", "peer_2", "sock_2");
+    atomicSignaling.clear();
+
+    // 29.2 Replacement v2 fails DB persistence (callIndex = 2) -> v1 must remain active and signaling intact
+    failMediaV2Fail = true;
+    const v2Failed = await atomicAuthority.announceSession("room_atomic", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_v2_fail",
+      roomId: "room_atomic",
+    }, "peer_host_1");
+    assert(v2Failed === null, "Case 29.2: Failed replacement returns null");
+    assert(atomicAuthority.getSession("room_atomic")?.mediaId === "media_v1", "Case 29.2: Previous session v1 preserved");
+    assert(atomicAuthority.getSession("room_atomic")?.isActive() === true, "Case 29.2: Previous session v1 remains ACTIVE");
+    assert(atomicSignaling.broadcasts.length === 0, "Case 29.2: No broadcast on failed replacement");
+
+    const v1SignalOk = atomicAuthority.handleSignalRelay(
+      { id: "sock_host_1", uid: "host_1" },
+      "sock_2",
+      { roomId: "room_atomic", fromPeerId: "peer_host_1", toPeerId: "peer_2", signal: { sdp: "ok" }, epoch: 1 },
+      "media_v1"
+    );
+    assert(v1SignalOk === true, "Case 29.2: Signaling for preserved v1 session still works");
+
+    // 29.3 Concurrent replacement: v2 (callIndex = 3, slow, succeeds) vs v3 (callIndex = 4, fails) -> v2 must win and remain active
+    failMediaV2Fail = false;
+    failMediaV3Fail = true;
+    queryDelayMs = 30;
+    const p2 = atomicAuthority.announceSession("room_atomic", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_v2_ok",
+      roomId: "room_atomic",
+    }, "peer_host_1");
+
+    const p3 = atomicAuthority.announceSession("room_atomic", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_v3_fail",
+      roomId: "room_atomic",
+    }, "peer_host_1");
+
+    const [res2, res3] = await Promise.all([p2, p3]);
+    assert(res2 !== null, "Case 29.3: v2 succeeded");
+    assert(res3 === null, "Case 29.3: v3 failed");
+    assert(atomicAuthority.getSession("room_atomic")?.mediaId === "media_v2_ok", "Case 29.3: v2 preserved after subsequent concurrent failure");
+    assert(v1!.isActive() === false, "Case 29.3: Replaced v1 session terminated");
+  }
+  console.log("  PASS [Case 29: Atomic session replacement and concurrent replacement safety]");
+
   console.log("\n================================================================");
-  console.log("ALL 27 LOCAL-MEDIA-001 (AUD-005, AUD-004 & DATA-001) TESTS PASSED!");
+  console.log("ALL 29 LOCAL-MEDIA-001 (AUD-005, AUD-004, DATA-001 & P0) TESTS PASSED!");
   console.log("================================================================");
 }
 
-runLocalMediaServerTests().catch((err) => {
-  console.error("Local Media Server Test Failed:", err);
-  process.exit(1);
-});
+runLocalMediaServerTests()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error("Local Media Server Test Failed:", err);
+    process.exit(1);
+  });

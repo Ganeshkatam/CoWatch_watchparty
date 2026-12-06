@@ -258,7 +258,109 @@ async function runTests() {
     console.log("  PASS: Valid VOD URL invokes getVod and constructs proxied URL");
   }
 
-  console.log("\nAll RoomPlaybackCoordinator Twitch Guarding tests PASSED successfully!\n");
+  console.log("\n6. P0-4 Playlist mutation validation (delete, move, add)...");
+  {
+    const emitted: Array<{ event: string; data: any }> = [];
+    const deps = createMockDeps({
+      io: {
+        of: () => ({
+          emit: (event: string, data: any) => {
+            emitted.push({ event, data: JSON.parse(JSON.stringify(data)) });
+          },
+        }),
+      },
+    });
+    const coordinator = new RoomPlaybackCoordinator(deps);
+    // Prevent playlistNext from calling cmdHost side effects by setting video first
+    coordinator.video = "https://example.com/current.mp4";
+
+    // Reject invalid playlistAdd payloads
+    await coordinator.playlistAdd(null, null as any);
+    await coordinator.playlistAdd(null, undefined as any);
+    await coordinator.playlistAdd(null, {} as any);
+    await coordinator.playlistAdd(null, "   ");
+    assert.equal(coordinator.playlist.length, 0, "Invalid playlistAdd payloads must be rejected");
+
+    // Seed 3 valid items
+    await coordinator.playlistAdd(null, "https://example.com/a.mp4");
+    await coordinator.playlistAdd(null, "https://example.com/b.mp4");
+    await coordinator.playlistAdd(null, "https://example.com/c.mp4");
+    assert.equal(coordinator.playlist.length, 3);
+    emitted.length = 0;
+
+    // Adversarial playlistDelete inputs
+    const badDeleteInputs: unknown[] = [
+      null,
+      undefined,
+      "",
+      "0",
+      false,
+      true,
+      NaN,
+      Infinity,
+      -Infinity,
+      -1,
+      -2,
+      1.5,
+      3,
+      999,
+      {},
+      [],
+    ];
+    for (const bad of badDeleteInputs) {
+      coordinator.playlistDelete(bad);
+    }
+    assert.equal(coordinator.playlist.length, 3, "Invalid playlistDelete indexes must not mutate playlist");
+    assert.equal(emitted.length, 0, "Invalid playlistDelete must not emit playlist event");
+
+    // Adversarial playlistMove inputs
+    const badMoveInputs: unknown[] = [
+      null,
+      undefined,
+      "0",
+      [],
+      {},
+      { index: -1, toIndex: 0 },
+      { index: 0, toIndex: -1 },
+      { index: -2, toIndex: 1 },
+      { index: 0.5, toIndex: 1 },
+      { index: 0, toIndex: 1.2 },
+      { index: 3, toIndex: 0 },
+      { index: 0, toIndex: 3 },
+      { index: NaN, toIndex: 1 },
+      { index: "0", toIndex: "1" },
+      { index: 1, toIndex: 1 }, // no-op
+    ];
+    for (const bad of badMoveInputs) {
+      coordinator.playlistMove(bad);
+    }
+    assert.deepEqual(
+      coordinator.playlist.map((p) => p.url),
+      ["https://example.com/a.mp4", "https://example.com/b.mp4", "https://example.com/c.mp4"],
+      "Invalid playlistMove payloads must not mutate playlist"
+    );
+    assert.equal(emitted.length, 0, "Invalid/no-op playlistMove must not emit playlist event");
+
+    // Valid playlistMove (0 -> 2)
+    coordinator.playlistMove({ index: 0, toIndex: 2 });
+    assert.deepEqual(
+      coordinator.playlist.map((p) => p.url),
+      ["https://example.com/b.mp4", "https://example.com/c.mp4", "https://example.com/a.mp4"]
+    );
+    assert.equal(emitted.length, 1);
+
+    // Valid playlistDelete (1)
+    coordinator.playlistDelete(1);
+    assert.deepEqual(
+      coordinator.playlist.map((p) => p.url),
+      ["https://example.com/b.mp4", "https://example.com/a.mp4"]
+    );
+    assert.equal(emitted.length, 2);
+
+    console.log("  PASS: Playlist delete, move, and add strictly reject malformed/out-of-range inputs");
+  }
+
+  console.log("\nAll RoomPlaybackCoordinator Twitch Guarding & P0 Playlist Validation tests PASSED successfully!\n");
 }
 
 runTests()

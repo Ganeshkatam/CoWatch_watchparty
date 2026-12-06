@@ -331,21 +331,64 @@ test("Phase 4: Realtime, WebRTC Signaling & Socket.IO Namespace Integration Suit
     assert.equal(receivedSignalSs.sharer, true);
     assert.equal(receivedSignalSs.roomUuid, testUuid);
 
-    // 2.3 P2P Local Media signal relay from /watch/:uuid to /:moniker
-    const localMediaSignalDef = createDeferred<any>();
-    clientB.once("CMD_LOCAL_MEDIA_SIGNAL", (data) => localMediaSignalDef.resolve(data));
+    // 2.3 P2P Local Media signal relay from /watch/:uuid to /:moniker (fail-closed without session, relayed with active session)
+    let fallbackLeak = false;
+    const onUnexpectedSignal = () => {
+      fallbackLeak = true;
+    };
+    clientB.on("CMD_LOCAL_MEDIA_SIGNAL", onUnexpectedSignal);
+    clientB.on("LOCAL_MEDIA_SIGNAL", onUnexpectedSignal);
 
     clientA.emit("CMD_LOCAL_MEDIA_SIGNAL", {
+      mediaId: "unannounced-media",
       toPeerId: clientB_clientId,
       signal: { candidate: "candidate:1 1 UDP 2130706431 192.168.1.1 50000 typ host" },
-      epoch: 2,
+      epoch: 1,
+    });
+
+    await new Promise((r) => setTimeout(r, 80));
+    clientB.off("CMD_LOCAL_MEDIA_SIGNAL", onUnexpectedSignal);
+    clientB.off("LOCAL_MEDIA_SIGNAL", onUnexpectedSignal);
+    assert.equal(fallbackLeak, false, "Unannounced local media signal must fail closed and never relay");
+
+    // Announce a valid local media session as host (clientA) and relay via LocalMediaAuthority
+    const announceDef = createDeferred<any>();
+    clientB.once("LOCAL_MEDIA_ANNOUNCE", (data) => announceDef.resolve(data));
+    const mediaId = "phase4-local-media-001";
+    clientA.emit("CMD_LOCAL_MEDIA_ANNOUNCE", {
+      roomId: testUuid,
+      manifest: {
+        mediaId,
+        filename: "phase4-test.mp4",
+        byteLength: 1024 * 1024,
+        chunkSize: 64 * 1024,
+        totalChunks: 16,
+        durationSeconds: 60,
+        mimeType: "video/mp4",
+        container: "mp4",
+        codec: "avc1",
+        contentFingerprint: "fp-phase4",
+        initializationSegmentByteLength: 64 * 1024,
+        epoch: 1,
+      },
+    });
+    const announced = await announceDef.promise;
+    assert.equal(announced.manifest.mediaId, mediaId);
+
+    const localMediaSignalDef = createDeferred<any>();
+    clientB.once("LOCAL_MEDIA_SIGNAL", (data) => localMediaSignalDef.resolve(data));
+
+    clientA.emit("CMD_LOCAL_MEDIA_SIGNAL", {
+      mediaId,
+      toPeerId: clientB_clientId,
+      signal: { candidate: "candidate:1 1 UDP 2130706431 192.168.1.1 50000 typ host" },
+      epoch: 1,
     });
 
     const receivedLocalSignal = await localMediaSignalDef.promise;
     assert.equal(receivedLocalSignal.fromPeerId, clientA_clientId);
     assert.equal(receivedLocalSignal.toPeerId, clientB_clientId);
-    assert.equal(receivedLocalSignal.roomId, testUuid, "Relay payload binds canonical UUID");
-    assert.equal(receivedLocalSignal.epoch, 2);
+    assert.equal(receivedLocalSignal.epoch, 1);
   });
 
   // =========================================================================

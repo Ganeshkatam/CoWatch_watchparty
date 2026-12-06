@@ -37,7 +37,7 @@ export class RoomSignalingCoordinator {
       options.localMediaAuthority ??
       new LocalMediaAuthority(
         options.postgres ?? postgres,
-        new LocalMediaSignaling(options.io.of(options.roomId)),
+        new LocalMediaSignaling(options.io.of(options.roomId), options.emitToRoom),
       );
   }
 
@@ -211,11 +211,31 @@ export class RoomSignalingCoordinator {
   };
 
   public handleLocalMediaSignal = (socket: Socket, data: any): void => {
-    if (!data || typeof data !== "object") return;
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
 
     const senderPeerId = socket.clientId;
+    if (!senderPeerId || typeof senderPeerId !== "string") return;
+
     const targetPeerId = data.toPeerId;
-    if (!targetPeerId || typeof targetPeerId !== "string") return;
+    if (!targetPeerId || typeof targetPeerId !== "string" || targetPeerId === senderPeerId) return;
+
+    // Reject explicit sender spoofing
+    if (data.fromPeerId !== undefined && data.fromPeerId !== senderPeerId) return;
+
+    // Validate roomId if provided by client against roomId or canonical roomUuid
+    const canonicalRoomUuid = this.options.getRoomUuid?.();
+    if (
+      data.roomId !== undefined &&
+      (typeof data.roomId !== "string" ||
+        (data.roomId !== this.options.roomId && (!canonicalRoomUuid || data.roomId !== canonicalRoomUuid)))
+    ) {
+      return;
+    }
+
+    // Validate mediaId, epoch, and signal payload shape
+    if (typeof data.mediaId !== "string" || data.mediaId.trim().length === 0) return;
+    if (typeof data.epoch !== "number" || !Number.isInteger(data.epoch) || data.epoch < 1) return;
+    if (!data.signal || typeof data.signal !== "object" || Array.isArray(data.signal)) return;
 
     const targetSocket = this.options.findSocket
       ? this.options.findSocket(targetPeerId)
@@ -228,23 +248,21 @@ export class RoomSignalingCoordinator {
     if (!effectiveTargetSocket) return;
 
     const relayPayload = {
-      roomId: this.options.getRoomUuid?.() || this.options.roomId,
+      roomId: this.options.roomId,
       fromPeerId: senderPeerId,
       toPeerId: targetPeerId,
       signal: data.signal,
-      epoch: typeof data.epoch === "number" ? data.epoch : 1,
+      epoch: data.epoch,
     };
 
-    const relayed = this.localMediaAuthority.handleSignalRelay(
+    // Fail-closed: only LocalMediaAuthority may relay validated signals
+    this.localMediaAuthority.handleSignalRelay(
       socket,
       targetSocketId,
       relayPayload,
-      data.mediaId,
+      data.mediaId.trim(),
+      effectiveTargetSocket,
     );
-
-    if (!relayed && effectiveTargetSocket) {
-      effectiveTargetSocket.emit("CMD_LOCAL_MEDIA_SIGNAL", relayPayload);
-    }
   };
 
   public handleLocalMediaAvailability = (socket: Socket, data: any): void => {

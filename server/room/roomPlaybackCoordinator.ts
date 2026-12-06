@@ -227,8 +227,12 @@ export class RoomPlaybackCoordinator {
     }
   };
 
-  public playlistAdd = async (socket: Socket | null, data: string) => {
-    if (data && data.length > 20000) {
+  public playlistAdd = async (socket: Socket | null, rawData: unknown) => {
+    if (typeof rawData !== "string") {
+      return;
+    }
+    const data = rawData.trim();
+    if (!data || data.length > 20000) {
       return;
     }
     redisCount("playlistAdds");
@@ -275,23 +279,40 @@ export class RoomPlaybackCoordinator {
     }
   };
 
-  public playlistDelete = (index: number) => {
-    if (index !== -1) {
-      this.playlist.splice(index, 1);
-      this.emitToAll("playlist", this.playlist);
+  private isValidPlaylistIndex(value: unknown): value is number {
+    return (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value < this.playlist.length
+    );
+  }
+
+  public playlistDelete = (raw: unknown) => {
+    if (!this.isValidPlaylistIndex(raw)) {
+      return;
     }
+    this.playlist.splice(raw, 1);
+    this.emitToAll("playlist", this.playlist);
   };
 
   public playlistMove = (raw: unknown) => {
-    const data = raw as { index: number; toIndex: number };
-    if (!data) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       return;
     }
-    if (data.index !== -1) {
-      const items = this.playlist.splice(data.index, 1);
-      this.playlist.splice(data.toIndex, 0, items[0]);
-      this.emitToAll("playlist", this.playlist);
+    const { index, toIndex } = raw as { index?: unknown; toIndex?: unknown };
+    if (!this.isValidPlaylistIndex(index) || !this.isValidPlaylistIndex(toIndex)) {
+      return;
     }
+    if (index === toIndex) {
+      return;
+    }
+    const items = this.playlist.splice(index, 1);
+    if (items.length === 0) {
+      return;
+    }
+    this.playlist.splice(toIndex, 0, items[0]);
+    this.emitToAll("playlist", this.playlist);
   };
 
   public playVideo = (socket: Socket, operationId?: string) => {

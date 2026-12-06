@@ -131,6 +131,15 @@ export class LocalMediaPeerRegistry {
     return this.peers.size;
   }
 
+  public resetAvailability(): void {
+    for (const record of this.peers.values()) {
+      record.mediaId = undefined;
+      record.epoch = undefined;
+      record.availableChunksCount = 0;
+      record.contiguousThrough = 0;
+    }
+  }
+
   public clear(): void {
     this.peers.clear();
   }

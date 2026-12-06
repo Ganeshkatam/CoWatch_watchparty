@@ -1169,7 +1169,7 @@ export class Room {
           socket.emit("errorMessage", "FORBIDDEN");
           return;
         }
-        this.playlistAdd(socket, String(data));
+        this.playlistAdd(socket, data);
       });
       socket.on("CMD:playlistMove", (data: unknown) => {
         if (!validateNotExpired()) return;
@@ -1191,7 +1191,7 @@ export class Room {
           socket.emit("errorMessage", "FORBIDDEN");
           return;
         }
-        this.playlistDelete(Number(data));
+        this.playlistDelete(data);
       });
       socket.on("CMD:kickUser", async (data: unknown) => {
         if (!validateNotExpired()) return;
@@ -1548,12 +1548,12 @@ export class Room {
     this.playbackCoordinator.playlistNext(raw);
   };
 
-  public playlistAdd = async (socket: Socket | null, data: string) => {
+  public playlistAdd = async (socket: Socket | null, data: unknown) => {
     await this.playbackCoordinator.playlistAdd(socket, data);
   };
 
-  private playlistDelete = (index: number) => {
-    this.playbackCoordinator.playlistDelete(index);
+  private playlistDelete = (raw: unknown) => {
+    this.playbackCoordinator.playlistDelete(raw);
   };
 
   private playlistMove = (raw: unknown) => {

@@ -43,10 +43,31 @@ export class LocalMediaAuthority {
   private signaling: LocalMediaSignaling;
   private sessions: Map<string, LocalMediaSession> = new Map();
   private registries: Map<string, LocalMediaPeerRegistry> = new Map();
+  private announceLocks: Map<string, Promise<void>> = new Map();
 
   constructor(db: DatabasePool | Pool | null | undefined, signaling: LocalMediaSignaling) {
     this.db = db || null;
     this.signaling = signaling;
+  }
+
+  private async withRoomAnnounceLock<T>(roomId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.announceLocks.get(roomId) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => gate);
+    this.announceLocks.set(roomId, chained);
+
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.announceLocks.get(roomId) === chained) {
+        this.announceLocks.delete(roomId);
+      }
+    }
   }
 
   public async announceSession(
@@ -70,71 +91,98 @@ export class LocalMediaAuthority {
       return null;
     }
 
-    const validatedManifest: ServerLocalMediaManifest = {
-      ...validation.sanitized!,
-      roomId,
-      ownerId: userId,
-      ownerPeerId: peerId || validation.sanitized!.ownerPeerId || validation.sanitized!.ownerId || userId,
-    };
+    return this.withRoomAnnounceLock(roomId, async () => {
+      const validatedManifest: ServerLocalMediaManifest = {
+        ...validation.sanitized!,
+        roomId,
+        ownerId: userId,
+        ownerPeerId: peerId || validation.sanitized!.ownerPeerId || validation.sanitized!.ownerId || userId,
+      };
 
-    const session = new LocalMediaSession(validatedManifest);
-    this.sessions.set(roomId, session);
+      const session = new LocalMediaSession(validatedManifest);
 
-    let registry = this.registries.get(roomId);
-    if (!registry) {
-      registry = new LocalMediaPeerRegistry();
-      this.registries.set(roomId, registry);
-    }
-    registry.clear();
+      if (this.db) {
+        try {
+          const validMediaId = toUuid(validatedManifest.mediaId);
+          const validOwnerId = toUuid(userId || validatedManifest.ownerId);
+          const validRoomUuid = isValidCanonicalUuid(roomUuid || roomId) ? (roomUuid || roomId) : null;
 
-    if (this.db) {
-      try {
-        const validMediaId = toUuid(validatedManifest.mediaId);
-        const validOwnerId = toUuid(userId || validatedManifest.ownerId);
-        const validRoomUuid = isValidCanonicalUuid(roomUuid || roomId) ? (roomUuid || roomId) : null;
-
-        await (this.db as DatabasePool).query(
-          `INSERT INTO public.room_media_sessions (
-            media_id, "roomId", owner_user_id, status, filename, mime_type, byte_size,
-            duration_seconds, codec, container, content_hash, chunk_size, total_chunks
-          ) VALUES (
-            $1, COALESCE($2::uuid, (SELECT "roomId" FROM public.rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1)), $4, 'ACTIVE', $5, $6, $7, $8, $9, $10, $11, $12, $13
-          ) ON CONFLICT (media_id) DO UPDATE SET
-            status = 'ACTIVE'`,
-          [
-            validMediaId,
-            validRoomUuid,
-            roomId,
-            validOwnerId,
-            validatedManifest.filename,
-            validatedManifest.mimeType,
-            validatedManifest.byteLength,
-            validatedManifest.durationSeconds || 0,
-            validatedManifest.codec || "",
-            validatedManifest.container || "mp4",
-            validatedManifest.contentFingerprint,
-            validatedManifest.chunkSize,
-            validatedManifest.totalChunks,
-          ]
-        );
-      } catch (err) {
-        console.error(`Failed to persist room_media_session to DB for room ${roomId}:`, err);
-        this.sessions.delete(roomId);
-        return null;
+          await (this.db as DatabasePool).query(
+            `INSERT INTO public.room_media_sessions (
+              media_id, "roomId", owner_user_id, status, filename, mime_type, byte_size,
+              duration_seconds, codec, container, content_hash, chunk_size, total_chunks
+            ) VALUES (
+              $1, COALESCE($2::uuid, (SELECT "roomId" FROM public.rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1)), $4, 'ACTIVE', $5, $6, $7, $8, $9, $10, $11, $12, $13
+            ) ON CONFLICT (media_id) DO UPDATE SET
+              status = 'ACTIVE'`,
+            [
+              validMediaId,
+              validRoomUuid,
+              roomId,
+              validOwnerId,
+              validatedManifest.filename,
+              validatedManifest.mimeType,
+              validatedManifest.byteLength,
+              validatedManifest.durationSeconds || 0,
+              validatedManifest.codec || "",
+              validatedManifest.container || "mp4",
+              validatedManifest.contentFingerprint,
+              validatedManifest.chunkSize,
+              validatedManifest.totalChunks,
+            ]
+          );
+        } catch (err) {
+          console.error(`Failed to persist room_media_session to DB for room ${roomId}:`, err);
+          // Preserve existing in-memory session and registry on persistence failure
+          return null;
+        }
       }
-    }
 
-    this.signaling.broadcastSession(roomId, validatedManifest);
-    return session;
+      const previousSession = this.sessions.get(roomId);
+      if (previousSession && previousSession !== session) {
+        previousSession.terminate();
+      }
+      this.sessions.set(roomId, session);
+
+      let registry = this.registries.get(roomId);
+      if (!registry) {
+        registry = new LocalMediaPeerRegistry();
+        this.registries.set(roomId, registry);
+      } else {
+        registry.resetAvailability();
+      }
+
+      this.signaling.broadcastSession(roomId, validatedManifest);
+      return session;
+    });
   }
 
   public handleSignalRelay(
     socket: SignalingSocketContext | null | undefined,
     targetSocketId: string,
     payload: SignalMessagePayload,
-    mediaId?: string
+    mediaId?: string,
+    targetSocket?: { emit: (event: string, data: unknown) => unknown }
   ): boolean {
-    if (!payload || !payload.roomId || !payload.fromPeerId || !payload.toPeerId) {
+    if (
+      !socket ||
+      !socket.id ||
+      !targetSocketId ||
+      !payload ||
+      typeof payload !== "object" ||
+      !payload.roomId ||
+      !payload.fromPeerId ||
+      !payload.toPeerId ||
+      payload.fromPeerId === payload.toPeerId ||
+      !payload.signal ||
+      typeof payload.signal !== "object" ||
+      Array.isArray(payload.signal) ||
+      typeof payload.epoch !== "number" ||
+      !Number.isInteger(payload.epoch) ||
+      payload.epoch < 1 ||
+      typeof mediaId !== "string" ||
+      mediaId.trim().length === 0
+    ) {
       return false;
     }
 
@@ -144,7 +192,7 @@ export class LocalMediaAuthority {
     }
 
     // Media and epoch integrity validation
-    if (mediaId && mediaId !== session.mediaId) {
+    if (mediaId.trim() !== session.mediaId) {
       return false;
     }
     if (payload.epoch !== session.epoch) {
@@ -163,7 +211,7 @@ export class LocalMediaAuthority {
       return false;
     }
     // Verify target socket matches the registered target peer
-    if (targetSocketId && targetPeer.socketId && targetSocketId !== targetPeer.socketId) {
+    if (!targetPeer.socketId || targetSocketId !== targetPeer.socketId) {
       return false;
     }
 
@@ -173,17 +221,15 @@ export class LocalMediaAuthority {
       return false;
     }
 
-    // If socket metadata is provided, enforce socket and UID ownership
-    if (socket) {
-      if (socket.id && senderPeer.socketId && socket.id !== senderPeer.socketId) {
-        return false;
-      }
-      if (socket.uid && senderPeer.userId && socket.uid !== senderPeer.userId) {
-        return false;
-      }
+    // Enforce socket and UID ownership
+    if (!senderPeer.socketId || socket.id !== senderPeer.socketId) {
+      return false;
+    }
+    if (senderPeer.userId && socket.uid !== senderPeer.userId) {
+      return false;
     }
 
-    return this.signaling.relaySignal(socket, targetSocketId, payload);
+    return this.signaling.relaySignal(socket, targetSocketId, payload, targetSocket);
   }
 
   public registerPeer(roomId: string, userId: string, peerId: string, socketId: string): void {
