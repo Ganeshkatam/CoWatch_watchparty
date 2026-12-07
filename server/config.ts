@@ -29,12 +29,12 @@ const defaults = {
   FREE_ROOM_LIMIT: 2, // The maximum number of rooms a free user can have
   SUBSCRIBER_ROOM_LIMIT: 10, // The maximum number of rooms a subscriber can have
   BETA_USER_EMAILS: "", // Comma-delimited list of user emails to include in the beta / auth
-  APP_URL: "https://cowatch.tomesphere.in", // Canonical web application URL for notifications and deep links
+  APP_URL: "https://cowatch.grkone.in", // Canonical web application URL for notifications and deep links
   ALLOWED_ORIGINS: [
-    "https://cowatch.tomesphere.in",
-    "https://www.cowatch.tomesphere.in",
-    "https://tomesphere.in",
-    "https://cowatch-api.tomesphere.in",
+    "https://cowatch.grkone.in",
+    "https://www.cowatch.grkone.in",
+    "https://grkone.in",
+    "https://api.cowatch.grkone.in",
   ],
 
   // ==========================================
@@ -79,7 +79,7 @@ const defaults = {
   // TURN Relay Configuration (Coturn RFC 5766)
   // ==========================================
   TURN_SHARED_SECRET: "", // Shared secret key for HMAC-SHA1 credential generation
-  TURN_HOST: "", // FQDN or IP of the TURN server (e.g. turn.cowatch.tomesphere.in)
+  TURN_HOST: "", // FQDN or IP of the TURN server (e.g. turn.cowatch.grkone.in)
   TURN_PORT_UDP: 3478, // Standard TURN UDP port (default 3478)
   TURN_PORT_TLS: 443, // Secure TURN TLS/TURNS port (default 443)
   TURN_FALLBACK_STUN_URLS: "stun:stun.l.google.com:19302", // Comma-delimited list of fallback STUN servers

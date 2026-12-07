@@ -50,8 +50,8 @@ export const Home: React.FC = () => {
     title: "CoWatch - Watch Together with Friends",
     description:
       "A shared place to watch movies, shows, and streams with friends. Built-in voice, video, chat, reactions, and flexible ways to bring your media in.",
-    canonicalUrl: "https://cowatch.tomesphere.in/",
-    url: "https://cowatch.tomesphere.in/",
+    canonicalUrl: "https://cowatch.grkone.in/",
+    url: "https://cowatch.grkone.in/",
   });
 
   const handleStartWatchParty = () => {

@@ -4,14 +4,14 @@
 
 ## Public website
 
-- https://cowatch.tomesphere.in/: Main CoWatch landing page.
-- https://cowatch.tomesphere.in/about: Product overview and platform principles.
-- https://cowatch.tomesphere.in/creator: Creator information.
-- https://cowatch.tomesphere.in/faq: Frequently asked questions.
-- https://cowatch.tomesphere.in/support: Help and troubleshooting information.
-- https://cowatch.tomesphere.in/community-guidelines: Community standards.
-- https://cowatch.tomesphere.in/terms: Terms of service.
-- https://cowatch.tomesphere.in/privacy: Privacy information.
+- https://cowatch.grkone.in/: Main CoWatch landing page.
+- https://cowatch.grkone.in/about: Product overview and platform principles.
+- https://cowatch.grkone.in/creator: Creator information.
+- https://cowatch.grkone.in/faq: Frequently asked questions.
+- https://cowatch.grkone.in/support: Help and troubleshooting information.
+- https://cowatch.grkone.in/community-guidelines: Community standards.
+- https://cowatch.grkone.in/terms: Terms of service.
+- https://cowatch.grkone.in/privacy: Privacy information.
 
 ## Product summary
 

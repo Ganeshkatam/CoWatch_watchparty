@@ -36,6 +36,7 @@ function toUuid(id: string): string {
 export interface SignalingSocketContext {
   id?: string;
   uid?: string;
+  clientId?: string;
 }
 
 export class LocalMediaAuthority {
@@ -107,14 +108,25 @@ export class LocalMediaAuthority {
           const validOwnerId = toUuid(userId || validatedManifest.ownerId);
           const validRoomUuid = isValidCanonicalUuid(roomUuid || roomId) ? (roomUuid || roomId) : null;
 
-          await (this.db as DatabasePool).query(
+          const persistResult = await (this.db as DatabasePool).query(
             `INSERT INTO public.room_media_sessions (
               media_id, "roomId", owner_user_id, status, filename, mime_type, byte_size,
               duration_seconds, codec, container, content_hash, chunk_size, total_chunks
             ) VALUES (
               $1, COALESCE($2::uuid, (SELECT "roomId" FROM public.rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1)), $4, 'ACTIVE', $5, $6, $7, $8, $9, $10, $11, $12, $13
             ) ON CONFLICT (media_id) DO UPDATE SET
-              status = 'ACTIVE'`,
+              status = 'ACTIVE',
+              filename = EXCLUDED.filename,
+              mime_type = EXCLUDED.mime_type,
+              byte_size = EXCLUDED.byte_size,
+              duration_seconds = EXCLUDED.duration_seconds,
+              codec = EXCLUDED.codec,
+              container = EXCLUDED.container,
+              content_hash = EXCLUDED.content_hash,
+              chunk_size = EXCLUDED.chunk_size,
+              total_chunks = EXCLUDED.total_chunks
+            WHERE public.room_media_sessions."roomId" = EXCLUDED."roomId"
+              AND public.room_media_sessions.owner_user_id = EXCLUDED.owner_user_id`,
             [
               validMediaId,
               validRoomUuid,
@@ -131,6 +143,10 @@ export class LocalMediaAuthority {
               validatedManifest.totalChunks,
             ]
           );
+          if (typeof (persistResult as { rowCount?: unknown })?.rowCount === "number" && (persistResult as { rowCount: number }).rowCount === 0) {
+            console.warn(`Rejected conflicting media_id ${validatedManifest.mediaId} in room ${roomId} for owner ${userId}`);
+            return null;
+          }
         } catch (err) {
           console.error(`Failed to persist room_media_session to DB for room ${roomId}:`, err);
           // Preserve existing in-memory session and registry on persistence failure
@@ -221,11 +237,12 @@ export class LocalMediaAuthority {
       return false;
     }
 
-    // Enforce socket and UID ownership
+    // Enforce socket and UID/guest identity ownership
     if (!senderPeer.socketId || socket.id !== senderPeer.socketId) {
       return false;
     }
-    if (senderPeer.userId && socket.uid !== senderPeer.userId) {
+    const effectiveSocketIdentity = socket.uid || socket.clientId || payload.fromPeerId;
+    if (senderPeer.userId && effectiveSocketIdentity !== senderPeer.userId) {
       return false;
     }
 

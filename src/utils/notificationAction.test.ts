@@ -170,16 +170,16 @@ async function runActionTests() {
   const githubCta = sanitizeExternalNotificationUrl('https://github.com');
   assert(githubCta !== undefined && githubCta.isExternal === true && githubCta.url === 'https://github.com/', 'Approved external HTTPS host accepted');
 
-  const cowatchCta = sanitizeExternalNotificationUrl('https://cowatch.tomesphere.in');
-  assert(cowatchCta !== undefined && cowatchCta.isExternal === true && cowatchCta.url === 'https://cowatch.tomesphere.in/', 'Approved cowatch domain accepted');
+  const cowatchCta = sanitizeExternalNotificationUrl('https://cowatch.grkone.in');
+  assert(cowatchCta !== undefined && cowatchCta.isExternal === true && cowatchCta.url === 'https://cowatch.grkone.in/', 'Approved cowatch domain accepted');
 
   const internalCta = sanitizeExternalNotificationUrl('/about');
   assert(internalCta !== undefined && internalCta.isExternal === false && internalCta.url === '/about', 'Valid internal route CTA marked non-external');
 
   assert(sanitizeExternalNotificationUrl('https://evil.example') === undefined, 'Unapproved external host rejected');
-  assert(sanitizeExternalNotificationUrl('https://cowatch.tomesphere.in@evil.example/') === undefined, 'Userinfo origin spoof rejected');
+  assert(sanitizeExternalNotificationUrl('https://cowatch.grkone.in@evil.example/') === undefined, 'Userinfo origin spoof rejected');
   assert(sanitizeExternalNotificationUrl('https://github.com:8443/') === undefined, 'Non-standard HTTPS port rejected');
-  assert(sanitizeExternalNotificationUrl('https://cowatch.tomesphere.in:444/') === undefined, 'Non-standard port on approved host rejected');
+  assert(sanitizeExternalNotificationUrl('https://cowatch.grkone.in:444/') === undefined, 'Non-standard port on approved host rejected');
   assert(sanitizeExternalNotificationUrl('http://github.com') === undefined, 'Insecure HTTP on external host rejected');
   assert(sanitizeExternalNotificationUrl('javascript:alert(1)') === undefined, 'Malicious javascript: CTA rejected');
   assert(sanitizeExternalNotificationUrl('//evil.com') === undefined, 'Protocol-relative CTA rejected');

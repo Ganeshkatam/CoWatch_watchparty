@@ -48,6 +48,11 @@ test("Phase 4: Realtime, WebRTC Signaling & Socket.IO Namespace Integration Suit
         return { rowCount: 0, rows: [] };
       }
 
+      // Room media sessions upsert
+      if (sql.includes("INSERT INTO public.room_media_sessions")) {
+        return { rowCount: 1, rows: [{ media_id: params[0] }] };
+      }
+
       // Room lookup query
       if (sql.includes("FROM rooms")) {
         return {

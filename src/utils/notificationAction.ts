@@ -78,8 +78,8 @@ const PARAMETERIZED_ROUTE_PREFIXES = [
 ];
 
 const TRUSTED_EXTERNAL_HOSTS = new Set([
-  'tomesphere.in',
-  'cowatch.tomesphere.in',
+  'grkone.in',
+  'cowatch.grkone.in',
   'github.com',
 ]);
 

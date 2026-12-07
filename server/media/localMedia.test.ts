@@ -752,8 +752,92 @@ async function runLocalMediaServerTests() {
   }
   console.log("  PASS [Case 29: Atomic session replacement and concurrent replacement safety]");
 
+  // Case 30: Guest peer signaling (no socket.uid, registered with clientId as userId)
+  {
+    const guestDb = new MockDatabase();
+    const guestSignaling = new MockSignaling();
+    const guestAuthority = new LocalMediaAuthority(guestDb as any, guestSignaling as any);
+
+    await guestAuthority.announceSession("room_guest", "host_uid", true, {
+      ...baseManifest,
+      mediaId: "media_guest_1",
+      roomId: "room_guest",
+    }, "peer_host_g");
+
+    // Register host (authenticated) and guest (no uid -> userId = clientId)
+    guestAuthority.registerPeer("room_guest", "host_uid", "peer_host_g", "sock_host_g");
+    guestAuthority.registerPeer("room_guest", "peer_guest_1", "peer_guest_1", "sock_guest_1");
+    guestSignaling.clear();
+
+    // Guest without socket.uid sends signal -> must succeed
+    const guestOk = guestAuthority.handleSignalRelay(
+      { id: "sock_guest_1", clientId: "peer_guest_1" },
+      "sock_host_g",
+      {
+        roomId: "room_guest",
+        fromPeerId: "peer_guest_1",
+        toPeerId: "peer_host_g",
+        signal: { candidate: "cand_guest" },
+        epoch: 1,
+      },
+      "media_guest_1"
+    );
+    assert(guestOk === true, "Case 30.1: Guest peer without socket.uid must be allowed to relay signals");
+    assert(guestSignaling.relayedSignals.length === 1, "Case 30.1: Guest signal relayed once");
+
+    // Spoofed socket.id on guest peer must still be rejected
+    const guestSpoof = guestAuthority.handleSignalRelay(
+      { id: "sock_evil", clientId: "peer_guest_1" },
+      "sock_host_g",
+      {
+        roomId: "room_guest",
+        fromPeerId: "peer_guest_1",
+        toPeerId: "peer_host_g",
+        signal: { candidate: "cand_evil" },
+        epoch: 1,
+      },
+      "media_guest_1"
+    );
+    assert(guestSpoof === false, "Case 30.2: Spoofed socket.id for guest peer must be rejected");
+  }
+  console.log("  PASS [Case 30: Guest peer signaling without socket.uid]");
+
+  // Case 31: Conflicting media_id (rowCount === 0 on ON CONFLICT WHERE mismatch) rejected atomically
+  {
+    let conflictMode = false;
+    const conflictDb = {
+      query: async () => {
+        if (conflictMode) {
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [{ media_id: "x" }], rowCount: 1 };
+      },
+    };
+    const conflictSignaling = new MockSignaling();
+    const conflictAuthority = new LocalMediaAuthority(conflictDb as any, conflictSignaling as any);
+
+    const initial = await conflictAuthority.announceSession("room_conflict", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_orig",
+      roomId: "room_conflict",
+    }, "peer_1");
+    assert(initial !== null, "Case 31.1: Initial session persisted");
+    conflictSignaling.clear();
+
+    conflictMode = true;
+    const collided = await conflictAuthority.announceSession("room_conflict", "host_1", true, {
+      ...baseManifest,
+      mediaId: "media_taken_by_other_room",
+      roomId: "room_conflict",
+    }, "peer_1");
+    assert(collided === null, "Case 31.2: Conflicting media_id upsert (rowCount 0) rejected");
+    assert(conflictAuthority.getSession("room_conflict")?.mediaId === "media_orig", "Case 31.2: Prior session preserved");
+    assert(conflictSignaling.broadcasts.length === 0, "Case 31.2: No broadcast on media_id conflict");
+  }
+  console.log("  PASS [Case 31: Conflicting media_id upsert rejected atomically]");
+
   console.log("\n================================================================");
-  console.log("ALL 29 LOCAL-MEDIA-001 (AUD-005, AUD-004, DATA-001 & P0) TESTS PASSED!");
+  console.log("ALL 31 LOCAL-MEDIA-001 (AUD-005, AUD-004, DATA-001 & P0) TESTS PASSED!");
   console.log("================================================================");
 }
 

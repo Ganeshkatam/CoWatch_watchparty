@@ -32,4 +32,4 @@ Disallow: /deleteRoom
 Disallow: /extendRoom
 Disallow: /endRoomSession
 
-Sitemap: https://cowatch.tomesphere.in/sitemap.xml
+Sitemap: https://cowatch.grkone.in/sitemap.xml
