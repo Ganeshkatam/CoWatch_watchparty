@@ -7,6 +7,9 @@ import { startEmailWorker } from './worker.ts';
 
 async function main(): Promise<void> {
   loadLocalEnv();
+  if (!process.env.NODE_ENV) {
+    process.env.NODE_ENV = 'production';
+  }
   const config = loadConfig();
   const providers = new EmailProviderRegistry(config);
   const api = new HostApiClient(config);

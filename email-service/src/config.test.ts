@@ -39,6 +39,17 @@ test('configuration rejects unsafe sender identities and out-of-range concurrenc
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_WORKER_CONCURRENCY: '100' }), /EMAIL_WORKER_CONCURRENCY/);
 });
 
+test('defaults NODE_ENV to production when omitted', () => {
+  const { NODE_ENV: _omitted, ...envWithoutNodeEnv } = baseEnv;
+  assert.throws(() => loadConfig({ ...envWithoutNodeEnv, APP_URL: 'https://cowatch.example' }), /HOST_API_URL_REQUIRES_HTTPS/);
+  const prodConfig = loadConfig({
+    ...envWithoutNodeEnv,
+    APP_URL: 'https://cowatch.example',
+    HOST_API_URL: 'https://api.cowatch.example',
+  });
+  assert.equal(prodConfig.nodeEnv, 'production');
+});
+
 test('Brevo profiles require independent credentials and unique sender identities', () => {
   const brevoEnv = {
     ...baseEnv,

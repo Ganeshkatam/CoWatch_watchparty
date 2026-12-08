@@ -80,7 +80,7 @@ function appBaseUrl(value: string | undefined, nodeEnv: string): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceConfig {
-  const nodeEnv = env.NODE_ENV || 'development';
+  const nodeEnv = env.NODE_ENV || 'production';
   const provider = (env.EMAIL_PROVIDER || 'smtp').toLowerCase();
   if (provider !== 'smtp' && provider !== 'brevo') {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROVIDER');
