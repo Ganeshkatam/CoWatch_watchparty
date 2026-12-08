@@ -38,10 +38,10 @@ The service supports four delivery profiles: `transactional_default`, `transacti
 For four independent Brevo accounts:
 
 - `BREVO_API_KEY` belongs only to the default profile.
-- `BREVO_API_KEY_INVITATIONS` belongs only to the invitation profile.
+- `BREVO_API_KEY_ROOMS` belongs only to the rooms/invitation profile.
 - `BREVO_API_KEY_SECURITY` belongs only to the security profile.
 - `BREVO_API_KEY_SYSTEM` belongs only to the system profile.
-- Set the corresponding four sender variables: `EMAIL_FROM_ADDRESS`, `EMAIL_PROFILE_INVITATION_SENDER`, `EMAIL_PROFILE_SECURITY_SENDER`, and `EMAIL_PROFILE_SYSTEM_SENDER`.
+- Set the corresponding four sender variables: `EMAIL_FROM_ADDRESS`, `EMAIL_PROFILE_ROOMS_SENDER`, `EMAIL_PROFILE_SECURITY_SENDER`, and `EMAIL_PROFILE_SYSTEM_SENDER`.
 - Keep all four profile bindings distinct and all four sender addresses distinct.
 - Each Brevo API key must be present and unique. The service fails startup on a missing or reused key; it never falls back to another profile's account.
 

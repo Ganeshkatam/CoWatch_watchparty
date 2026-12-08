@@ -95,13 +95,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   const profileBindings: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_PROFILE_DEFAULT_BINDING || 'default',
     transactional_security: env.EMAIL_PROFILE_SECURITY_BINDING || 'security',
-    transactional_invitation: env.EMAIL_PROFILE_INVITATION_BINDING || 'invitation',
+    transactional_invitation: env.EMAIL_PROFILE_ROOMS_BINDING || 'rooms',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_BINDING || 'system',
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_FROM_ADDRESS || '',
     transactional_security: env.EMAIL_PROFILE_SECURITY_SENDER || '',
-    transactional_invitation: env.EMAIL_PROFILE_INVITATION_SENDER || '',
+    transactional_invitation: env.EMAIL_PROFILE_ROOMS_SENDER || '',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_SENDER || '',
   };
   const bindings = Object.values(profileBindings);
@@ -113,7 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   const keyEnvByProfile: Record<DeliveryProfileId, string> = {
     transactional_default: 'BREVO_API_KEY',
     transactional_security: 'BREVO_API_KEY_SECURITY',
-    transactional_invitation: 'BREVO_API_KEY_INVITATIONS',
+    transactional_invitation: 'BREVO_API_KEY_ROOMS',
     transactional_system: 'BREVO_API_KEY_SYSTEM',
   };
   for (const id of profileIds) {

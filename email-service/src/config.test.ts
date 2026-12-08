@@ -9,7 +9,7 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
   EMAIL_FROM_ADDRESS: 'accounts@example.com',
-  EMAIL_PROFILE_INVITATION_SENDER: 'invitations@example.com',
+  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@example.com',
   EMAIL_PROFILE_SECURITY_SENDER: 'security@example.com',
   EMAIL_PROFILE_SYSTEM_SENDER: 'notifications@example.com',
 };
@@ -55,7 +55,7 @@ test('Brevo profiles require independent credentials and unique sender identitie
     ...baseEnv,
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'default-account-key',
-    BREVO_API_KEY_INVITATIONS: 'invitation-account-key',
+    BREVO_API_KEY_ROOMS: 'rooms-account-key',
     BREVO_API_KEY_SECURITY: 'security-account-key',
     BREVO_API_KEY_SYSTEM: 'system-account-key',
   };

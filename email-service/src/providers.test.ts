@@ -16,7 +16,7 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
   EMAIL_FROM_ADDRESS: 'accounts@cowatch.example',
-  EMAIL_PROFILE_INVITATION_SENDER: 'invitations@cowatch.example',
+  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.example',
   EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.example',
   EMAIL_PROFILE_SYSTEM_SENDER: 'notifications@cowatch.example',
   EMAIL_FROM_NAME: 'CoWatch',
@@ -118,7 +118,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
     ...baseEnv,
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'default-account-key',
-    BREVO_API_KEY_INVITATIONS: 'invitation-account-key',
+    BREVO_API_KEY_ROOMS: 'rooms-account-key',
     BREVO_API_KEY_SECURITY: 'security-account-key',
     BREVO_API_KEY_SYSTEM: 'system-account-key',
   });
@@ -140,7 +140,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   const providers = profiles.map((profile) => registry.getProviderForProfile(profile));
   assert.deepEqual(providers.map((provider) => provider.name), [
     'brevo:default',
-    'brevo:invitation',
+    'brevo:rooms',
     'brevo:security',
     'brevo:system',
   ]);
@@ -148,7 +148,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   for (const provider of providers) await provider.send(message);
   assert.deepEqual(apiKeys, [
     'default-account-key',
-    'invitation-account-key',
+    'rooms-account-key',
     'security-account-key',
     'system-account-key',
   ]);
