@@ -37,7 +37,7 @@ export const Footer = () => (
                 textDecoration: "none",
               }}
             >
-              Ganesh Reddy Katam &amp; Prasanna Lakshmi Challa
+              Ganesh Reddy Katam
             </Text>
           </Text>
         </Group>

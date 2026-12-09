@@ -89,11 +89,6 @@
   gap: 20px;
 }
 
-.avatarRingAlt {
-  background: linear-gradient(135deg, var(--color-teal), #ec4899, var(--color-violet)) !important;
-  box-shadow: 0 12px 32px rgba(12, 166, 120, 0.24) !important;
-}
-
 .creatorCardMeta {
   display: flex;
   flex-direction: column;
@@ -113,14 +108,6 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--color-violet);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.creatorCardRoleAlt {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-teal);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }

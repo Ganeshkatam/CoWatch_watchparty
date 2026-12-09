@@ -198,20 +198,7 @@ export const About: React.FC = () => {
                     <div className={styles.creatorRole}>Creator &amp; Architect</div>
                   </div>
                 </div>
-                <div className={styles.creatorNameRow} style={{ marginTop: 8 }}>
-                  <div
-                    className={styles.creatorAvatarOrb}
-                    style={{ background: "linear-gradient(135deg, var(--color-teal), #ec4899)" }}
-                    aria-hidden="true"
-                  >
-                    PL
-                  </div>
-                  <div className={styles.creatorMeta}>
-                    <div className={styles.creatorName}>Prasanna Lakshmi Challa</div>
-                    <div className={styles.creatorRole}>Co-Creator &amp; Product Engineer</div>
-                  </div>
-                </div>
-                <div className={styles.creatorPill} style={{ marginTop: 10 }}>View Creators Profile &rarr;</div>
+                <div className={styles.creatorPill} style={{ marginTop: 10 }}>View Creator Profile &rarr;</div>
               </div>
             </Link>
           </div>
@@ -544,16 +531,9 @@ export const About: React.FC = () => {
                   <div className={styles.creatorSignAvatar} aria-hidden="true">
                     GRK
                   </div>
-                  <div
-                    className={styles.creatorSignAvatar}
-                    style={{ background: "linear-gradient(135deg, var(--color-teal), #ec4899)", marginLeft: -10 }}
-                    aria-hidden="true"
-                  >
-                    PL
-                  </div>
                   <div className={styles.creatorSignInfo}>
-                    <div className={styles.creatorSignName}>Ganesh Reddy Katam &amp; Prasanna Lakshmi Challa</div>
-                    <div className={styles.creatorSignTitle}>Creators &amp; Architects, CoWatch</div>
+                    <div className={styles.creatorSignName}>Ganesh Reddy Katam</div>
+                    <div className={styles.creatorSignTitle}>Creator &amp; Architect, CoWatch</div>
                   </div>
                 </div>
 
@@ -566,7 +546,7 @@ export const About: React.FC = () => {
                     color="violet"
                     rightSection={<IconArrowRight size={12} />}
                   >
-                    Designed &amp; Developed by Ganesh Reddy Katam &amp; Prasanna Lakshmi Challa
+                    Designed &amp; Developed by Ganesh Reddy Katam
                   </Button>
                   <span className={styles.creatorHallmarkDate}>Version 1.2.2 • September 2026</span>
                 </div>
