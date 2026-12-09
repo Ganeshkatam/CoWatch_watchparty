@@ -585,7 +585,7 @@ export async function apiFetch<T = unknown>(
   const {
     body,
     requireAuth = false,
-    timeoutMs = 10000,
+    timeoutMs = 15000,
     retryOn401 = true,
     headers: customHeaders = {},
     signal: callerSignal,

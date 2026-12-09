@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import config from "../config.ts";
 
@@ -24,6 +25,60 @@ export let supabaseAdmin = supabaseUrl && supabaseSecretKey
 
 export function setSupabaseAdminForTesting(client: any): void {
   supabaseAdmin = client;
+  tokenValidationCache.clear();
+  pendingTokenValidations.clear();
+}
+
+const TOKEN_CACHE_TTL_MS = 15_000;
+const TOKEN_CACHE_MAX_ENTRIES = 500;
+type CachedUserResult = {
+  user: { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> } | null;
+  expiresAt: number;
+  getUserFn: unknown;
+};
+const tokenValidationCache = new Map<string, CachedUserResult>();
+const pendingTokenValidations = new Map<string, { promise: Promise<CachedUserResult["user"]>; getUserFn: unknown }>();
+
+async function resolveVerifiedSupabaseUser(token: string): Promise<CachedUserResult["user"]> {
+  if (!supabaseAdmin || !token) return null;
+  const getUserFn = supabaseAdmin.auth.getUser;
+  const cacheKey = crypto.createHash("sha256").update(token).digest("hex");
+  const now = Date.now();
+
+  const cached = tokenValidationCache.get(cacheKey);
+  if (cached && cached.getUserFn === getUserFn && cached.expiresAt > now) {
+    return cached.user;
+  }
+
+  const pendingKey = cacheKey;
+  const existingPending = pendingTokenValidations.get(pendingKey);
+  if (existingPending && existingPending.getUserFn === getUserFn) {
+    return existingPending.promise;
+  }
+
+  const lookupPromise = (async (): Promise<CachedUserResult["user"]> => {
+    try {
+      const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+      if (error || !user) {
+        return null;
+      }
+      if (tokenValidationCache.size >= TOKEN_CACHE_MAX_ENTRIES) {
+        const oldestKey = tokenValidationCache.keys().next().value;
+        if (oldestKey) tokenValidationCache.delete(oldestKey);
+      }
+      tokenValidationCache.set(cacheKey, {
+        user,
+        expiresAt: Date.now() + TOKEN_CACHE_TTL_MS,
+        getUserFn,
+      });
+      return user;
+    } finally {
+      pendingTokenValidations.delete(pendingKey);
+    }
+  })();
+
+  pendingTokenValidations.set(pendingKey, { promise: lookupPromise, getUserFn });
+  return lookupPromise;
 }
 
 /**
@@ -34,8 +89,8 @@ export async function validateToken(token: string, requireConfirmation: boolean 
     return undefined;
   }
   try {
-    const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !user) {
+    const user = await resolveVerifiedSupabaseUser(token);
+    if (!user) {
       return undefined;
     }
     if (requireConfirmation && user.email_confirmed_at == null) {
@@ -71,9 +126,8 @@ export async function validateUserToken(
     return undefined;
   }
   try {
-    // getUser(actualToken) validates the JWT against the Supabase Auth server directly.
-    const { data: { user }, error } = await supabaseAdmin.auth.getUser(actualToken);
-    if (error || !user) {
+    const user = await resolveVerifiedSupabaseUser(actualToken);
+    if (!user) {
       return undefined;
     }
     if (claimedUid && claimedUid !== user.id) {

@@ -9,6 +9,8 @@ import {
   Avatar,
   Loader,
   Center,
+  ActionIcon,
+  Tooltip,
 } from "@mantine/core";
 import {
   IconArrowRight,
@@ -21,6 +23,8 @@ import {
   IconLogin,
   IconUser,
   IconMail,
+  IconClipboard,
+  IconX,
 } from "@tabler/icons-react";
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
@@ -1086,7 +1090,7 @@ export const Join: React.FC = () => {
               >
                 <div className={styles.inputWrapper}>
                   <TextInput
-                    label="Room id or Invite Link"
+                    label="Room ID or Invite Link"
                     placeholder="e.g. room-alpha-123 or /join/..."
                     value={inputRoomId}
                     onChange={(event) => {
@@ -1097,6 +1101,46 @@ export const Join: React.FC = () => {
                     maxLength={300}
                     size="md"
                     leftSection={<IconLink size={18} stroke={1.5} />}
+                    rightSection={
+                      inputRoomId ? (
+                        <Tooltip label="Clear" withArrow>
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            size="sm"
+                            aria-label="Clear room input"
+                            onClick={() => {
+                              setInputRoomId("");
+                              if (formError) setFormError("");
+                            }}
+                          >
+                            <IconX size={15} />
+                          </ActionIcon>
+                        </Tooltip>
+                      ) : typeof navigator !== "undefined" && navigator.clipboard ? (
+                        <Tooltip label="Paste invite link" withArrow>
+                          <ActionIcon
+                            variant="subtle"
+                            color="violet"
+                            size="sm"
+                            aria-label="Paste room code or invite link"
+                            onClick={async () => {
+                              try {
+                                const text = await navigator.clipboard.readText();
+                                if (text) {
+                                  setInputRoomId(text.trim().slice(0, 300));
+                                  if (formError) setFormError("");
+                                }
+                              } catch {
+                                // Clipboard permission denied
+                              }
+                            }}
+                          >
+                            <IconClipboard size={15} />
+                          </ActionIcon>
+                        </Tooltip>
+                      ) : null
+                    }
                     aria-invalid={Boolean(formError)}
                     aria-describedby={
                       formError ? "generic-error-message" : undefined
@@ -1125,6 +1169,10 @@ export const Join: React.FC = () => {
                 >
                   Continue to Room
                 </Button>
+
+                <div className={styles.joinHints}>
+                  <span>Supports room codes, /join links, and invite URLs</span>
+                </div>
               </form>
             </>
           )}

@@ -54,13 +54,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 50px 20px;
+  padding: clamp(20px, 4dvh, 48px) clamp(12px, 3dvw, 24px);
+  box-sizing: border-box;
+  width: 100%;
 }
 
 /* Glassmorphic Join Card Container */
 .contentWrapper {
   width: 100%;
-  max-width: 480px;
+  max-width: 500px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -69,8 +72,8 @@
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(139, 92, 246, 0.18);
-  border-radius: 24px;
-  padding: 38px 32px;
+  border-radius: clamp(18px, 3dvw, 24px);
+  padding: clamp(22px, 4dvw, 38px) clamp(16px, 4dvw, 32px);
   box-shadow:
     0 20px 48px -10px rgba(112, 72, 232, 0.12),
     0 2px 10px rgba(0, 0, 0, 0.03),
@@ -115,7 +118,7 @@
 
 /* Header Typography */
 .title {
-  font-size: 28px;
+  font-size: clamp(1.375rem, 1.15rem + 1.1dvw, 1.875rem);
   font-weight: 800;
   letter-spacing: -0.03em;
   margin-bottom: 8px;
@@ -132,10 +135,10 @@
 }
 
 .subtitle {
-  font-size: 14.5px;
+  font-size: clamp(0.85rem, 0.8rem + 0.25dvw, 0.95rem);
   color: var(--text-secondary);
   line-height: 1.55;
-  margin-bottom: 26px;
+  margin-bottom: clamp(18px, 3dvh, 26px);
   max-width: 400px;
 }
 
@@ -168,7 +171,7 @@
 
 .roomCover {
   width: 100%;
-  height: 140px;
+  height: clamp(110px, 18dvh, 150px);
   object-fit: cover;
   display: block;
   background: linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(236, 72, 153, 0.25) 100%);
@@ -176,7 +179,7 @@
 
 .roomCoverFallback {
   width: 100%;
-  height: 120px;
+  height: clamp(92px, 15dvh, 128px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -185,10 +188,11 @@
 }
 
 .roomCardContent {
-  padding: 18px 20px;
+  padding: clamp(14px, 2.5dvw, 20px);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .roomCardHeader {
@@ -196,6 +200,8 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .roomTitleRow {
@@ -573,4 +579,24 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
+}
+
+.joinHints {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 2px;
+}
+
+@media (max-width: 380px) {
+  .contentWrapper {
+    padding: 20px 14px;
+    border-radius: 16px;
+  }
+
+  .iconWrap {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 10px;
+  }
 }

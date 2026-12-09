@@ -69,7 +69,7 @@ export const TopBarSearch: React.FC = () => {
     if (!context.user) return;
     try {
       const data = await apiFetch<ListRoomsResult>("/listRooms?limit=20", {
-        timeoutMs: 5000,
+        timeoutMs: 12000,
       });
       const roomsList: RoomSummary[] = Array.isArray(data)
         ? data
@@ -102,7 +102,7 @@ export const TopBarSearch: React.FC = () => {
       try {
         const data = await apiFetch<ListRoomsResult>(
           `/listRooms?search=${encodeURIComponent(clean)}&limit=5`,
-          { timeoutMs: 4000 }
+          { timeoutMs: 10000 }
         );
         const roomsList: RoomSummary[] = Array.isArray(data)
           ? data

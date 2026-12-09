@@ -130,7 +130,7 @@ export interface AnnouncementsApiResponse {
 export const fetchAnnouncements = async (): Promise<AppAnnouncement[]> => {
   try {
     const data = await apiFetch<AnnouncementsApiResponse>("/announcements", {
-      timeoutMs: 3500,
+      timeoutMs: 10000,
     });
     if (Array.isArray(data?.announcements)) {
       return data.announcements.map((item) => ({
