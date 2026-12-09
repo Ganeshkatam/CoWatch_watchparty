@@ -26,11 +26,16 @@ import {
   IconClipboard,
   IconX,
   IconClock,
+  IconHash,
+  IconMessageCircle,
+  IconRefresh,
+  IconPlus,
 } from "@tabler/icons-react";
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { safeGetSession, getCachedSupabaseToken } from "../../utils/supabaseClient";
-import { serverPath, getOrCreateSessionId } from "../../utils/utils";
+import { serverPath, getOrCreateSessionId, apiFetch } from "../../utils/utils";
+import type { RoomSummary, ListRoomsResult } from "../MyRooms/MyRooms";
 import { parseJoinRoute, normalizeRoomId } from "../../utils/notificationAction";
 import { WaitingForHost } from "../App/WaitingForHost";
 import { MediaPreflight, type PreflightPreferences } from "../Preflight/MediaPreflight";
@@ -88,6 +93,11 @@ export const Join: React.FC = () => {
 
   // Generic room ID input for /join without route params
   const [inputRoomId, setInputRoomId] = useState("");
+  const [activeTab, setActiveTab] = useState<"code" | "invite">("code");
+  const [heroImgError, setHeroImgError] = useState(false);
+  const [recentRooms, setRecentRooms] = useState<RoomSummary[]>([]);
+  const codeTabRef = useRef<HTMLButtonElement | null>(null);
+  const inviteTabRef = useRef<HTMLButtonElement | null>(null);
 
   // Manual passcode state for /join/:roomId admission (explicit form entry only)
   const [passcode, setPasscode] = useState("");
@@ -772,475 +782,818 @@ export const Join: React.FC = () => {
     user?.email?.split("@")[0] ||
     "Participant";
 
+  // Fetch recent active/inactive rooms for authenticated & verified users (Continue Watching / Rejoin)
+  useEffect(() => {
+    if (!user || user.email_confirmed_at == null) {
+      setRecentRooms([]);
+      return;
+    }
+
+    let isCancelled = false;
+    const loadRecentRooms = async () => {
+      try {
+        const data = await apiFetch<ListRoomsResult>("/listRooms?page=1&limit=6&sort=newest", {
+          requireAuth: true,
+        });
+        if (isCancelled) return;
+
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.rooms)
+            ? data.rooms
+            : [];
+
+        const rejoinable = list
+          .filter((room) => room.status !== "expired" && room.status !== "ended")
+          .slice(0, 3);
+        setRecentRooms(rejoinable);
+      } catch {
+        if (!isCancelled) {
+          setRecentRooms([]);
+        }
+      }
+    };
+
+    loadRecentRooms();
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: "code" | "invite") => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next: "code" | "invite" =
+        event.key === "Home"
+          ? "code"
+          : event.key === "End"
+            ? "invite"
+            : current === "code"
+              ? "invite"
+              : "code";
+      setActiveTab(next);
+      setFormError("");
+      const targetRef = next === "code" ? codeTabRef : inviteTabRef;
+      targetRef.current?.focus();
+    }
+  };
+
+  const hasRouteTarget = Boolean(cleanRouteRoomId || routeToken || queryInvitationId);
+
+  if (stage === "preflight" && hasRouteTarget) {
+    return (
+      <div className={styles.page}>
+        <main className={styles.main}>
+          <div className={styles.preflightWrapper}>
+            <MediaPreflight
+              roomId={effectiveRoomId}
+              isInline={true}
+              onComplete={handlePreflightComplete}
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <main className={styles.main}>
-        <div
-          className={
-            stage === "preflight"
-              ? styles.preflightWrapper
-              : styles.contentWrapper
-          }
-        >
-          {(cleanRouteRoomId || routeToken || queryInvitationId) ? (
-            stage === "validating" ? (
-              <div className={styles.loadingCard} role="status" aria-live="polite">
-                <div className={styles.loadingArtwork} aria-hidden="true" />
-                <div className={styles.loadingBody}>
-                  <Loader color="violet" size="sm" />
-                  <Text size="sm" c="dimmed" fw={500}>
-                    Verifying room admission...
-                  </Text>
-                </div>
+        <div className={styles.hubContainer}>
+          {/* Zone 2 & 3: Cinematic Hero + Join / Admission Panel */}
+          <section className={styles.joinHero} aria-label="Join a Watch Party">
+            <div className={styles.heroBackdrop} aria-hidden="true">
+              {!heroImgError && (
+                <img
+                  src="/cinema_theater_bg.jpg"
+                  alt=""
+                  width={1280}
+                  height={720}
+                  decoding="async"
+                  fetchPriority="high"
+                  className={styles.heroArtwork}
+                  onError={() => setHeroImgError(true)}
+                />
+              )}
+              <div className={styles.heroScrim} />
+            </div>
+
+            <div className={styles.heroCopy}>
+              <div className={styles.heroEyebrow}>
+                <IconPlayerPlay size={13} stroke={2.4} aria-hidden="true" />
+                <span>Join Together</span>
               </div>
-            ) : stage === "error" ? (
-              <div className={styles.errorCard} role="alert">
-                <div className={styles.errorIconWrap} aria-hidden="true">
-                  <IconAlertCircle size={26} stroke={1.8} />
-                </div>
-                <h1 className={styles.errorTitle}>Room Unavailable</h1>
-                <p className={styles.errorDesc}>{roomError}</p>
-                <div className={styles.errorActions}>
-                  <Button component={Link} to="/join" variant="default" size="sm">
-                    Try Another Room
-                  </Button>
-                  <Button component={Link} to="/" variant="subtle" color="gray" size="sm">
-                    Go Home
-                  </Button>
-                </div>
+
+              <h1 className={styles.heroTitle}>
+                Join a
+                <span className={styles.heroTitleAccent}>Watch Party</span>
+              </h1>
+
+              <p className={styles.heroSubtitle}>
+                Watch, chat, and experience your favorite content together in real time.
+              </p>
+
+              <div className={styles.heroHighlights}>
+                <span className={styles.highlightChip}>
+                  <span className={styles.highlightChipIcon} aria-hidden="true">
+                    <IconUsers size={15} stroke={2} />
+                  </span>
+                  <span>Watch Together</span>
+                </span>
+                <span className={styles.highlightChip}>
+                  <span className={styles.highlightChipIcon} aria-hidden="true">
+                    <IconMessageCircle size={15} stroke={2} />
+                  </span>
+                  <span>Live Chat</span>
+                </span>
+                <span className={styles.highlightChip}>
+                  <span className={styles.highlightChipIcon} aria-hidden="true">
+                    <IconRefresh size={15} stroke={2} />
+                  </span>
+                  <span>Sync Playback</span>
+                </span>
               </div>
-            ) : stage === "waiting" ? (
-              <WaitingForHost
-                isInline={true}
-                roomId={effectiveRoomId}
-                roomTitle={roomInfo?.roomTitle || effectiveRoomId}
-                hostName={roomInfo?.hostName}
-                isOwner={Boolean(roomInfo?.isHost)}
-                onCheckStatus={handleStatusCheck}
-                onStartSession={roomInfo?.isHost ? handleStartRoom : undefined}
-              />
-            ) : stage === "preflight" ? (
-              <MediaPreflight
-                roomId={effectiveRoomId}
-                isInline={true}
-                onComplete={handlePreflightComplete}
-              />
-            ) : stage === "ready" ? (
-              <div className={styles.loadingCard} role="status" aria-live="polite">
-                <div className={styles.loadingBody}>
-                  <Loader color="violet" size="md" />
-                  <Text size="sm" c="dimmed" fw={500}>
-                    Entering watch party...
-                  </Text>
-                </div>
-              </div>
-            ) : stage === "invitation_preview" ? (
-              <div className={styles.studioShell}>
-                {/* A. Room Identity Section */}
-                <section className={styles.roomIdentitySection} aria-label="Room details">
-                  <div className={styles.roomHeroMedia}>
-                    {roomInfo?.coverPhoto ? (
-                      <img
-                        src={roomInfo.coverPhoto}
-                        alt={roomInfo.roomTitle || "Watch Party"}
-                        className={styles.roomCover}
-                      />
-                    ) : (
-                      <div className={styles.roomCoverFallback} aria-hidden="true">
-                        <IconVideo size={36} stroke={1.5} />
-                      </div>
-                    )}
-                    <div className={styles.roomHeroScrim} aria-hidden="true" />
-                    <div className={styles.roomHeroOverlay}>
-                      <span className={`${styles.statusPill} ${styles.statusInvite}`}>
-                        <IconMail size={13} stroke={2} aria-hidden="true" />
-                        <span>Invitation</span>
-                      </span>
+            </div>
+
+            <div className={styles.joinPanel}>
+              {hasRouteTarget ? (
+                stage === "validating" ? (
+                  <div className={styles.loadingCard} role="status" aria-live="polite">
+                    <div className={styles.loadingArtwork} aria-hidden="true" />
+                    <div className={styles.loadingBody}>
+                      <Loader color="violet" size="sm" />
+                      <Text size="sm" c="dimmed" fw={500}>
+                        Verifying room admission...
+                      </Text>
                     </div>
                   </div>
-                  <div className={styles.roomIdentityBody}>
-                    <h1 className={styles.roomTitle}>
-                      {roomInfo?.roomTitle || "Watch Party"}
-                    </h1>
-                    {roomInfo?.hostName && (
-                      <p className={styles.hostMeta}>
-                        Invited by <strong>{roomInfo.hostName}</strong>
-                      </p>
-                    )}
-                    {roomInfo?.roomDescription && (
-                      <p className={styles.roomDescription}>{roomInfo.roomDescription}</p>
-                    )}
-                  </div>
-                </section>
-
-                {/* B. Admission Section */}
-                <section className={styles.admissionSection} aria-label="Admission">
-                  <div className={styles.identityPreview}>
-                    <Avatar
-                      src={user?.user_metadata?.avatar_url}
-                      radius="xl"
-                      size="sm"
-                      color={user ? "violet" : "gray"}
-                    >
-                      {user ? displayName.charAt(0).toUpperCase() : <IconUser size={15} />}
-                    </Avatar>
-                    <div className={styles.identityTextGroup}>
-                      <span className={styles.identityLabel}>
-                        {user ? "Joining As" : "Account"}
-                      </span>
-                      <span className={styles.identityName}>
-                        {user
-                          ? `${displayName}${user.email ? ` (${user.email})` : ""}`
-                          : "Guest · Sign in required to join"}
-                      </span>
+                ) : stage === "error" ? (
+                  <div className={styles.errorCard} role="alert">
+                    <div className={styles.errorIconWrap} aria-hidden="true">
+                      <IconAlertCircle size={26} stroke={1.8} />
+                    </div>
+                    <h2 className={styles.errorTitle}>Room Unavailable</h2>
+                    <p className={styles.errorDesc}>{roomError}</p>
+                    <div className={styles.errorActions}>
+                      <Button component={Link} to="/join" variant="default" size="sm">
+                        Try Another Room
+                      </Button>
+                      <Button component={Link} to="/" variant="subtle" color="gray" size="sm">
+                        Go Home
+                      </Button>
                     </div>
                   </div>
-
-                  {formError && (
-                    <div className={styles.inlineError} role="alert">
-                      <IconAlertCircle size={15} stroke={1.8} />
-                      <span>{formError}</span>
+                ) : stage === "waiting" ? (
+                  <WaitingForHost
+                    isInline={true}
+                    roomId={effectiveRoomId}
+                    roomTitle={roomInfo?.roomTitle || effectiveRoomId}
+                    hostName={roomInfo?.hostName}
+                    isOwner={Boolean(roomInfo?.isHost)}
+                    onCheckStatus={handleStatusCheck}
+                    onStartSession={roomInfo?.isHost ? handleStartRoom : undefined}
+                  />
+                ) : stage === "ready" ? (
+                  <div className={styles.loadingCard} role="status" aria-live="polite">
+                    <div className={styles.loadingBody}>
+                      <Loader color="violet" size="md" />
+                      <Text size="sm" c="dimmed" fw={500}>
+                        Entering watch party...
+                      </Text>
                     </div>
-                  )}
-
-                  <Button
-                    size="md"
-                    fullWidth
-                    color="violet"
-                    rightSection={
-                      !user ? (
-                        <IconLogin size={18} />
-                      ) : user.email_confirmed_at == null ? (
-                        <IconMail size={18} />
-                      ) : (
-                        <IconArrowRight size={18} />
-                      )
-                    }
-                    loading={verifying}
-                    disabled={verifying}
-                    onClick={handleAcceptInvitation}
-                    className={styles.submitBtn}
-                  >
-                    {!user
-                      ? "Sign in to Join"
-                      : user.email_confirmed_at == null
-                        ? "Verify Email to Join"
-                        : "Join Watch Party"}
-                  </Button>
-                </section>
-
-                {/* C. Secondary Actions */}
-                <div className={styles.secondaryActions}>
-                  <Link to="/join" className={styles.secondaryLink}>
-                    Try another room
-                  </Link>
-                  <span className={styles.secondaryDot} aria-hidden="true">·</span>
-                  <Link to="/" className={styles.secondaryLink}>
-                    Back to Home
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              /* Passcode Stage */
-              <div className={styles.studioShell}>
-                {/* A. Room Identity Section */}
-                {roomInfo && (
-                  <section className={styles.roomIdentitySection} aria-label="Room details">
-                    <div className={styles.roomHeroMedia}>
-                      {roomInfo.coverPhoto ? (
-                        <img
-                          src={roomInfo.coverPhoto}
-                          alt={roomInfo.roomTitle}
-                          className={styles.roomCover}
-                        />
-                      ) : (
-                        <div className={styles.roomCoverFallback} aria-hidden="true">
-                          <IconVideo size={36} stroke={1.5} />
+                  </div>
+                ) : stage === "invitation_preview" ? (
+                  <div className={styles.studioShell}>
+                    {/* A. Room Identity Section */}
+                    <section className={styles.roomIdentitySection} aria-label="Room details">
+                      <div className={styles.roomHeroMedia}>
+                        {roomInfo?.coverPhoto ? (
+                          <img
+                            src={roomInfo.coverPhoto}
+                            alt={roomInfo.roomTitle || "Watch Party"}
+                            className={styles.roomCover}
+                          />
+                        ) : (
+                          <div className={styles.roomCoverFallback} aria-hidden="true">
+                            <IconVideo size={34} stroke={1.5} />
+                          </div>
+                        )}
+                        <div className={styles.roomHeroScrim} aria-hidden="true" />
+                        <div className={styles.roomHeroOverlay}>
+                          <span className={`${styles.statusPill} ${styles.statusInvite}`}>
+                            <IconMail size={13} stroke={2} aria-hidden="true" />
+                            <span>Invitation</span>
+                          </span>
                         </div>
-                      )}
-                      <div className={styles.roomHeroScrim} aria-hidden="true" />
-                      <div className={styles.roomHeroOverlay}>
-                        <span
-                          className={`${styles.statusPill} ${
-                            roomInfo.participantsLocked
-                              ? styles.statusLocked
-                              : roomInfo.status === "active"
-                                ? styles.statusActive
-                                : roomInfo.status === "expired"
-                                  ? styles.statusExpired
-                                  : styles.statusWaiting
-                          }`}
+                      </div>
+                      <div className={styles.roomIdentityBody}>
+                        <h2 className={styles.roomTitle}>
+                          {roomInfo?.roomTitle || "Watch Party"}
+                        </h2>
+                        {roomInfo?.hostName && (
+                          <p className={styles.hostMeta}>
+                            Invited by <strong>{roomInfo.hostName}</strong>
+                          </p>
+                        )}
+                        {roomInfo?.roomDescription && (
+                          <p className={styles.roomDescription}>{roomInfo.roomDescription}</p>
+                        )}
+                      </div>
+                    </section>
+
+                    {/* B. Admission Section */}
+                    <section className={styles.admissionSection} aria-label="Admission">
+                      <div className={styles.identityPreview}>
+                        <Avatar
+                          src={user?.user_metadata?.avatar_url}
+                          radius="xl"
+                          size="sm"
+                          color={user ? "violet" : "gray"}
                         >
-                          {roomInfo.participantsLocked ? (
-                            <>
-                              <IconLock size={13} stroke={2} aria-hidden="true" />
-                              <span>Locked</span>
-                            </>
-                          ) : roomInfo.status === "active" ? (
-                            <>
-                              <IconPlayerPlay size={13} stroke={2} aria-hidden="true" />
-                              <span>Live now</span>
-                            </>
-                          ) : roomInfo.status === "expired" ? (
-                            <>
-                              <IconAlertCircle size={13} stroke={2} aria-hidden="true" />
-                              <span>Expired</span>
-                            </>
-                          ) : (
-                            <>
-                              <IconClock size={13} stroke={2} aria-hidden="true" />
-                              <span>Waiting to start</span>
-                            </>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className={styles.roomIdentityBody}>
-                      <h1 className={styles.roomTitle}>{roomInfo.roomTitle}</h1>
-                      {roomInfo.hostName && (
-                        <p className={styles.hostMeta}>
-                          Hosted by <strong>{roomInfo.hostName}</strong>
-                        </p>
-                      )}
-                      {roomInfo.roomDescription && (
-                        <p className={styles.roomDescription}>{roomInfo.roomDescription}</p>
-                      )}
-                    </div>
-                  </section>
-                )}
-
-                {/* B. Admission Section */}
-                <section className={styles.admissionSection} aria-label="Admission">
-                  <div className={styles.identityPreview}>
-                    <Avatar
-                      src={user?.user_metadata?.avatar_url}
-                      radius="xl"
-                      size="sm"
-                      color={user ? "violet" : "gray"}
-                    >
-                      {user ? displayName.charAt(0).toUpperCase() : <IconUser size={15} />}
-                    </Avatar>
-                    <div className={styles.identityTextGroup}>
-                      <span className={styles.identityLabel}>
-                        {user ? "Joining As" : "Account"}
-                      </span>
-                      <span className={styles.identityName}>
-                        {user ? displayName : "Guest · Sign in required to enter"}
-                      </span>
-                    </div>
-                  </div>
-
-                  <form
-                    onSubmit={handlePasscodeSubmit}
-                    className={styles.form}
-                    noValidate
-                  >
-                    <div className={styles.inputWrapper}>
-                      {roomInfo?.participantsLocked && (
-                        <div className={styles.restrictionBanner} role="alert">
-                          <IconLock size={16} stroke={1.8} />
-                          <span>This room is currently locked to new participants by the host.</span>
+                          {user ? displayName.charAt(0).toUpperCase() : <IconUser size={15} />}
+                        </Avatar>
+                        <div className={styles.identityTextGroup}>
+                          <span className={styles.identityLabel}>
+                            {user ? "Joining As" : "Account"}
+                          </span>
+                          <span className={styles.identityName}>
+                            {user
+                              ? `${displayName}${user.email ? ` (${user.email})` : ""}`
+                              : "Guest · Sign in required to join"}
+                          </span>
                         </div>
-                      )}
-                      {roomInfo?.status === "expired" && (
-                        <div className={styles.restrictionBanner} role="alert">
-                          <IconAlertCircle size={16} stroke={1.8} />
-                          <span>This watch party has ended and can no longer be joined.</span>
-                        </div>
-                      )}
-                      <div className={styles.passcodeHeader}>
-                        <span className={styles.passcodeTitle}>Room Passcode</span>
-                        <span className={styles.passcodeSubtitle}>
-                          {user
-                            ? "Enter the 8-character passcode shared by the host."
-                            : "Enter the room passcode to continue."}
-                        </span>
                       </div>
-                      <PasswordInput
-                        placeholder="Enter 8-character passcode"
-                        value={passcode}
-                        minLength={8}
-                        maxLength={8}
-                        onChange={(event) => {
-                          setPasscode(event.currentTarget.value.slice(0, 8));
-                          if (formError) setFormError("");
-                        }}
-                        disabled={roomInfo?.participantsLocked || roomInfo?.status === "expired" || verifying}
-                        required
-                        size="md"
-                        leftSection={<IconLock size={18} stroke={1.5} />}
-                        aria-invalid={Boolean(formError)}
-                        aria-describedby={
-                          formError ? "join-error-message" : undefined
-                        }
-                      />
+
                       {formError && (
-                        <div
-                          id="join-error-message"
-                          className={styles.inlineError}
-                          role="alert"
-                        >
+                        <div className={styles.inlineError} role="alert">
                           <IconAlertCircle size={15} stroke={1.8} />
                           <span>{formError}</span>
                         </div>
                       )}
-                    </div>
 
-                    <Button
-                      type="submit"
-                      size="md"
-                      fullWidth
-                      color="violet"
-                      rightSection={
-                        roomInfo?.isHost ? (
-                          <IconPlayerPlay size={18} />
+                      <button
+                        type="button"
+                        disabled={verifying}
+                        onClick={handleAcceptInvitation}
+                        className={styles.primaryCta}
+                      >
+                        {verifying ? (
+                          <Loader color="dark" size="xs" />
                         ) : !user ? (
-                          <IconLogin size={18} />
+                          <IconLogin size={18} aria-hidden="true" />
                         ) : user.email_confirmed_at == null ? (
-                          <IconMail size={18} />
+                          <IconMail size={18} aria-hidden="true" />
                         ) : (
-                          <IconArrowRight size={18} />
-                        )
-                      }
-                      loading={verifying}
-                      disabled={
-                        verifying ||
-                        roomInfo?.status === "expired" ||
-                        Boolean(roomInfo?.participantsLocked)
-                      }
-                      className={styles.submitBtn}
-                    >
-                      {roomInfo?.status === "expired"
-                        ? "Room Expired"
-                        : roomInfo?.participantsLocked
-                          ? "Room Locked"
-                          : !user
+                          <IconArrowRight size={18} aria-hidden="true" />
+                        )}
+                        <span>
+                          {!user
                             ? "Sign in to Join"
                             : user.email_confirmed_at == null
                               ? "Verify Email to Join"
-                              : "Continue to Setup"}
-                    </Button>
-                  </form>
-                </section>
+                              : "Join Watch Party"}
+                        </span>
+                      </button>
+                    </section>
 
-                {/* C. Secondary Actions */}
-                <div className={styles.secondaryActions}>
-                  <Link to="/join" className={styles.secondaryLink}>
-                    Try another room
-                  </Link>
-                  <span className={styles.secondaryDot} aria-hidden="true">·</span>
-                  <Link to={user ? "/myrooms" : "/"} className={styles.secondaryLink}>
-                    {user ? "My Rooms" : "Back to Home"}
-                  </Link>
-                </div>
-              </div>
-            )
-          ) : (
-            /* Generic /join screen to enter room code or paste link */
-            <>
-              <div className={styles.iconWrap} aria-hidden="true">
-                <IconUsers size={26} stroke={1.8} />
-              </div>
+                    {/* C. Secondary Actions */}
+                    <div className={styles.secondaryActions}>
+                      <Link to="/join" className={styles.secondaryLink}>
+                        Try another room
+                      </Link>
+                      <span className={styles.secondaryDot} aria-hidden="true">·</span>
+                      <Link to="/" className={styles.secondaryLink}>
+                        Back to Home
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  /* Passcode Stage */
+                  <div className={styles.studioShell}>
+                    {roomInfo && (
+                      <section className={styles.roomIdentitySection} aria-label="Room details">
+                        <div className={styles.roomHeroMedia}>
+                          {roomInfo.coverPhoto ? (
+                            <img
+                              src={roomInfo.coverPhoto}
+                              alt={roomInfo.roomTitle}
+                              className={styles.roomCover}
+                            />
+                          ) : (
+                            <div className={styles.roomCoverFallback} aria-hidden="true">
+                              <IconVideo size={34} stroke={1.5} />
+                            </div>
+                          )}
+                          <div className={styles.roomHeroScrim} aria-hidden="true" />
+                          <div className={styles.roomHeroOverlay}>
+                            <span
+                              className={`${styles.statusPill} ${
+                                roomInfo.participantsLocked
+                                  ? styles.statusLocked
+                                  : roomInfo.status === "active"
+                                    ? styles.statusActive
+                                    : roomInfo.status === "expired"
+                                      ? styles.statusExpired
+                                      : styles.statusWaiting
+                              }`}
+                            >
+                              {roomInfo.participantsLocked ? (
+                                <>
+                                  <IconLock size={13} stroke={2} aria-hidden="true" />
+                                  <span>Locked</span>
+                                </>
+                              ) : roomInfo.status === "active" ? (
+                                <>
+                                  <IconPlayerPlay size={13} stroke={2} aria-hidden="true" />
+                                  <span>Live now</span>
+                                </>
+                              ) : roomInfo.status === "expired" ? (
+                                <>
+                                  <IconAlertCircle size={13} stroke={2} aria-hidden="true" />
+                                  <span>Expired</span>
+                                </>
+                              ) : (
+                                <>
+                                  <IconClock size={13} stroke={2} aria-hidden="true" />
+                                  <span>Waiting to start</span>
+                                </>
+                              )}
+                            </span>
+                          </div>
+                        </div>
 
-              <h1 className={styles.title}>Join a Room</h1>
-              <p className={styles.subtitle}>
-                Enter your room code or paste an invite link to jump in.
-              </p>
+                        <div className={styles.roomIdentityBody}>
+                          <h2 className={styles.roomTitle}>{roomInfo.roomTitle}</h2>
+                          {roomInfo.hostName && (
+                            <p className={styles.hostMeta}>
+                              Hosted by <strong>{roomInfo.hostName}</strong>
+                            </p>
+                          )}
+                          {roomInfo.roomDescription && (
+                            <p className={styles.roomDescription}>{roomInfo.roomDescription}</p>
+                          )}
+                        </div>
+                      </section>
+                    )}
 
-              <form
-                onSubmit={handleGenericSubmit}
-                className={styles.form}
-                noValidate
-              >
-                <div className={styles.inputWrapper}>
-                  <TextInput
-                    label="Room ID or Invite Link"
-                    placeholder="e.g. room-alpha-123 or /join/..."
-                    value={inputRoomId}
-                    onChange={(event) => {
-                      setInputRoomId(event.currentTarget.value);
-                      if (formError) setFormError("");
-                    }}
-                    required
-                    maxLength={300}
-                    size="md"
-                    leftSection={<IconLink size={18} stroke={1.5} />}
-                    rightSection={
-                      inputRoomId ? (
-                        <Tooltip label="Clear" withArrow>
-                          <ActionIcon
-                            variant="subtle"
-                            color="gray"
-                            size="sm"
-                            aria-label="Clear room input"
-                            onClick={() => {
-                              setInputRoomId("");
+                    <section className={styles.admissionSection} aria-label="Admission">
+                      <div className={styles.identityPreview}>
+                        <Avatar
+                          src={user?.user_metadata?.avatar_url}
+                          radius="xl"
+                          size="sm"
+                          color={user ? "violet" : "gray"}
+                        >
+                          {user ? displayName.charAt(0).toUpperCase() : <IconUser size={15} />}
+                        </Avatar>
+                        <div className={styles.identityTextGroup}>
+                          <span className={styles.identityLabel}>
+                            {user ? "Joining As" : "Account"}
+                          </span>
+                          <span className={styles.identityName}>
+                            {user ? displayName : "Guest · Sign in required to enter"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <form
+                        onSubmit={handlePasscodeSubmit}
+                        className={styles.form}
+                        noValidate
+                      >
+                        <div className={styles.inputWrapper}>
+                          {roomInfo?.participantsLocked && (
+                            <div className={styles.restrictionBanner} role="alert">
+                              <IconLock size={16} stroke={1.8} />
+                              <span>This room is currently locked to new participants by the host.</span>
+                            </div>
+                          )}
+                          {roomInfo?.status === "expired" && (
+                            <div className={styles.restrictionBanner} role="alert">
+                              <IconAlertCircle size={16} stroke={1.8} />
+                              <span>This watch party has ended and can no longer be joined.</span>
+                            </div>
+                          )}
+                          <div className={styles.passcodeHeader}>
+                            <span className={styles.passcodeTitle}>Room Passcode</span>
+                            <span className={styles.passcodeSubtitle}>
+                              {user
+                                ? "Enter the 8-character passcode shared by the host."
+                                : "Enter the room passcode to continue."}
+                            </span>
+                          </div>
+                          <PasswordInput
+                            placeholder="Enter 8-character passcode"
+                            value={passcode}
+                            minLength={8}
+                            maxLength={8}
+                            onChange={(event) => {
+                              setPasscode(event.currentTarget.value.slice(0, 8));
                               if (formError) setFormError("");
                             }}
-                          >
-                            <IconX size={15} />
-                          </ActionIcon>
-                        </Tooltip>
-                      ) : typeof navigator !== "undefined" && navigator.clipboard ? (
-                        <Tooltip label="Paste invite link" withArrow>
-                          <ActionIcon
-                            variant="subtle"
-                            color="violet"
-                            size="sm"
-                            aria-label="Paste room code or invite link"
-                            onClick={async () => {
-                              try {
-                                const text = await navigator.clipboard.readText();
-                                if (text) {
-                                  setInputRoomId(text.trim().slice(0, 300));
-                                  if (formError) setFormError("");
-                                }
-                              } catch {
-                                // Clipboard permission denied
-                              }
-                            }}
-                          >
-                            <IconClipboard size={15} />
-                          </ActionIcon>
-                        </Tooltip>
-                      ) : null
-                    }
-                    aria-invalid={Boolean(formError)}
-                    aria-describedby={
-                      formError ? "generic-error-message" : undefined
-                    }
-                  />
-                  {formError && (
-                    <div
-                      id="generic-error-message"
-                      className={styles.inlineError}
-                      role="alert"
-                    >
-                      <IconAlertCircle size={15} stroke={1.8} />
-                      <span>{formError}</span>
+                            disabled={roomInfo?.participantsLocked || roomInfo?.status === "expired" || verifying}
+                            required
+                            size="md"
+                            leftSection={<IconLock size={18} stroke={1.5} />}
+                            aria-invalid={Boolean(formError)}
+                            aria-describedby={
+                              formError ? "join-error-message" : undefined
+                            }
+                          />
+                          {formError && (
+                            <div
+                              id="join-error-message"
+                              className={styles.inlineError}
+                              role="alert"
+                            >
+                              <IconAlertCircle size={15} stroke={1.8} />
+                              <span>{formError}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={
+                            verifying ||
+                            roomInfo?.status === "expired" ||
+                            Boolean(roomInfo?.participantsLocked)
+                          }
+                          className={styles.primaryCta}
+                        >
+                          {verifying ? (
+                            <Loader color="dark" size="xs" />
+                          ) : (
+                            <span>
+                              {roomInfo?.status === "expired"
+                                ? "Room Expired"
+                                : roomInfo?.participantsLocked
+                                  ? "Room Locked"
+                                  : !user
+                                    ? "Sign in to Join"
+                                    : user.email_confirmed_at == null
+                                      ? "Verify Email to Join"
+                                      : "Join Room"}
+                            </span>
+                          )}
+                          {!verifying && (
+                            roomInfo?.isHost ? (
+                              <IconPlayerPlay size={18} aria-hidden="true" />
+                            ) : !user ? (
+                              <IconLogin size={18} aria-hidden="true" />
+                            ) : user.email_confirmed_at == null ? (
+                              <IconMail size={18} aria-hidden="true" />
+                            ) : (
+                              <IconArrowRight size={18} aria-hidden="true" />
+                            )
+                          )}
+                        </button>
+                      </form>
+                    </section>
+
+                    <div className={styles.secondaryActions}>
+                      <Link to="/join" className={styles.secondaryLink}>
+                        Try another room
+                      </Link>
+                      <span className={styles.secondaryDot} aria-hidden="true">·</span>
+                      <Link to={user ? "/myrooms" : "/"} className={styles.secondaryLink}>
+                        {user ? "My Rooms" : "Back to Home"}
+                      </Link>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )
+              ) : (
+                /* Generic /join screen: Tabbed Room Code & Invite Link entry */
+                <>
+                  <div
+                    className={styles.panelTabs}
+                    role="tablist"
+                    aria-label="Join options"
+                  >
+                    <button
+                      ref={codeTabRef}
+                      type="button"
+                      id="tab-join-code"
+                      role="tab"
+                      aria-selected={activeTab === "code"}
+                      tabIndex={activeTab === "code" ? 0 : -1}
+                      className={styles.panelTab}
+                      onClick={() => {
+                        setActiveTab("code");
+                        setFormError("");
+                      }}
+                      onKeyDown={(e) => handleTabKeyDown(e, "code")}
+                    >
+                      <IconHash size={16} stroke={2} aria-hidden="true" />
+                      <span>Join Room</span>
+                    </button>
+                    <button
+                      ref={inviteTabRef}
+                      type="button"
+                      id="tab-join-invite"
+                      role="tab"
+                      aria-selected={activeTab === "invite"}
+                      tabIndex={activeTab === "invite" ? 0 : -1}
+                      className={styles.panelTab}
+                      onClick={() => {
+                        setActiveTab("invite");
+                        setFormError("");
+                      }}
+                      onKeyDown={(e) => handleTabKeyDown(e, "invite")}
+                    >
+                      <IconLink size={16} stroke={2} aria-hidden="true" />
+                      <span>From Invite</span>
+                    </button>
+                  </div>
 
-                <Button
-                  type="submit"
-                  size="lg"
-                  fullWidth
-                  variant="gradient"
-                  gradient={{ from: "violet", to: "indigo", deg: 135 }}
-                  rightSection={<IconArrowRight size={18} />}
-                  className={styles.submitBtn}
-                >
-                  Continue to Room
-                </Button>
+                  <div
+                    role="tabpanel"
+                    aria-labelledby="tab-join-code"
+                    hidden={activeTab !== "code"}
+                  >
+                    <form
+                      onSubmit={handleGenericSubmit}
+                      className={styles.panelBody}
+                      noValidate
+                    >
+                      <div className={styles.inputGroup}>
+                        <label htmlFor="join-room-code-input" className={styles.inputLabel}>
+                          Enter Room Code
+                        </label>
+                        <div
+                          className={`${styles.codeInputWrap} ${
+                            formError ? styles.codeInputWrapError : ""
+                          }`}
+                        >
+                          <span className={styles.codeInputIcon} aria-hidden="true">
+                            <IconHash size={18} stroke={1.8} />
+                          </span>
+                          <input
+                            id="join-room-code-input"
+                            type="text"
+                            className={styles.codeInput}
+                            placeholder="e.g. A7F3K9 or room-alpha-123"
+                            value={inputRoomId}
+                            onChange={(event) => {
+                              setInputRoomId(event.currentTarget.value);
+                              if (formError) setFormError("");
+                            }}
+                            maxLength={300}
+                            autoComplete="off"
+                            aria-invalid={Boolean(formError)}
+                            aria-describedby={formError ? "generic-error-message" : undefined}
+                          />
+                          {inputRoomId ? (
+                            <Tooltip label="Clear" withArrow>
+                              <button
+                                type="button"
+                                className={styles.codeInputAction}
+                                aria-label="Clear room input"
+                                onClick={() => {
+                                  setInputRoomId("");
+                                  if (formError) setFormError("");
+                                }}
+                              >
+                                <IconX size={16} />
+                              </button>
+                            </Tooltip>
+                          ) : typeof navigator !== "undefined" && navigator.clipboard ? (
+                            <Tooltip label="Paste code" withArrow>
+                              <button
+                                type="button"
+                                className={styles.codeInputAction}
+                                aria-label="Paste room code"
+                                onClick={async () => {
+                                  try {
+                                    const text = await navigator.clipboard.readText();
+                                    if (text) {
+                                      setInputRoomId(text.trim().slice(0, 300));
+                                      if (formError) setFormError("");
+                                    }
+                                  } catch {
+                                    // Clipboard permission denied
+                                  }
+                                }}
+                              >
+                                <IconClipboard size={16} />
+                              </button>
+                            </Tooltip>
+                          ) : null}
+                        </div>
+                        {formError && activeTab === "code" && (
+                          <div
+                            id="generic-error-message"
+                            className={styles.inlineError}
+                            role="alert"
+                          >
+                            <IconAlertCircle size={15} stroke={1.8} />
+                            <span>{formError}</span>
+                          </div>
+                        )}
+                      </div>
 
-                <div className={styles.joinHints}>
-                  <span>Supports room codes, /join links, and invite URLs</span>
+                      <button type="submit" className={styles.primaryCta}>
+                        <span>Join Room</span>
+                        <IconArrowRight size={18} aria-hidden="true" />
+                      </button>
+
+                      <div className={styles.joinHints}>
+                        <span>Supports 10-digit room codes and /join links</span>
+                      </div>
+                    </form>
+                  </div>
+
+                  <div
+                    role="tabpanel"
+                    aria-labelledby="tab-join-invite"
+                    hidden={activeTab !== "invite"}
+                  >
+                    <form
+                      onSubmit={handleGenericSubmit}
+                      className={styles.panelBody}
+                      noValidate
+                    >
+                      <div className={styles.inputGroup}>
+                        <label htmlFor="join-invite-link-input" className={styles.inputLabel}>
+                          Paste Invitation Link or Token
+                        </label>
+                        <div
+                          className={`${styles.codeInputWrap} ${
+                            formError ? styles.codeInputWrapError : ""
+                          }`}
+                        >
+                          <span className={styles.codeInputIcon} aria-hidden="true">
+                            <IconLink size={18} stroke={1.8} />
+                          </span>
+                          <input
+                            id="join-invite-link-input"
+                            type="text"
+                            className={styles.codeInput}
+                            placeholder="https://cowatch.grkone.in/invite/..."
+                            value={inputRoomId}
+                            onChange={(event) => {
+                              setInputRoomId(event.currentTarget.value);
+                              if (formError) setFormError("");
+                            }}
+                            maxLength={300}
+                            autoComplete="off"
+                            aria-invalid={Boolean(formError)}
+                            aria-describedby={formError ? "invite-error-message" : undefined}
+                          />
+                          {inputRoomId ? (
+                            <Tooltip label="Clear" withArrow>
+                              <button
+                                type="button"
+                                className={styles.codeInputAction}
+                                aria-label="Clear invite link"
+                                onClick={() => {
+                                  setInputRoomId("");
+                                  if (formError) setFormError("");
+                                }}
+                              >
+                                <IconX size={16} />
+                              </button>
+                            </Tooltip>
+                          ) : typeof navigator !== "undefined" && navigator.clipboard ? (
+                            <Tooltip label="Paste invite link" withArrow>
+                              <button
+                                type="button"
+                                className={styles.codeInputAction}
+                                aria-label="Paste invite link"
+                                onClick={async () => {
+                                  try {
+                                    const text = await navigator.clipboard.readText();
+                                    if (text) {
+                                      setInputRoomId(text.trim().slice(0, 300));
+                                      if (formError) setFormError("");
+                                    }
+                                  } catch {
+                                    // Clipboard permission denied
+                                  }
+                                }}
+                              >
+                                <IconClipboard size={16} />
+                              </button>
+                            </Tooltip>
+                          ) : null}
+                        </div>
+                        {formError && activeTab === "invite" && (
+                          <div
+                            id="invite-error-message"
+                            className={styles.inlineError}
+                            role="alert"
+                          >
+                            <IconAlertCircle size={15} stroke={1.8} />
+                            <span>{formError}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <button type="submit" className={styles.primaryCta}>
+                        <span>Continue with Invite</span>
+                        <IconArrowRight size={18} aria-hidden="true" />
+                      </button>
+
+                      <div className={styles.joinHints}>
+                        <span>Supports /invite links and invitation URLs</span>
+                      </div>
+                    </form>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* Zone 4: Continue Watching / Rejoin (only when authoritative recent rooms exist) */}
+          {recentRooms.length > 0 && (
+            <section className={styles.recentSection} aria-label="Continue Watching or Rejoin">
+              <div className={styles.sectionHeader}>
+                <div className={styles.sectionTitleWrap}>
+                  <span className={styles.sectionTitleIcon} aria-hidden="true">
+                    <IconClock size={20} stroke={2} />
+                  </span>
+                  <h2 className={styles.sectionTitle}>Continue Watching or Rejoin</h2>
                 </div>
-              </form>
-            </>
+                <Link to="/myrooms" className={styles.viewAllLink}>
+                  <span>View All</span>
+                  <IconArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className={styles.recentGrid}>
+                {recentRooms.map((room) => {
+                  const targetCode = room.joiningId || room.roomId;
+                  const isLive = room.status === "active";
+                  return (
+                    <Link
+                      key={room.roomId}
+                      to={`/join/${encodeURIComponent(targetCode)}`}
+                      className={styles.recentCard}
+                    >
+                      <div className={styles.recentThumbWrap}>
+                        {room.coverPhoto ? (
+                          <img
+                            src={room.coverPhoto}
+                            alt={room.roomTitle || "Watch Party"}
+                            loading="lazy"
+                            width={112}
+                            height={70}
+                            className={styles.recentThumb}
+                          />
+                        ) : (
+                          <div className={styles.recentThumbFallback} aria-hidden="true">
+                            <IconVideo size={22} stroke={1.6} />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={styles.recentInfo}>
+                        <h3 className={styles.recentTitle}>
+                          {room.roomTitle || `Room ${targetCode}`}
+                        </h3>
+                        <div className={styles.recentMeta}>
+                          <span
+                            className={`${styles.recentStatusBadge} ${
+                              isLive ? styles.recentStatusLive : ""
+                            }`}
+                          >
+                            {isLive ? "Live now" : "Ready to start"}
+                          </span>
+                          {room.isPasscodeProtected && (
+                            <span aria-label="Passcode protected">· Passcode</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <span className={styles.recentPlayBtn} aria-hidden="true">
+                        <IconPlayerPlay size={16} stroke={2} />
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
           )}
+
+          {/* Zone 5: Create Room Promotional Banner */}
+          <section className={styles.createBanner} aria-label="Create your own watch party">
+            <div className={styles.createBannerContent}>
+              <div className={styles.createBannerIcon} aria-hidden="true">
+                <IconVideo size={26} stroke={1.8} />
+              </div>
+              <div className={styles.createBannerText}>
+                <h2 className={styles.createBannerTitle}>New to CoWatch?</h2>
+                <p className={styles.createBannerSubtitle}>
+                  Create your own watch party, invite friends, and watch together in sync.
+                </p>
+              </div>
+            </div>
+
+            <Link to="/create" className={styles.createBannerCta}>
+              <IconPlus size={18} stroke={2.4} aria-hidden="true" />
+              <span>Create Room</span>
+            </Link>
+          </section>
         </div>
       </main>
     </div>
