@@ -1,5 +1,6 @@
 .page {
   min-height: calc(100vh - 80px);
+  min-height: calc(100dvh - 80px);
   background-color: var(--bg-app);
   padding: 24px 20px 110px;
   display: flex;

@@ -1,5 +1,6 @@
 .authPage {
   min-height: calc(100vh - 64px);
+  min-height: calc(100dvh - 64px);
   display: grid;
   place-items: center;
   padding: clamp(16px, 2.5vh, 28px) 20px;

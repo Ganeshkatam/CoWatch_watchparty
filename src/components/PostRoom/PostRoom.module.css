@@ -1,5 +1,6 @@
 .pageWrapper {
   min-height: calc(100vh - 64px - 60px);
+  min-height: calc(100dvh - 64px - 60px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -239,6 +240,7 @@
   .pageWrapper {
     padding: 32px 16px calc(var(--mobile-bottom-nav-clearance, 76px) + 24px);
     min-height: calc(100vh - 64px);
+    min-height: calc(100dvh - 64px);
   }
 
   .contentCard {

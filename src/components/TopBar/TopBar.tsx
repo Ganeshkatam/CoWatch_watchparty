@@ -572,7 +572,7 @@ export const TopBar = (props: {
   }, [dropdownOpened]);
 
   return (
-    <div className={styles.topBar}>
+    <header className={styles.topBar}>
       <Link to="/" className={styles.brandGroup}>
         <img
           className={`cowatch-brand-logo ${styles.logo}`}
@@ -601,6 +601,7 @@ export const TopBar = (props: {
         <nav className={styles.middleNav} aria-label="Main navigation">
           <Link
             to="/"
+            aria-current={location.pathname === "/" ? "page" : undefined}
             className={`${styles.middleNavLink} ${location.pathname === "/" ? styles.middleNavLinkActive : ""
               }`}
           >
@@ -609,6 +610,7 @@ export const TopBar = (props: {
           {!props.hideMyRooms && context.user && (
             <Link
               to="/myrooms"
+              aria-current={location.pathname === "/myrooms" ? "page" : undefined}
               className={`${styles.middleNavLink} ${location.pathname === "/myrooms" ? styles.middleNavLinkActive : ""
                 }`}
             >
@@ -618,6 +620,7 @@ export const TopBar = (props: {
           {!props.hideNewRoom && (
             <Link
               to="/create"
+              aria-current={location.pathname === "/create" ? "page" : undefined}
               className={`${styles.middleNavLink} ${location.pathname === "/create" ? styles.middleNavLinkActive : ""
                 }`}
             >
@@ -627,6 +630,7 @@ export const TopBar = (props: {
           {!props.hideJoinRoom && (
             <Link
               to="/join"
+              aria-current={location.pathname.startsWith("/join") ? "page" : undefined}
               className={`${styles.middleNavLink} ${location.pathname.startsWith("/join")
                 ? styles.middleNavLinkActive
                 : ""
@@ -639,6 +643,7 @@ export const TopBar = (props: {
             <>
               <Link
                 to="/about"
+                aria-current={location.pathname === "/about" ? "page" : undefined}
                 className={`${styles.middleNavLink} ${location.pathname === "/about"
                   ? styles.middleNavLinkActive
                   : ""
@@ -648,6 +653,7 @@ export const TopBar = (props: {
               </Link>
               <Link
                 to="/creator"
+                aria-current={location.pathname === "/creator" || location.pathname === "/developer" ? "page" : undefined}
                 className={`${styles.middleNavLink} ${location.pathname === "/creator" || location.pathname === "/developer"
                   ? styles.middleNavLinkActive
                   : ""
@@ -752,7 +758,7 @@ export const TopBar = (props: {
           opened={drawerOpened}
           onClose={() => setDrawerOpened(false)}
           position="right"
-          size={360}
+          size="min(360px, 88dvw)"
           title={
             <div className={styles.drawerBrand}>
               <img src="/logo192.png" alt="CoWatch" className={styles.drawerLogo} />
@@ -777,6 +783,6 @@ export const TopBar = (props: {
           />
         </Drawer>
       )}
-    </div>
+    </header>
   );
 };

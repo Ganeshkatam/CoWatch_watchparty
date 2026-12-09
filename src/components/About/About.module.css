@@ -6,6 +6,7 @@
 .pageRoot {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--bg-app);
   color: var(--text-primary);
   position: relative;
@@ -44,6 +45,7 @@
   flex-direction: column;
   gap: 28px;
   max-height: calc(100vh - 100px);
+  max-height: calc(100dvh - 100px);
   overflow-y: auto;
   scrollbar-width: none;
 }

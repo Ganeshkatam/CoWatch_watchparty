@@ -131,6 +131,7 @@
 
 .fullHeightColumn {
   height: calc(100vh - 72px);
+  height: calc(100dvh - 72px);
   transition: width ease-out 0.3s;
 }
 
@@ -141,7 +142,8 @@
 }
 
 .fullHeightColumnFullscreen {
-  height: calc(100vh);
+  height: 100vh;
+  height: 100dvh;
   transition: width ease-out 0.3s;
 }
 

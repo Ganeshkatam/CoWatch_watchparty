@@ -2,17 +2,18 @@
 .page {
   background: var(--bg-app);
   min-height: calc(100vh - 140px);
+  min-height: calc(100dvh - 140px);
 }
 
 .container {
-  width: min(1440px, calc(100vw - 64px));
+  width: min(1440px, calc(100% - 64px));
   margin: 0 auto;
   padding: 0 0 64px;
 }
 
 @media (max-width: 900px) {
   .container {
-    width: calc(100vw - 32px);
+    width: calc(100% - 32px);
   }
 }
 
@@ -400,7 +401,7 @@
 /* Grid Layout */
 .roomGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -417,6 +418,12 @@
   .roomGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .roomGrid {
+    grid-template-columns: 1fr !important;
   }
 }
 

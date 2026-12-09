@@ -1,6 +1,6 @@
 .panel {
   width: 380px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100dvw - 24px);
   display: flex;
   flex-direction: column;
   background: var(--mantine-color-body, #14141e);
