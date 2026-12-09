@@ -19,12 +19,13 @@
 }
 
 .container {
-  max-width: 1180px;
+  width: min(1400px, calc(100% - clamp(24px, 4dvw, 48px)));
+  max-width: none;
   margin-inline: auto;
-  padding: clamp(28px, 5dvh, 56px) clamp(14px, 3dvw, 28px) clamp(72px, 10dvh, 120px);
+  padding: clamp(20px, 3.5dvh, 36px) 0 clamp(56px, 8dvh, 88px);
   display: flex;
   flex-direction: column;
-  gap: clamp(36px, 6dvh, 64px);
+  gap: clamp(24px, 4dvh, 40px);
 }
 
 /* ==========================================================================
@@ -34,7 +35,7 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl, 24px);
-  padding: clamp(22px, 4dvw, 48px);
+  padding: clamp(20px, 3dvw, 34px);
   position: relative;
   overflow: hidden;
   box-shadow: var(--shadow-hero, 0 20px 40px -4px rgba(15, 23, 42, 0.12));
@@ -156,9 +157,9 @@
 
 .heroContent {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: clamp(24px, 4dvw, 44px);
-  align-items: center;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: clamp(20px, 3dvw, 36px);
+  align-items: stretch;
 }
 
 @media (max-width: 960px) {
@@ -385,17 +386,17 @@
 .pillarsGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
+  gap: 20px;
 }
 
 .pillarCard {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg, 16px);
-  padding: 32px 28px;
+  padding: 24px 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   transition: all 0.25s ease;
   position: relative;
   overflow: hidden;
@@ -457,17 +458,17 @@
 .storyGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 28px;
+  gap: 20px;
 }
 
 .storyCard {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg, 16px);
-  padding: 32px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   position: relative;
 }
 
@@ -515,10 +516,10 @@
   background: linear-gradient(135deg, color-mix(in srgb, var(--bg-surface) 90%, var(--color-violet)), var(--bg-surface));
   border: 1px solid color-mix(in srgb, var(--color-violet) 25%, var(--border-subtle));
   border-radius: var(--radius-xl, 24px);
-  padding: 44px;
+  padding: clamp(24px, 3.5dvw, 36px);
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   position: relative;
 }
 
@@ -568,12 +569,12 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl, 24px);
-  padding: 40px;
+  padding: clamp(24px, 3.5dvw, 34px);
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 24px;
+  gap: 20px;
 }
 
 .colophonInfo {
