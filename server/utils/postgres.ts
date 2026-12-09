@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Pool, type PoolClient, type PoolConfig, type QueryResult } from "pg";
 import config from "../config.ts";
 
@@ -17,12 +19,24 @@ export function setPostgresForTesting(pool: Pool | { query: (...args: any[]) => 
   postgres = (pool as Pool) || undefined;
 }
 
+function resolveSslCaCert(): string | undefined {
+  const candidates = [
+    process.env.PGSSLROOTCERT,
+    path.resolve(process.cwd(), "prod-ca-2021.crt"),
+    fileURLToPath(new URL("../../prod-ca-2021.crt", import.meta.url)),
+  ].filter((p): p is string => Boolean(p && p.trim()));
+
+  for (const certPath of candidates) {
+    if (fs.existsSync(certPath)) {
+      return fs.readFileSync(certPath, "utf8");
+    }
+  }
+  return undefined;
+}
+
 function createPool(connectionString: string): Pool {
   const isSslDisabled = connectionString.includes("sslmode=disable");
-  const caCertPath = process.env.PGSSLROOTCERT;
-  const caCert = caCertPath && fs.existsSync(caCertPath)
-    ? fs.readFileSync(caCertPath, "utf8")
-    : undefined;
+  const caCert = resolveSslCaCert();
 
   const poolConfig: ExtendedPoolConfig = {
     connectionString,

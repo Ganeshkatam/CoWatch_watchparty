@@ -112,3 +112,23 @@ export function createEmailServiceServer(
   server.keepAliveTimeout = 5000;
   return server;
 }
+
+export function createUnconfiguredEmailServiceServer(reason: string): Server {
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    if (req.method === 'GET' && pathname === '/healthz') {
+      json(res, 200, { status: 'degraded', configured: false, reason });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/internal/send/duplicate-signup-alert') {
+      json(res, 503, { error: 'EMAIL_SERVICE_NOT_CONFIGURED', reason });
+      return;
+    }
+    json(res, 404, { error: 'NOT_FOUND' });
+  });
+
+  server.headersTimeout = 5000;
+  server.requestTimeout = 15000;
+  server.keepAliveTimeout = 5000;
+  return server;
+}
