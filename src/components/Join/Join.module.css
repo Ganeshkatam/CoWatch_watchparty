@@ -1,24 +1,11 @@
-/* Join Room — Cinematic Hub Design */
+/* Join Room — Cinematic Hub (Theme-Aware) */
 .page {
-  --join-bg: #090a10;
-  --join-surface: #11121b;
-  --join-surface-raised: #191927;
-  --join-primary: #b7f432;
-  --join-primary-hover: #c8ff45;
-  --join-primary-ink: #090a10;
-  --join-accent: #c65aff;
-  --join-accent-soft: rgba(198, 90, 255, 0.14);
-  --join-text: #f6f5fa;
-  --join-muted: #a4a3b1;
-  --join-border: rgba(255, 255, 255, 0.1);
-  --join-border-accent: rgba(198, 90, 255, 0.28);
-
   min-height: calc(100vh - 72px);
   min-height: calc(100dvh - 72px);
   display: flex;
   flex-direction: column;
-  background-color: var(--join-bg);
-  color: var(--join-text);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
   position: relative;
   overflow-x: hidden;
 }
@@ -59,14 +46,14 @@
   gap: clamp(24px, 4dvw, 48px);
   min-height: 480px;
   padding: clamp(28px, 4.5dvw, 52px);
-  border-radius: 24px;
-  border: 1px solid var(--join-border-accent);
+  border-radius: var(--radius-xl, 20px);
+  border: 1px solid var(--border-accent);
   background:
-    radial-gradient(circle at 18% 20%, rgba(198, 90, 255, 0.16), transparent 52%),
-    radial-gradient(circle at 82% 80%, rgba(183, 244, 50, 0.08), transparent 48%),
-    var(--join-surface);
+    radial-gradient(circle at 18% 20%, var(--accent-primary-soft), transparent 52%),
+    radial-gradient(circle at 82% 80%, rgba(20, 184, 166, 0.1), transparent 48%),
+    var(--bg-surface);
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-hero);
 }
 
 .heroBackdrop {
@@ -82,7 +69,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0.34;
+  opacity: 0.24;
   display: block;
 }
 
@@ -90,8 +77,17 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(9, 10, 16, 0.94) 0%, rgba(9, 10, 16, 0.72) 48%, rgba(9, 10, 16, 0.86) 100%),
-    linear-gradient(180deg, rgba(9, 10, 16, 0.25) 0%, rgba(9, 10, 16, 0.88) 100%);
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--bg-surface) 94%, transparent) 0%,
+      color-mix(in srgb, var(--bg-surface) 76%, transparent) 48%,
+      color-mix(in srgb, var(--bg-surface) 90%, transparent) 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-surface) 35%, transparent) 0%,
+      color-mix(in srgb, var(--bg-surface) 90%, transparent) 100%
+    );
 }
 
 .heroCopy {
@@ -110,9 +106,9 @@
   gap: 8px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: var(--join-accent-soft);
-  border: 1px solid var(--join-border-accent);
-  color: #e4b5ff;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--color-violet);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -125,20 +121,20 @@
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.03em;
-  color: var(--join-text);
+  color: var(--text-primary);
   text-wrap: balance;
 }
 
 .heroTitleAccent {
   display: block;
-  color: var(--join-primary);
+  color: var(--color-violet);
 }
 
 .heroSubtitle {
   margin: 0;
   font-size: clamp(1rem, 0.94rem + 0.35dvw, 1.2rem);
   line-height: 1.55;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   max-width: 46ch;
   text-wrap: pretty;
 }
@@ -156,15 +152,15 @@
   gap: 8px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(25, 25, 39, 0.82);
-  border: 1px solid var(--join-border);
-  color: var(--join-text);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
 }
 
 .highlightChipIcon {
-  color: var(--join-accent);
+  color: var(--color-violet);
   display: inline-flex;
   align-items: center;
 }
@@ -174,13 +170,13 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  background: rgba(17, 18, 27, 0.94);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--join-border-accent);
-  border-radius: 20px;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-xl, 20px);
   padding: clamp(20px, 2.5dvw, 28px);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-md);
   box-sizing: border-box;
 }
 
@@ -189,7 +185,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid var(--join-border);
+  border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 20px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -209,7 +205,7 @@
   min-height: 44px;
   border: 0;
   background: transparent;
-  color: var(--join-muted);
+  color: var(--text-muted);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -218,24 +214,24 @@
 }
 
 .panelTab:hover {
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .panelTab:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: -2px;
   border-radius: 8px;
 }
 
 .panelTab[aria-selected="true"] {
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .panelTab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 3px solid var(--join-primary);
+  border-block-end: 3px solid var(--color-violet);
 }
 
 .panelBody {
@@ -253,31 +249,31 @@
 .inputLabel {
   font-size: 13px;
   font-weight: 600;
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .codeInputWrap {
   position: relative;
   display: flex;
   align-items: center;
-  background: var(--join-surface-raised);
-  border: 1px solid var(--join-border);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .codeInputWrap:focus-within {
-  border-color: var(--join-primary);
-  box-shadow: 0 0 0 3px rgba(183, 244, 50, 0.16);
+  border-color: var(--color-violet);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .codeInputWrapError {
-  border-color: #ff6b6b;
+  border-color: var(--color-danger);
 }
 
 .codeInputIcon {
   padding-inline-start: 14px;
-  color: var(--join-muted);
+  color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   pointer-events: none;
@@ -290,7 +286,7 @@
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: var(--join-text);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 15px;
   font-weight: 500;
@@ -298,8 +294,8 @@
 }
 
 .codeInput::placeholder {
-  color: var(--join-muted);
-  opacity: 0.72;
+  color: var(--text-muted);
+  opacity: 0.78;
 }
 
 .codeInputAction {
@@ -312,43 +308,44 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--join-muted);
+  color: var(--text-muted);
   cursor: pointer;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 .codeInputAction:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--join-text);
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .codeInputAction:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 1px;
 }
 
 .primaryCta {
   width: 100%;
-  height: 54px;
-  min-height: 52px;
+  height: 52px;
+  min-height: 50px;
   padding: 0 20px;
   border: 0;
   border-radius: 14px;
-  background: var(--join-primary);
-  color: var(--join-primary-ink);
+  background: var(--gradient-accent);
+  color: #ffffff;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   cursor: pointer;
-  transition: background-color 0.16s ease, transform 0.16s ease, filter 0.16s ease;
+  box-shadow: var(--shadow-accent);
+  transition: filter 0.16s ease, transform 0.16s ease;
 }
 
 .primaryCta:not(:disabled):hover {
-  background: var(--join-primary-hover);
+  filter: brightness(1.08);
   transform: translateY(-1px);
 }
 
@@ -362,7 +359,7 @@
 }
 
 .primaryCta:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 3px;
 }
 
@@ -370,7 +367,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #ff8787;
+  color: var(--color-danger);
   font-size: 13px;
   font-weight: 500;
   padding-inline-start: 2px;
@@ -378,7 +375,7 @@
 
 .joinHints {
   font-size: 12.5px;
-  color: var(--join-muted);
+  color: var(--text-muted);
   text-align: center;
   margin-top: 2px;
 }
@@ -398,15 +395,15 @@
   width: 100%;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid var(--join-border);
-  background: var(--join-surface-raised);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
 }
 
 .roomHeroMedia {
   position: relative;
   width: 100%;
   height: clamp(124px, 18dvh, 164px);
-  background: #0d0f17;
+  background: var(--bg-video-tile);
   overflow: hidden;
 }
 
@@ -423,14 +420,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(198, 90, 255, 0.22) 0%, rgba(17, 18, 27, 0.92) 100%);
-  color: rgba(255, 255, 255, 0.72);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.24) 0%, rgba(15, 23, 42, 0.88) 100%);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .roomHeroScrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(9, 10, 16, 0.85) 0%, rgba(9, 10, 16, 0.18) 60%, transparent 100%);
+  background: linear-gradient(to top, rgba(8, 9, 13, 0.82) 0%, rgba(8, 9, 13, 0.16) 60%, transparent 100%);
   pointer-events: none;
 }
 
@@ -451,30 +448,30 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(9, 10, 16, 0.88);
-  color: var(--join-text);
-  border: 1px solid var(--join-border);
+  background: rgba(15, 17, 26, 0.86);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .statusActive {
-  border-color: rgba(183, 244, 50, 0.55);
-  color: var(--join-primary);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
 }
 
 .statusWaiting {
-  border-color: rgba(255, 212, 59, 0.5);
-  color: #ffd43b;
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
 }
 
 .statusExpired,
 .statusLocked {
-  border-color: rgba(255, 107, 107, 0.55);
-  color: #ffa8a8;
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
 }
 
 .statusInvite {
-  border-color: var(--join-border-accent);
-  color: #e4b5ff;
+  border-color: rgba(139, 92, 246, 0.55);
+  color: #ddd6fe;
 }
 
 .roomIdentityBody {
@@ -488,7 +485,7 @@
 .roomTitle {
   font-size: clamp(1.1rem, 1rem + 0.4dvw, 1.3rem);
   font-weight: 700;
-  color: var(--join-text);
+  color: var(--text-primary);
   margin: 0;
   line-height: 1.25;
   word-break: break-word;
@@ -497,18 +494,18 @@
 .hostMeta {
   margin: 0;
   font-size: 13px;
-  color: var(--join-muted);
+  color: var(--text-secondary);
 }
 
 .hostMeta strong {
-  color: var(--join-text);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 .roomDescription {
   margin: 4px 0 0;
   font-size: 13px;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -530,8 +527,8 @@
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  background: var(--join-surface-raised);
-  border: 1px solid var(--join-border);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   box-sizing: border-box;
 }
@@ -549,13 +546,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--join-muted);
+  color: var(--text-muted);
 }
 
 .identityName {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--join-text);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -583,12 +580,12 @@
 .passcodeTitle {
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .passcodeSubtitle {
   font-size: 12.5px;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   line-height: 1.4;
 }
 
@@ -598,9 +595,9 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(230, 119, 0, 0.14);
-  border: 1px solid rgba(255, 192, 72, 0.3);
-  color: #ffd43b;
+  background: var(--status-warning-soft);
+  border: 1px solid rgba(230, 119, 0, 0.3);
+  color: var(--color-warning);
   font-size: 12.5px;
   font-weight: 500;
   line-height: 1.4;
@@ -617,7 +614,7 @@
 .secondaryLink {
   font-size: 13px;
   font-weight: 500;
-  color: var(--join-muted);
+  color: var(--text-muted);
   text-decoration: none;
   padding: 6px 8px;
   border-radius: 8px;
@@ -625,16 +622,16 @@
 }
 
 .secondaryLink:hover {
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .secondaryLink:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 2px;
 }
 
 .secondaryDot {
-  color: var(--join-muted);
+  color: var(--text-muted);
   opacity: 0.5;
 }
 
@@ -649,8 +646,8 @@
   width: 100%;
   height: clamp(124px, 18dvh, 164px);
   border-radius: 14px;
-  background: var(--join-surface-raised);
-  border: 1px solid var(--join-border);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
 }
 
 .loadingBody {
@@ -676,9 +673,9 @@
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: rgba(224, 49, 49, 0.14);
-  border: 1px solid rgba(255, 107, 107, 0.3);
-  color: #ff8787;
+  background: var(--status-danger-soft);
+  border: 1px solid var(--border-danger-soft);
+  color: var(--color-danger);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -687,13 +684,13 @@
 .errorTitle {
   font-size: clamp(1.15rem, 1rem + 0.5dvw, 1.35rem);
   font-weight: 700;
-  color: var(--join-text);
+  color: var(--text-primary);
   margin: 0;
 }
 
 .errorDesc {
   font-size: 13.5px;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   margin: 0;
   max-width: 360px;
   line-height: 1.5;
@@ -728,11 +725,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .sectionTitleIcon {
-  color: var(--join-accent);
+  color: var(--color-violet);
   display: inline-flex;
   align-items: center;
 }
@@ -742,7 +739,7 @@
   font-size: clamp(1.25rem, 1.1rem + 0.5dvw, 1.625rem);
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .viewAllLink {
@@ -751,7 +748,7 @@
   gap: 6px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   text-decoration: none;
   padding: 6px 10px;
   border-radius: 10px;
@@ -759,12 +756,12 @@
 }
 
 .viewAllLink:hover {
-  color: var(--join-primary);
-  background: rgba(255, 255, 255, 0.04);
+  color: var(--color-violet);
+  background: var(--surface-hover);
 }
 
 .viewAllLink:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 2px;
 }
 
@@ -781,22 +778,23 @@
   padding: 12px;
   min-height: 92px;
   border-radius: 16px;
-  background: var(--join-surface);
-  border: 1px solid var(--join-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   text-decoration: none;
   color: inherit;
+  box-shadow: var(--shadow-sm);
   transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
   box-sizing: border-box;
 }
 
 .recentCard:hover {
-  border-color: var(--join-border-accent);
-  background: var(--join-surface-raised);
+  border-color: var(--border-accent);
+  background: var(--bg-elevated);
   transform: translateY(-2px);
 }
 
 .recentCard:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 2px;
 }
 
@@ -807,8 +805,8 @@
   flex-shrink: 0;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--join-surface-raised);
-  border: 1px solid var(--join-border);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
 }
 
 .recentThumb {
@@ -824,8 +822,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(198, 90, 255, 0.2), rgba(25, 25, 39, 0.95));
-  color: var(--join-muted);
+  background: linear-gradient(135deg, var(--accent-primary-soft), var(--bg-elevated));
+  color: var(--text-muted);
 }
 
 .recentInfo {
@@ -840,7 +838,7 @@
   margin: 0;
   font-size: 15.5px;
   font-weight: 700;
-  color: var(--join-text);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -851,7 +849,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: var(--join-muted);
+  color: var(--text-muted);
 }
 
 .recentStatusBadge {
@@ -862,7 +860,7 @@
 }
 
 .recentStatusLive {
-  color: var(--join-primary);
+  color: var(--color-live);
 }
 
 .recentPlayBtn {
@@ -870,9 +868,9 @@
   height: 40px;
   min-width: 40px;
   border-radius: 50%;
-  background: var(--join-surface-raised);
-  border: 1px solid var(--join-border);
-  color: var(--join-text);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -880,9 +878,9 @@
 }
 
 .recentCard:hover .recentPlayBtn {
-  background: var(--join-primary);
-  border-color: var(--join-primary);
-  color: var(--join-primary-ink);
+  background: var(--color-violet);
+  border-color: var(--color-violet);
+  color: #ffffff;
 }
 
 /* ==========================================================================
@@ -895,11 +893,12 @@
   justify-content: space-between;
   gap: 20px;
   padding: clamp(20px, 3dvw, 28px) clamp(22px, 3.5dvw, 34px);
-  border-radius: 20px;
+  border-radius: var(--radius-xl, 20px);
   background:
-    radial-gradient(circle at 12% 50%, rgba(198, 90, 255, 0.2), transparent 55%),
-    linear-gradient(135deg, rgba(25, 25, 39, 0.96) 0%, rgba(17, 18, 27, 0.98) 100%);
-  border: 1px solid var(--join-border-accent);
+    radial-gradient(circle at 12% 50%, var(--accent-primary-soft), transparent 55%),
+    var(--bg-surface);
+  border: 1px solid var(--border-accent);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
@@ -915,9 +914,9 @@
   height: 52px;
   flex-shrink: 0;
   border-radius: 14px;
-  background: var(--join-accent-soft);
-  border: 1px solid var(--join-border-accent);
-  color: #e4b5ff;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--color-violet);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -934,13 +933,13 @@
   margin: 0;
   font-size: clamp(1.1rem, 1rem + 0.35dvw, 1.35rem);
   font-weight: 700;
-  color: var(--join-text);
+  color: var(--text-primary);
 }
 
 .createBannerSubtitle {
   margin: 0;
   font-size: 14px;
-  color: var(--join-muted);
+  color: var(--text-secondary);
   line-height: 1.45;
 }
 
@@ -950,8 +949,8 @@
   min-height: 44px;
   padding: 0 22px;
   border-radius: 12px;
-  background: var(--join-primary);
-  color: var(--join-primary-ink);
+  background: var(--gradient-accent);
+  color: #ffffff;
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
@@ -959,16 +958,17 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  box-shadow: var(--shadow-accent);
+  transition: filter 0.16s ease, transform 0.16s ease;
 }
 
 .createBannerCta:hover {
-  background: var(--join-primary-hover);
+  filter: brightness(1.08);
   transform: translateY(-1px);
 }
 
 .createBannerCta:focus-visible {
-  outline: 2px solid var(--join-primary);
+  outline: 2px solid var(--color-violet);
   outline-offset: 3px;
 }
 
@@ -994,12 +994,15 @@
   }
 
   .heroBackdrop {
-    opacity: 0.45;
+    opacity: 0.4;
   }
 
   .heroScrim {
-    background:
-      linear-gradient(180deg, rgba(9, 10, 16, 0.84) 0%, rgba(9, 10, 16, 0.94) 100%);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-surface) 84%, transparent) 0%,
+      color-mix(in srgb, var(--bg-surface) 95%, transparent) 100%
+    );
   }
 
   .heroCopy {

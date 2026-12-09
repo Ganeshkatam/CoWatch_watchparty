@@ -1038,7 +1038,7 @@ export const Join: React.FC = () => {
                         className={styles.primaryCta}
                       >
                         {verifying ? (
-                          <Loader color="dark" size="xs" />
+                          <Loader color="white" size="xs" />
                         ) : !user ? (
                           <IconLogin size={18} aria-hidden="true" />
                         ) : user.email_confirmed_at == null ? (
@@ -1222,7 +1222,7 @@ export const Join: React.FC = () => {
                           className={styles.primaryCta}
                         >
                           {verifying ? (
-                            <Loader color="dark" size="xs" />
+                            <Loader color="white" size="xs" />
                           ) : (
                             <span>
                               {roomInfo?.status === "expired"
