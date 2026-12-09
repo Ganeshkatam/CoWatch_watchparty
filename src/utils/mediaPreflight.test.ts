@@ -1,4 +1,6 @@
 import assert from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
 import {
   enumerateMediaDevices,
   queryMediaPermissions,
@@ -8,6 +10,8 @@ import {
   probeWebRtcDiagnostic,
   createMicVolumeMonitor,
   playSpeakerTestSound,
+  applySpeakerDevice,
+  subscribeMediaDeviceChanges,
 } from "./mediaPreflight";
 
 /**
@@ -309,6 +313,73 @@ async function runMediaPreflightTests() {
 
     delete (globalThis as any).window;
     console.log("✓ terminateAllMedia tests passed.");
+  }
+
+  // 7. Test applySpeakerDevice & subscribeMediaDeviceChanges (migration invariants)
+  {
+    const unsupportedRes = await applySpeakerDevice({} as any, "spk-1");
+    assert.deepStrictEqual(unsupportedRes, { supported: false, applied: false });
+
+    let appliedId: string | null = null;
+    const supportedEl = {
+      setSinkId: async (id: string) => {
+        appliedId = id;
+      },
+    };
+    const okRes = await applySpeakerDevice(supportedEl as any, "spk-2");
+    assert.deepStrictEqual(okRes, { supported: true, applied: true });
+    assert.strictEqual(appliedId, "spk-2");
+
+    const failingEl = {
+      setSinkId: async () => {
+        throw new Error("Device not found");
+      },
+    };
+    const failRes = await applySpeakerDevice(failingEl as any, "spk-missing");
+    assert.strictEqual(failRes.supported, true);
+    assert.strictEqual(failRes.applied, false);
+    assert.strictEqual(failRes.error, "Device not found");
+
+    // Test subscribeMediaDeviceChanges cleanup
+    const listeners = new Map<string, Set<Function>>();
+    const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        mediaDevices: {
+          addEventListener: (evt: string, cb: Function) => {
+            if (!listeners.has(evt)) listeners.set(evt, new Set());
+            listeners.get(evt)!.add(cb);
+          },
+          removeEventListener: (evt: string, cb: Function) => {
+            listeners.get(evt)?.delete(cb);
+          },
+        },
+      },
+    });
+    try {
+      const unsub = subscribeMediaDeviceChanges(() => {});
+      assert.strictEqual(listeners.get("devicechange")?.size, 1);
+      unsub();
+      assert.strictEqual(listeners.get("devicechange")?.size, 0);
+    } finally {
+      if (origNavDesc) {
+        Object.defineProperty(globalThis, "navigator", origNavDesc);
+      }
+    }
+    console.log("✓ applySpeakerDevice & subscribeMediaDeviceChanges tests passed.");
+  }
+
+  // 8. Verify Join -> Admission -> Watch/Waiting bypasses mandatory preflight while preserving /preflight route
+  {
+    const joinSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/Join/Join.tsx"), "utf8");
+    const indexSrc = fs.readFileSync(path.resolve(process.cwd(), "src/index.tsx"), "utf8");
+    assert.strictEqual(joinSrc.includes('setStage("preflight")'), false, "Join.tsx must not force mandatory preflight stage");
+    assert.strictEqual(joinSrc.includes("completeAdmission("), true, "Join.tsx must route via completeAdmission");
+    assert.strictEqual(joinSrc.includes("initialCameraOn: prefs?.initialCameraOn ?? false"), true, "Camera defaults to false");
+    assert.strictEqual(joinSrc.includes("initialMicOn: prefs?.initialMicOn ?? false"), true, "Mic defaults to false");
+    assert.strictEqual(indexSrc.includes('path="/preflight/:roomId"'), true, "/preflight/:roomId route compatibility preserved");
+    console.log("✓ Mandatory preflight bypass & route compatibility checks passed.");
   }
 
   console.log("All MediaPreflight tests completed successfully!");

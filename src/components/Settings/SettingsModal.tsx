@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect, useContext, useRef, useCallback } from "react";
 import {
   Button,
   Modal,
@@ -6,6 +6,9 @@ import {
   Text,
   Stack,
   Divider,
+  Select,
+  Progress,
+  Group,
 } from "@mantine/core";
 import { getCurrentSettings, updateSettings } from "./LocalSettings";
 import { Socket } from "socket.io-client";
@@ -16,6 +19,15 @@ import { sanitizeServerErrorMessage } from "../../utils/userMessages";
 import { operationCoordinator } from "../../utils/operationState";
 import { useOperationState } from "../../hooks/useOperationState";
 import { MODAL_SIZES } from "../../utils/designSystem";
+import {
+  enumerateMediaDevices,
+  subscribeMediaDeviceChanges,
+  isSpeakerSelectionSupported,
+  playSpeakerTestSound,
+  createMicVolumeMonitor,
+  stopMediaStream,
+  type MediaDeviceInfoGroup,
+} from "../../utils/mediaPreflight";
 
 interface SettingsModalProps {
   modalOpen: boolean;
@@ -41,6 +53,14 @@ interface SettingsModalProps {
   maxParticipants?: number;
   isHost?: boolean;
   isOwner?: boolean;
+  cameraDeviceId?: string;
+  micDeviceId?: string;
+  speakerDeviceId?: string;
+  onDevicePreferencesChange?: (prefs: {
+    cameraDeviceId?: string;
+    micDeviceId?: string;
+    speakerDeviceId?: string;
+  }) => void;
 }
 
 export const SettingsModal = ({
@@ -52,6 +72,10 @@ export const SettingsModal = ({
   maxParticipants = 10,
   isHost,
   isOwner: propIsOwner,
+  cameraDeviceId,
+  micDeviceId,
+  speakerDeviceId,
+  onDevicePreferencesChange,
 }: SettingsModalProps) => {
   const { user, profile } = useContext(MetadataContext);
   const settingsOp = useOperationState("settings", "save-room-settings");
@@ -67,8 +91,58 @@ export const SettingsModal = ({
   const [draftCamera, setDraftCamera] = useState(profile?.pref_camera_on ?? false);
   const [draftMic, setDraftMic] = useState(profile?.pref_mic_on ?? false);
   const [draftSmartPiP, setDraftSmartPiP] = useState(pipManager.isSmartPiPEnabled());
+  const [draftCameraDevice, setDraftCameraDevice] = useState<string>(cameraDeviceId || "");
+  const [draftMicDevice, setDraftMicDevice] = useState<string>(micDeviceId || "");
+  const [draftSpeakerDevice, setDraftSpeakerDevice] = useState<string>(speakerDeviceId || "");
+  const [devices, setDevices] = useState<MediaDeviceInfoGroup>({
+    audioInputs: [],
+    videoInputs: [],
+    audioOutputs: [],
+  });
+  const [deviceWarning, setDeviceWarning] = useState("");
+  const [micTesting, setMicTesting] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const micMonitorStopRef = useRef<(() => void) | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
 
   const [error, setError] = useState("");
+
+  const stopMicTest = useCallback(() => {
+    if (micMonitorStopRef.current) {
+      try {
+        micMonitorStopRef.current();
+      } catch {
+        // ignore cleanup error
+      }
+      micMonitorStopRef.current = null;
+    }
+    if (micStreamRef.current) {
+      stopMediaStream(micStreamRef.current);
+      micStreamRef.current = null;
+    }
+    setMicTesting(false);
+    setMicLevel(0);
+  }, []);
+
+  const refreshDevices = useCallback(async () => {
+    const grouped = await enumerateMediaDevices();
+    setDevices(grouped);
+  }, []);
+
+  useEffect(() => {
+    if (!modalOpen) {
+      stopMicTest();
+      return;
+    }
+    void refreshDevices();
+    const unsubscribe = subscribeMediaDeviceChanges(() => {
+      void refreshDevices();
+    });
+    return () => {
+      unsubscribe();
+      stopMicTest();
+    };
+  }, [modalOpen, refreshDevices, stopMicTest]);
 
   // Sync draft from props when modal opens
   useEffect(() => {
@@ -78,9 +152,34 @@ export const SettingsModal = ({
       setDraftCamera(profile?.pref_camera_on ?? false);
       setDraftMic(profile?.pref_mic_on ?? false);
       setDraftSmartPiP(pipManager.isSmartPiPEnabled());
+      setDraftCameraDevice(cameraDeviceId || "");
+      setDraftMicDevice(micDeviceId || "");
+      setDraftSpeakerDevice(speakerDeviceId || "");
+      setDeviceWarning("");
       setError("");
     }
-  }, [modalOpen, roomLock, profile]);
+  }, [modalOpen, roomLock, profile, cameraDeviceId, micDeviceId, speakerDeviceId]);
+
+  const handleToggleMicTest = async () => {
+    if (micTesting) {
+      stopMicTest();
+      return;
+    }
+    setDeviceWarning("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: draftMicDevice ? { deviceId: { exact: draftMicDevice } } : true,
+        video: false,
+      });
+      micStreamRef.current = stream;
+      micMonitorStopRef.current = createMicVolumeMonitor(stream, (lvl) => setMicLevel(lvl));
+      setMicTesting(true);
+      await refreshDevices();
+    } catch {
+      stopMicTest();
+      setDeviceWarning("Microphone permission was denied or the selected device is unavailable.");
+    }
+  };
 
   const handleSave = async () => {
     if (settingsOp.isPending) return;
@@ -103,7 +202,12 @@ export const SettingsModal = ({
         })
       );
       pipManager.setSmartPiPEnabled(draftSmartPiP);
-      
+      onDevicePreferencesChange?.({
+        cameraDeviceId: draftCameraDevice || undefined,
+        micDeviceId: draftMicDevice || undefined,
+        speakerDeviceId: draftSpeakerDevice || undefined,
+      });
+
       await updateUserProfile({
         pref_camera_on: draftCamera,
         pref_mic_on: draftMic,
@@ -243,6 +347,79 @@ export const SettingsModal = ({
                 onChange={(e) => setDraftSmartPiP(e.currentTarget.checked)}
                 size="md"
               />
+            </Stack>
+          </div>
+
+          <Divider />
+
+          {/* AUDIO & VIDEO DEVICES */}
+          <div>
+            <Text fw={700} size="xs" mb="sm" c="dimmed" style={{ letterSpacing: "0.08em" }}>
+              AUDIO &amp; VIDEO DEVICES
+            </Text>
+            <Stack gap="sm">
+              <Select
+                label="Camera"
+                placeholder="System default"
+                clearable
+                value={draftCameraDevice || null}
+                onChange={(val) => setDraftCameraDevice(val || "")}
+                data={devices.videoInputs.map((d, idx) => ({
+                  value: d.deviceId,
+                  label: d.label || `Camera ${idx + 1}`,
+                }))}
+              />
+              <Select
+                label="Microphone"
+                placeholder="System default"
+                clearable
+                value={draftMicDevice || null}
+                onChange={(val) => setDraftMicDevice(val || "")}
+                data={devices.audioInputs.map((d, idx) => ({
+                  value: d.deviceId,
+                  label: d.label || `Microphone ${idx + 1}`,
+                }))}
+              />
+              <Select
+                label="Speaker / Output"
+                placeholder={isSpeakerSelectionSupported() ? "System default" : "Browser default (output routing unsupported)"}
+                disabled={!isSpeakerSelectionSupported()}
+                clearable
+                value={draftSpeakerDevice || null}
+                onChange={(val) => setDraftSpeakerDevice(val || "")}
+                data={devices.audioOutputs.map((d, idx) => ({
+                  value: d.deviceId,
+                  label: d.label || `Speaker ${idx + 1}`,
+                }))}
+              />
+              <Group gap="xs" mt={4}>
+                <Button
+                  size="xs"
+                  variant="light"
+                  color={micTesting ? "red" : "violet"}
+                  onClick={() => void handleToggleMicTest()}
+                >
+                  {micTesting ? "Stop Mic Test" : "Test Microphone"}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="default"
+                  onClick={() => {
+                    const ok = playSpeakerTestSound();
+                    if (!ok) setDeviceWarning("Unable to play test tone on this device.");
+                  }}
+                >
+                  Test Speaker
+                </Button>
+              </Group>
+              {micTesting && (
+                <Progress value={Math.min(100, micLevel)} color="violet" size="sm" aria-label="Microphone input level" />
+              )}
+              {deviceWarning && (
+                <Text size="xs" c="orange">
+                  {deviceWarning}
+                </Text>
+              )}
             </Stack>
           </div>
         </Stack>

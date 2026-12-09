@@ -411,3 +411,36 @@ export async function playSpeakerTestSound(outputDeviceId?: string): Promise<boo
     return false;
   }
 }
+
+export function isSpeakerSelectionSupported(): boolean {
+  if (typeof HTMLMediaElement === "undefined") return false;
+  return typeof (HTMLMediaElement.prototype as HTMLMediaElement & { setSinkId?: unknown }).setSinkId === "function";
+}
+
+export async function applySpeakerDevice(
+  element: HTMLMediaElement | null | undefined,
+  deviceId: string | undefined,
+): Promise<{ supported: boolean; applied: boolean; error?: string }> {
+  const sinkTarget = element as (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }) | null | undefined;
+  if (!sinkTarget || typeof sinkTarget.setSinkId !== "function") {
+    return { supported: false, applied: false };
+  }
+  try {
+    await sinkTarget.setSinkId(deviceId || "");
+    return { supported: true, applied: true };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to route audio output";
+    return { supported: true, applied: false, error: message };
+  }
+}
+
+export function subscribeMediaDeviceChanges(onChange: () => void): () => void {
+  const mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+  if (!mediaDevices || typeof mediaDevices.addEventListener !== "function") {
+    return () => {};
+  }
+  mediaDevices.addEventListener("devicechange", onChange);
+  return () => {
+    mediaDevices.removeEventListener("devicechange", onChange);
+  };
+}

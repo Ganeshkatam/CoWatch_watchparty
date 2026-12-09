@@ -114,9 +114,9 @@ export const Join: React.FC = () => {
     description: "Join a CoWatch synchronized watch party.",
   });
 
-  const navigateToWatch = useCallback(() => {
+  const navigateToWatch = useCallback((targetRoomIdOverride?: string) => {
     if (transitioningRef.current && stage === "ready") return;
-    const targetRoomId = roomInfo?.id || resolvedRoomId || cleanRouteRoomId;
+    const targetRoomId = targetRoomIdOverride || roomInfo?.id || resolvedRoomId || cleanRouteRoomId;
     if (!targetRoomId) return;
 
     transitioningRef.current = true;
@@ -137,6 +137,18 @@ export const Join: React.FC = () => {
       speakerDeviceId: prefs?.speakerDeviceId,
     });
   }, [cleanRouteRoomId, resolvedRoomId, roomInfo?.id, history, stage]);
+
+  const completeAdmission = useCallback(
+    (targetRoomIdOverride?: string, statusOverride?: string) => {
+      const effectiveStatus = statusOverride ?? roomInfo?.status;
+      if (effectiveStatus === "active") {
+        navigateToWatch(targetRoomIdOverride);
+      } else {
+        setStage("waiting");
+      }
+    },
+    [roomInfo?.status, navigateToWatch]
+  );
 
   // Invitation admission flow: /invite/:token
   // Preview must NEVER consume the invitation.
@@ -335,7 +347,7 @@ export const Join: React.FC = () => {
             `[ADMISSION_TRACE:B] Storage write verified (invite): room=${targetRoomId} stored=${Boolean(rawCheck)} session=${parsedCheck?.sessionId} tokenFp=${bFp}`
           );
         }
-        setStage("preflight");
+        completeAdmission(roomInfo?.id || resolvedRoomId || effectiveRoomId, roomInfo?.status);
       } else {
         setFormError(acceptData.error || "Unable to enter room with this invitation.");
       }
@@ -438,7 +450,7 @@ export const Join: React.FC = () => {
             if (restoreResult.valid && restoreResult.admissionToken && restoreResult.sessionId) {
               admissionTokenRef.current = restoreResult.admissionToken;
               sessionIdRef.current = restoreResult.sessionId;
-              setStage("preflight");
+              completeAdmission(data.id || cleanRouteRoomId, data.status);
               return;
             }
           } catch (restoreErr) {
@@ -493,7 +505,7 @@ export const Join: React.FC = () => {
                   `[ADMISSION_TRACE:B] Storage write verified (no-passcode): room=${targetRoomId} stored=${Boolean(rawCheck)} session=${parsedCheck?.sessionId} tokenFp=${bFp}`
                 );
               }
-              setStage("preflight");
+              completeAdmission(data.id || cleanRouteRoomId, data.status);
             } else {
               setRoomError(verifyData.error || "Room admission authorization failed.");
               setStage("error");
@@ -720,7 +732,7 @@ export const Join: React.FC = () => {
         return;
       }
 
-      // Success: store cryptographically signed admission token and advance to preflight
+      // Success: store cryptographically signed admission token and complete admission directly
       admissionTokenRef.current = data.admissionToken;
       const aFp = fingerprintToken(data.admissionToken);
       console.log(
@@ -735,7 +747,7 @@ export const Join: React.FC = () => {
           `[ADMISSION_TRACE:B] Storage write verified (passcode): room=${effectiveRoomId} stored=${Boolean(rawCheck)} session=${parsedCheck?.sessionId} tokenFp=${bFp}`
         );
       }
-      setStage("preflight");
+      completeAdmission(roomInfo?.id || resolvedRoomId || cleanRouteRoomId, roomInfo?.status);
     } catch {
       setVerifying(false);
       setFormError("Network error verifying passcode. Please try again.");

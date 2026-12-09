@@ -258,6 +258,7 @@ interface AppState {
   initialMicOn?: boolean;
   cameraDeviceId?: string;
   micDeviceId?: string;
+  speakerDeviceId?: string;
   participantsLocked: boolean;
   maxParticipants: number;
   hostMode?: "owner" | "temporary" | "none";
@@ -364,6 +365,7 @@ export class App extends React.Component<AppProps, AppState> {
     initialMicOn: undefined,
     cameraDeviceId: undefined,
     micDeviceId: undefined,
+    speakerDeviceId: undefined,
     inviteLink: "",
     roomTitle: "",
     roomDescription: "",
@@ -1032,6 +1034,7 @@ export class App extends React.Component<AppProps, AppState> {
       const initialMicOn = routeLocationState?.initialMicOn;
       const cameraDeviceId = routeLocationState?.cameraDeviceId;
       const micDeviceId = routeLocationState?.micDeviceId;
+      const speakerDeviceId = routeLocationState?.speakerDeviceId;
 
       if (routeAdmissionToken && routeAdmissionToken !== this.state.admissionToken) {
         this.setState({
@@ -1041,6 +1044,7 @@ export class App extends React.Component<AppProps, AppState> {
           initialMicOn: initialMicOn ?? this.state.initialMicOn,
           cameraDeviceId: cameraDeviceId ?? this.state.cameraDeviceId,
           micDeviceId: micDeviceId ?? this.state.micDeviceId,
+          speakerDeviceId: speakerDeviceId ?? this.state.speakerDeviceId,
         });
       } else if (initialCameraOn !== undefined || initialMicOn !== undefined) {
         this.setState({
@@ -1048,6 +1052,7 @@ export class App extends React.Component<AppProps, AppState> {
           initialMicOn: initialMicOn ?? this.state.initialMicOn,
           cameraDeviceId: cameraDeviceId ?? this.state.cameraDeviceId,
           micDeviceId: micDeviceId ?? this.state.micDeviceId,
+          speakerDeviceId: speakerDeviceId ?? this.state.speakerDeviceId,
         });
       }
 
@@ -4142,6 +4147,16 @@ export class App extends React.Component<AppProps, AppState> {
           mediaPath={this.state.mediaPath}
           setMediaPath={this.setMediaPath}
           maxParticipants={this.state.maxParticipants}
+          cameraDeviceId={this.state.cameraDeviceId}
+          micDeviceId={this.state.micDeviceId}
+          speakerDeviceId={this.state.speakerDeviceId}
+          onDevicePreferencesChange={(prefs) => {
+            this.setState({
+              cameraDeviceId: prefs.cameraDeviceId,
+              micDeviceId: prefs.micDeviceId,
+              speakerDeviceId: prefs.speakerDeviceId,
+            });
+          }}
         />
         <AssignHostModal
           opened={this.state.isAssignHostModalOpen}
@@ -4658,6 +4673,7 @@ export class App extends React.Component<AppProps, AppState> {
                       initialMicOn={this.state.initialMicOn}
                       cameraDeviceId={this.state.cameraDeviceId}
                       micDeviceId={this.state.micDeviceId}
+                      speakerDeviceId={this.state.speakerDeviceId}
                       selfClientId={this.state.myClientId}
                     />
                   </VideoChatErrorBoundary>

@@ -27,6 +27,7 @@ import {
 import styles from "./VideoChat.module.css";
 import { InviteModal } from "../Modal/InviteModal";
 import { showUserMessage } from "../../utils/toast";
+import { applySpeakerDevice } from "../../utils/mediaPreflight";
 
 interface VideoChatProps {
   socket: Socket;
@@ -46,6 +47,7 @@ interface VideoChatProps {
   initialMicOn?: boolean;
   cameraDeviceId?: string;
   micDeviceId?: string;
+  speakerDeviceId?: string;
   isHost?: boolean;
   currentHostClientId?: string;
   selfClientId?: string;
@@ -389,7 +391,76 @@ export class VideoChat extends React.Component<VideoChatProps> {
         this.toggleAudioWebRTC();
       }
     }
+
+    if (prevProps.cameraDeviceId !== this.props.cameraDeviceId && this.getVideoWebRTC()) {
+      void this.switchMediaDeviceTrack("video", this.props.cameraDeviceId);
+    }
+    if (prevProps.micDeviceId !== this.props.micDeviceId && this.getAudioWebRTC()) {
+      void this.switchMediaDeviceTrack("audio", this.props.micDeviceId);
+    }
+    if (prevProps.speakerDeviceId !== this.props.speakerDeviceId) {
+      this.applySpeakerToRemoteElements();
+    }
   }
+
+  private applySpeakerToRemoteElements = () => {
+    const refs = window.cowatch?.videoRefs;
+    if (!refs) return;
+    Object.entries(refs).forEach(([id, el]) => {
+      if (id !== this.props.selfClientId && el) {
+        void applySpeakerDevice(el, this.props.speakerDeviceId);
+      }
+    });
+  };
+
+  private switchMediaDeviceTrack = async (kind: "video" | "audio", deviceId?: string) => {
+    const ourStream = window.cowatch?.ourStream;
+    if (!ourStream) return;
+    try {
+      const constraints: MediaStreamConstraints = kind === "video"
+        ? { video: deviceId ? { deviceId: { exact: deviceId } } : true }
+        : {
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+              channelCount: 1,
+              sampleRate: 48000,
+              ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+            },
+          };
+      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+      const newTrack = kind === "video" ? newStream.getVideoTracks()[0] : newStream.getAudioTracks()[0];
+      if (!newTrack) return;
+
+      const oldTracks = kind === "video" ? ourStream.getVideoTracks() : ourStream.getAudioTracks();
+      oldTracks.forEach((t) => {
+        ourStream.removeTrack(t);
+        t.stop();
+      });
+      ourStream.addTrack(newTrack);
+
+      const pcs = window.cowatch?.videoPCs || {};
+      Object.values(pcs).forEach((pc: RTCPeerConnection) => {
+        const sender = pc.getSenders?.().find((s) => s.track?.kind === kind);
+        if (sender && typeof sender.replaceTrack === "function") {
+          void sender.replaceTrack(newTrack);
+        } else {
+          pc.addTrack(newTrack, ourStream);
+        }
+      });
+      this.forceUpdate();
+    } catch (err) {
+      console.warn(`Failed to switch ${kind} device:`, err);
+      showUserMessage({
+        message: getMediaDeviceErrorMessage(err, kind === "video" ? "camera" : "microphone"),
+        severity: "warning",
+        presentation: "toast",
+        duration: 4000,
+        action: "none",
+      });
+    }
+  };
 
   emitUserMute = () => {
     this.socket.emit("CMD:userMute", { isMuted: !this.getAudioWebRTC() });
@@ -602,7 +673,18 @@ export class VideoChat extends React.Component<VideoChatProps> {
       videoTrack.enabled = !videoTrack.enabled;
     } else {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: this.props.cameraDeviceId ? { deviceId: { exact: this.props.cameraDeviceId } } : true,
+          });
+        } catch (exactErr) {
+          if (this.props.cameraDeviceId) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          } else {
+            throw exactErr;
+          }
+        }
         const newTrack = stream.getVideoTracks()[0];
         ourStream.addTrack(newTrack);
         this.addTrackToAllPCs(newTrack);
@@ -634,15 +716,28 @@ export class VideoChat extends React.Component<VideoChatProps> {
       audioTrack.enabled = !audioTrack.enabled;
     } else {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-            sampleRate: 48000,
-          },
-        });
+        const baseAudio = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          sampleRate: 48000,
+        };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              ...baseAudio,
+              ...(this.props.micDeviceId ? { deviceId: { exact: this.props.micDeviceId } } : {}),
+            },
+          });
+        } catch (exactErr) {
+          if (this.props.micDeviceId) {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+          } else {
+            throw exactErr;
+          }
+        }
         const newTrack = stream.getAudioTracks()[0];
         ourStream.addTrack(newTrack);
         this.addTrackToAllPCs(newTrack);

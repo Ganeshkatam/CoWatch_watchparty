@@ -85,9 +85,9 @@ const PILLARS: Pillar[] = [
 
 export const Creator: React.FC = () => {
   useDocumentMetadata({
-    title: "Ganesh Reddy Katam & Prasanna Lakshmi Challa | Creators of CoWatch",
+    title: "Ganesh Reddy Katam | Creator of CoWatch",
     description:
-      "Explore the engineering portfolio, architectural design principles, and background of Ganesh Reddy Katam and Prasanna Lakshmi Challa, creators of CoWatch.",
+      "Explore the engineering portfolio, architectural design principles, and background of Ganesh Reddy Katam, creator of CoWatch.",
   });
 
   return (
@@ -99,17 +99,17 @@ export const Creator: React.FC = () => {
             <div className={styles.introColumn}>
               <div className={styles.eyebrow}>
                 <IconSparkles size={16} />
-                <span>Creators &amp; Software Architects</span>
+                <span>Creator &amp; Software Architect</span>
               </div>
 
-              <h1 className={styles.heroName}>The Creators of CoWatch</h1>
+              <h1 className={styles.heroName}>The Creator of CoWatch</h1>
 
               <p className={styles.heroHeadline}>
                 Crafting synchronous living rooms, distributed real-time systems, and human-centered web software.
               </p>
 
               <p className={styles.heroBio}>
-                CoWatch was conceived, designed, and built by Ganesh Reddy Katam and Prasanna Lakshmi Challa. Our focus is
+                CoWatch was conceived, designed, and built by Ganesh Reddy Katam. The focus is
                 building resilient, sub-second real-time platforms where deep low-level networking primitives (WebRTC,
                 WebSockets, media synchronization) meet meticulous user experience craft.
               </p>
@@ -222,66 +222,6 @@ export const Creator: React.FC = () => {
                     id="ganesh-email-btn"
                   >
                     Email
-                  </Button>
-                </div>
-              </article>
-
-              {/* Creator 2: Prasanna Lakshmi Challa */}
-              <article className={styles.creatorCard}>
-                <div className={styles.creatorCardTop}>
-                  <div className={`${styles.avatarRing} ${styles.avatarRingAlt}`}>
-                    <div className={styles.avatarOrb} aria-label="Prasanna Lakshmi Challa Initials">
-                      PL
-                    </div>
-                  </div>
-                  <div className={styles.creatorCardMeta}>
-                    <div className={styles.availabilityBadge}>
-                      <span className={styles.availabilityDot} aria-hidden="true" />
-                      <span>Co-Creator &amp; Collaborator</span>
-                    </div>
-                    <h2 className={styles.creatorCardName}>Prasanna Lakshmi Challa</h2>
-                    <span className={styles.creatorCardRoleAlt}>Co-Creator &amp; Product Engineer</span>
-                  </div>
-                </div>
-
-                <p className={styles.creatorCardBio}>
-                  Co-architecting the real-time social watching experience, intuitive collaborative playback workflows,
-                  multi-user interaction paradigms, and continuous platform experience testing.
-                </p>
-
-                <div className={styles.creatorCardFocus}>
-                  <span className={styles.creatorCardFocusLabel}>Core Engineering Focus</span>
-                  <div className={styles.creatorCardTags}>
-                    <span className={styles.techTag}>Product Architecture</span>
-                    <span className={styles.techTag}>Collaborative Media UX</span>
-                    <span className={styles.techTag}>Real-Time Interactions</span>
-                    <span className={styles.techTag}>Platform Quality</span>
-                    <span className={styles.techTag}>Room Lifecycle</span>
-                  </div>
-                </div>
-
-                <div className={styles.heroActions} style={{ marginTop: "auto", paddingTop: 8 }}>
-                  <Button
-                    component={Link}
-                    to="/create"
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconCirclePlusFilled size={14} />}
-                    id="prasanna-create-room-btn"
-                  >
-                    Create Room
-                  </Button>
-                  <Button
-                    component="a"
-                    href="https://github.com/Ganeshkatam/CoWatch_watchparty"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconCode size={14} />}
-                    id="prasanna-repo-btn"
-                  >
-                    Repository
                   </Button>
                 </div>
               </article>
@@ -447,10 +387,10 @@ export const Creator: React.FC = () => {
         {/* Connect & Colophon */}
         <footer className={styles.colophonCard} id="contact">
           <div className={styles.colophonInfo}>
-            <h2 className={styles.colophonTitle}>Connect with the Creators</h2>
+            <h2 className={styles.colophonTitle}>Connect with the Creator</h2>
             <p className={styles.colophonSubtitle}>
               Open to technical discussions, architectural inquiries, collaborations, and engineering feedback with
-              Ganesh Reddy Katam and Prasanna Lakshmi Challa.
+              Ganesh Reddy Katam.
             </p>
           </div>
 
