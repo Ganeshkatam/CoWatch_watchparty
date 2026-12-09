@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
   getRoomUrl,
   getInviteMessage,
@@ -106,6 +108,35 @@ removeSavedPasscode("old");
 assert(
   store["cowatch-passcodes"] === undefined,
   "removeSavedPasscode must purge cowatch-passcodes from localStorage"
+);
+
+console.log("Testing permanent room QR invariants (QRShare & InviteModal)...");
+const qrShareSource = fs.readFileSync(
+  path.resolve(process.cwd(), "src/components/Modal/QRShare.tsx"),
+  "utf8"
+);
+assert(
+  qrShareSource.includes("roomUrl: string") && !qrShareSource.includes("invitationUrl"),
+  "QRShare must accept roomUrl instead of invitationUrl"
+);
+assert(
+  qrShareSource.includes("disabled={!cleanUrl}"),
+  "QRShare must disable download when roomUrl is unavailable"
+);
+
+const inviteModalSource = fs.readFileSync(
+  path.resolve(process.cwd(), "src/components/Modal/InviteModal.tsx"),
+  "utf8"
+);
+assert(
+  inviteModalSource.includes("const permanentRoomUrl = effectiveJoiningId") &&
+    inviteModalSource.includes("/join/${encodeURIComponent(effectiveJoiningId)}") &&
+    inviteModalSource.includes("<QRShare roomId={effectiveRoomId} roomUrl={permanentRoomUrl} />"),
+  "InviteModal must pass canonical /join/{joiningId} permanentRoomUrl to QRShare"
+);
+assert(
+  !inviteModalSource.includes("<QRShare roomId={effectiveRoomId} invitationUrl="),
+  "InviteModal must never pass expiring invitationUrl to QRShare"
 );
 
 console.log("All invite & passcode storage tests passed successfully!");

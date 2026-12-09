@@ -134,11 +134,13 @@ export const InviteModal: React.FC<InviteModalProps> = ({
 
   const effectiveJoiningId = (propJoiningId || fetchedJoiningId || "").trim();
   const effectiveRoomId = (fetchedCanonicalId || cleanId).trim();
+  const permanentRoomUrl = effectiveJoiningId
+    ? `${window.location.origin}/join/${encodeURIComponent(effectiveJoiningId)}`
+    : "";
   const effectiveInvitationUrl =
     invitationUrl ||
-    (effectiveJoiningId
-      ? `${window.location.origin}/join/${effectiveJoiningId}`
-      : `${window.location.origin}/join/${cleanId}`);
+    permanentRoomUrl ||
+    `${window.location.origin}/join/${encodeURIComponent(cleanId)}`;
 
   const handleCopyPasscode = () => {
     if (!resolvedPasscode) return;
@@ -184,8 +186,8 @@ export const InviteModal: React.FC<InviteModalProps> = ({
           </div>
         )}
 
-        {/* 1. QR Code Section: Encodes the opaque invitation token URL */}
-        <QRShare roomId={effectiveRoomId} invitationUrl={effectiveInvitationUrl} />
+        {/* 1. Permanent Room QR Code: Encodes canonical /join/{joiningId} without invitation tokens or passcodes */}
+        <QRShare roomId={effectiveRoomId} roomUrl={permanentRoomUrl} />
 
         {/* 2. Direct Username Invitation: Creates targeted room_invitations and sends notification */}
         <DirectInviteForm roomId={effectiveRoomId} />

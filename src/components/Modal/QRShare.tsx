@@ -6,11 +6,12 @@ import styles from "./QRShare.module.css";
 
 interface QRShareProps {
   roomId: string;
-  invitationUrl: string;
+  roomUrl: string;
 }
 
-export const QRShare: React.FC<QRShareProps> = ({ roomId, invitationUrl }) => {
+export const QRShare: React.FC<QRShareProps> = ({ roomId, roomUrl }) => {
   const cleanId = roomId.replace(/^\//, "").trim();
+  const cleanUrl = (roomUrl || "").trim();
   const frameRef = useRef<HTMLDivElement>(null);
 
   const handleDownloadQr = () => {
@@ -54,19 +55,40 @@ export const QRShare: React.FC<QRShareProps> = ({ roomId, invitationUrl }) => {
       </div>
 
       <div className={styles.qrFrame} ref={frameRef}>
-        <QRCode
-          value={invitationUrl}
-          size={160}
-          style={{ width: 160, height: 160, display: "block" }}
-        />
+        {cleanUrl ? (
+          <QRCode
+            value={cleanUrl}
+            size={160}
+            style={{ width: 160, height: 160, display: "block" }}
+          />
+        ) : (
+          <div
+            role="status"
+            style={{
+              width: 160,
+              height: 160,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              textAlign: "center",
+              fontSize: 12,
+              color: "#64748b",
+              padding: 12,
+              boxSizing: "border-box",
+            }}
+          >
+            Room QR unavailable until joining code is ready
+          </div>
+        )}
       </div>
 
       <span className={styles.caption}>
-        Scan with your phone camera to join this watch party
+        Scan with your phone camera to open this watch party room
       </span>
 
       <Button
         onClick={handleDownloadQr}
+        disabled={!cleanUrl}
         variant="light"
         color="violet"
         size="sm"
