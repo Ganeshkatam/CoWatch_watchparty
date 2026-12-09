@@ -36,16 +36,16 @@
   z-index: 10;
   width: 100%;
   max-width: 480px;
+  box-sizing: border-box;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 18px;
-  padding: 36px 28px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+  border-radius: 16px;
+  padding: clamp(24px, 4dvw, 34px) clamp(18px, 4dvw, 28px);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  backdrop-filter: blur(12px);
 }
 
 .iconWrap {
@@ -101,10 +101,10 @@
 }
 
 .title {
-  font-size: 24px;
+  font-size: clamp(1.25rem, 1.05rem + 0.8dvw, 1.5rem);
   font-weight: 700;
   color: var(--text-primary);
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   line-height: 1.3;
 }
 
@@ -148,8 +148,16 @@
   gap: 12px;
   width: 100%;
   justify-content: center;
+  flex-wrap: wrap;
 }
 
 .actionBtn {
-  flex: 1;
+  flex: 1 1 140px;
+  min-height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulseDot {
+    animation: none;
+  }
 }

@@ -1,4 +1,4 @@
-/* Page Shell with Multi-Theme Ambient Glows */
+/* Join Room — Cinematic Minimal Surface */
 .page {
   min-height: calc(100vh - 140px);
   min-height: calc(100dvh - 140px);
@@ -9,47 +9,9 @@
   overflow-x: hidden;
 }
 
-/* Light Mode Ambient Mesh & Glow */
-:global(html[data-color-scheme="light"]) .page {
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(139, 92, 246, 0.12) 0%, rgba(255, 255, 255, 0) 70%),
-    radial-gradient(ellipse 60% 40% at 90% 60%, rgba(59, 130, 246, 0.07) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 30% at 10% 80%, rgba(236, 72, 153, 0.05) 0%, transparent 60%);
-}
-
-:global(html[data-color-scheme="light"]) .page::before {
-  content: "";
-  position: absolute;
-  top: 35%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 600px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.10) 0%, rgba(99, 102, 241, 0.05) 50%, transparent 75%);
-  pointer-events: none;
-  z-index: 0;
-  filter: blur(50px);
-}
-
-/* Dark Mode Ambient Glow */
-:global(html[data-color-scheme="dark"]) .page::before {
-  content: "";
-  position: absolute;
-  top: 30%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 580px;
-  height: 480px;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.14) 0%, rgba(99, 102, 241, 0.06) 50%, transparent 75%);
-  pointer-events: none;
-  z-index: 0;
-  filter: blur(50px);
-}
-
-/* Main Content Area */
 .main {
   position: relative;
-  z-index: 10;
+  z-index: 1;
   flex: 1;
   display: flex;
   align-items: center;
@@ -59,34 +21,20 @@
   width: 100%;
 }
 
-/* Glassmorphic Join Card Container */
+/* Generic Join & Focused Card Shell */
 .contentWrapper {
   width: 100%;
-  max-width: 500px;
+  max-width: 480px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(139, 92, 246, 0.18);
-  border-radius: clamp(18px, 3dvw, 24px);
-  padding: clamp(22px, 4dvw, 38px) clamp(16px, 4dvw, 32px);
-  box-shadow:
-    0 20px 48px -10px rgba(112, 72, 232, 0.12),
-    0 2px 10px rgba(0, 0, 0, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-:global(html[data-color-scheme="dark"]) .contentWrapper {
-  background: rgba(18, 19, 27, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow:
-    0 24px 56px -12px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: clamp(16px, 2.5dvw, 20px);
+  padding: clamp(22px, 4dvw, 36px) clamp(16px, 4dvw, 32px);
+  box-shadow: var(--shadow-md);
 }
 
 .preflightWrapper {
@@ -97,188 +45,181 @@
   align-items: center;
 }
 
-/* Floating Vibrant Icon Badge */
-.iconWrap {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 20px;
-  box-shadow: 0 10px 25px -4px rgba(139, 92, 246, 0.42);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.iconWrap:hover {
-  transform: translateY(-2px) scale(1.04);
-}
-
-/* Header Typography */
-.title {
-  font-size: clamp(1.375rem, 1.15rem + 1.1dvw, 1.875rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  margin-bottom: 8px;
-  line-height: 1.2;
-  background: linear-gradient(135deg, #0f172a 0%, #4338ca 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-:global(html[data-color-scheme="dark"]) .title {
-  background: linear-gradient(135deg, #ffffff 0%, #c4b5fd 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.subtitle {
-  font-size: clamp(0.85rem, 0.8rem + 0.25dvw, 0.95rem);
-  color: var(--text-secondary);
-  line-height: 1.55;
-  margin-bottom: clamp(18px, 3dvh, 26px);
-  max-width: 400px;
-}
-
-/* Room Preview Card */
-.roomPreviewCard {
+/* Cinematic Room Identity + Admission Shell */
+.studioShell {
   width: 100%;
-  background: #ffffff;
-  border: 1px solid rgba(139, 92, 246, 0.18);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow:
-    0 8px 24px -4px rgba(112, 72, 232, 0.08),
-    0 1px 4px rgba(0, 0, 0, 0.02);
-  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   text-align: left;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-:global(html[data-color-scheme="dark"]) .roomPreviewCard {
-  background: var(--bg-surface);
+.roomIdentitySection {
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  background: var(--bg-app);
 }
 
-.roomPreviewCard:hover {
-  transform: translateY(-2px);
-  border-color: rgba(139, 92, 246, 0.35);
-  box-shadow: 0 14px 32px -4px rgba(112, 72, 232, 0.14);
+.roomHeroMedia {
+  position: relative;
+  width: 100%;
+  height: clamp(132px, 22dvh, 180px);
+  background: #0d0f17;
+  overflow: hidden;
 }
 
 .roomCover {
   width: 100%;
-  height: clamp(110px, 18dvh, 150px);
+  height: 100%;
   object-fit: cover;
   display: block;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(236, 72, 153, 0.25) 100%);
 }
 
 .roomCoverFallback {
   width: 100%;
-  height: clamp(92px, 15dvh, 128px);
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(236, 72, 153, 0.12) 50%, rgba(59, 130, 246, 0.16) 100%);
-  color: var(--color-violet, #8b5cf6);
+  background: linear-gradient(135deg, rgba(112, 72, 232, 0.22) 0%, rgba(15, 23, 42, 0.85) 100%);
+  color: rgba(255, 255, 255, 0.72);
 }
 
-.roomCardContent {
-  padding: clamp(14px, 2.5dvw, 20px);
+.roomHeroScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(8, 9, 13, 0.82) 0%, rgba(8, 9, 13, 0.15) 60%, transparent 100%);
+  pointer-events: none;
+}
+
+.roomHeroOverlay {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-start: 14px;
+  inset-inline-end: 14px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
 }
 
-.roomCardHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  min-width: 0;
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: rgba(15, 17, 26, 0.86);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.roomTitleRow {
+.statusActive {
+  border-color: rgba(47, 158, 68, 0.55);
+  color: #8ce99a;
+}
+
+.statusWaiting {
+  border-color: rgba(230, 119, 0, 0.55);
+  color: #ffd43b;
+}
+
+.statusExpired,
+.statusLocked {
+  border-color: rgba(224, 49, 49, 0.55);
+  color: #ffa8a8;
+}
+
+.statusInvite {
+  border-color: rgba(139, 92, 246, 0.55);
+  color: #d0bfff;
+}
+
+.roomIdentityBody {
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .roomTitle {
-  font-size: 19px;
+  font-size: clamp(1.125rem, 1rem + 0.5dvw, 1.375rem);
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  word-break: break-word;
 }
 
-.roomIdBadge {
-  font-size: 11.5px;
+.hostMeta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hostMeta strong {
+  color: var(--text-primary);
   font-weight: 600;
-  color: var(--color-violet, #7c3aed);
-  background: rgba(139, 92, 246, 0.10);
-  border-radius: 6px;
-  padding: 2px 7px;
-  display: inline-block;
-  font-family: var(--mantine-font-family-monospace, monospace);
-  width: fit-content;
-}
-
-:global(html[data-color-scheme="dark"]) .roomIdBadge {
-  color: #c4b5fd;
-  background: rgba(139, 92, 246, 0.18);
 }
 
 .roomDescription {
+  margin: 6px 0 0;
   font-size: 13.5px;
   color: var(--text-secondary);
   line-height: 1.5;
-  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-/* User Identity Preview Pill */
+/* Admission Panel */
+.admissionSection {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .identityPreview {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.08) 0%, rgba(99, 102, 241, 0.04) 100%);
-  border: 1px solid rgba(139, 92, 246, 0.16);
-  border-radius: 14px;
-  margin-bottom: 20px;
-  text-align: left;
-}
-
-:global(html[data-color-scheme="dark"]) .identityPreview {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+  padding: 11px 14px;
+  background: var(--bg-app);
   border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  text-align: left;
+  box-sizing: border-box;
 }
 
 .identityTextGroup {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow: hidden;
+  min-width: 0;
+  flex: 1;
 }
 
 .identityLabel {
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
 .identityName {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -286,12 +227,43 @@
   text-overflow: ellipsis;
 }
 
-/* Form Styles */
+/* Generic Join Icon & Typography */
+.iconWrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--color-violet);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.title {
+  font-size: clamp(1.375rem, 1.15rem + 1.1dvw, 1.875rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 0 0 6px;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.subtitle {
+  font-size: clamp(0.85rem, 0.8rem + 0.25dvw, 0.95rem);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 22px;
+  max-width: 380px;
+}
+
+/* Forms & Inputs */
 .form {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   text-align: left;
 }
 
@@ -301,41 +273,15 @@
   gap: 6px;
 }
 
-.inlineError {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-danger, #ef4444);
-  font-size: 12.5px;
-  font-weight: 500;
-  padding-left: 2px;
-}
-
-.submitBtn {
-  height: 50px;
-  font-size: 15.5px;
-  font-weight: 600;
-  border-radius: 12px;
-  box-shadow: 0 6px 20px -2px rgba(112, 72, 232, 0.35);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-}
-
-.submitBtn:not(:disabled):hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px -2px rgba(112, 72, 232, 0.48);
-  filter: brightness(1.05);
-}
-
 .passcodeHeader {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-bottom: 6px;
-  text-align: left;
+  gap: 2px;
+  margin-bottom: 4px;
 }
 
 .passcodeTitle {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -346,239 +292,76 @@
   line-height: 1.4;
 }
 
-/* Host Notice */
-.ownerNotice {
+.restrictionBanner {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.10) 0%, rgba(99, 102, 241, 0.05) 100%);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  color: var(--text-primary);
-  margin-bottom: 8px;
-}
-
-:global(html[data-color-scheme="dark"]) .ownerNotice {
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-}
-
-.ownerNoticeIconBox {
-  width: 36px;
-  height: 36px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(139, 92, 246, 0.18);
-  color: var(--color-violet, #8b5cf6);
+  background: var(--status-warning-soft);
+  border: 1px solid rgba(230, 119, 0, 0.3);
+  color: var(--color-warning);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+
+.inlineError {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-danger);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding-left: 2px;
+}
+
+.submitBtn {
+  height: 46px;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 10px;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.submitBtn:not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+/* Secondary Actions */
+.secondaryActions {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  gap: 10px;
+  padding-top: 4px;
 }
 
-.ownerNoticeContent {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
+.secondaryLink {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: color 0.15s ease;
 }
 
-.ownerNoticeTitle {
-  font-size: 13.5px;
-  font-weight: 700;
+.secondaryLink:hover {
   color: var(--text-primary);
 }
 
-.ownerNoticeDesc {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.35;
+.secondaryLink:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
 }
 
-.participantNotice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.03));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
-  color: var(--text-primary);
-  margin-bottom: 12px;
-}
-
-.participantNoticeIconBox {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--surface-hover, rgba(255, 255, 255, 0.06));
-  color: var(--text-secondary, #9ca3af);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.errorCard {
-  width: 100%;
-  padding: 28px 24px;
-  border-radius: 18px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.errorIcon {
-  color: var(--color-danger, #ef4444);
-}
-
-.errorTitle {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.errorDesc {
-  font-size: 13.5px;
-  color: var(--text-secondary);
-  margin: 0;
-}
-
-/* Responsive adjustments */
-@media (max-width: 600px) {
-  .main {
-    padding: 24px 14px;
-  }
-
-  .contentWrapper {
-    max-width: 100%;
-    padding: 26px 18px;
-    border-radius: 18px;
-  }
-
-  .iconWrap {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    margin-bottom: 12px;
-  }
-
-  .title {
-    font-size: 23px;
-    margin-bottom: 4px;
-  }
-
-  .subtitle {
-    font-size: 13.5px;
-    margin-bottom: 18px;
-  }
-
-  .roomPreviewCard {
-    margin-bottom: 14px;
-    border-radius: 14px;
-  }
-
-  .roomCover {
-    height: 120px;
-  }
-
-  .roomCoverFallback {
-    height: 95px;
-  }
-
-  .roomCardContent {
-    padding: 14px 14px;
-    gap: 8px;
-  }
-
-  .roomTitle {
-    font-size: 16px;
-  }
-
-  .roomIdBadge {
-    font-size: 11px;
-  }
-
-  .roomDescription {
-    font-size: 12.5px;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .identityPreview {
-    padding: 10px 12px;
-    margin-bottom: 14px;
-    gap: 10px;
-    border-radius: 12px;
-  }
-
-  .identityLabel {
-    font-size: 10px;
-  }
-
-  .identityName {
-    font-size: 13px;
-  }
-
-  .ownerNotice {
-    padding: 10px 12px;
-    gap: 10px;
-    margin-bottom: 8px;
-    border-radius: 12px;
-  }
-
-  .ownerNoticeIconBox {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-  }
-
-  .ownerNoticeTitle {
-    font-size: 13px;
-  }
-
-  .ownerNoticeDesc {
-    font-size: 11.5px;
-  }
-
-  .passcodeHeader {
-    margin-bottom: 4px;
-  }
-
-  .passcodeTitle {
-    font-size: 13px;
-  }
-
-  .passcodeSubtitle {
-    font-size: 12px;
-  }
-
-  .form {
-    gap: 14px;
-  }
-
-  .submitBtn {
-    height: 48px;
-    min-height: 48px;
-    font-size: 15px;
-    border-radius: 10px;
-  }
-}
-
-.invitationCard {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
+.secondaryDot {
+  color: var(--text-muted);
+  opacity: 0.5;
 }
 
 .joinHints {
@@ -588,15 +371,94 @@
   margin-top: 2px;
 }
 
+/* Loading & Error States */
+.loadingCard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.loadingArtwork {
+  width: 100%;
+  height: clamp(132px, 22dvh, 180px);
+  border-radius: 14px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+}
+
+.loadingBody {
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.errorCard {
+  width: 100%;
+  padding: 12px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.errorIconWrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--status-danger-soft);
+  border: 1px solid var(--border-danger-soft);
+  color: var(--color-danger);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.errorTitle {
+  font-size: clamp(1.125rem, 1rem + 0.5dvw, 1.375rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.errorDesc {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  margin: 0;
+  max-width: 360px;
+  line-height: 1.5;
+}
+
+.errorActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
 @media (max-width: 380px) {
   .contentWrapper {
-    padding: 20px 14px;
-    border-radius: 16px;
+    padding: 18px 14px;
+    border-radius: 14px;
   }
 
-  .iconWrap {
-    width: 44px;
-    height: 44px;
-    margin-bottom: 10px;
+  .roomIdentityBody {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submitBtn {
+    transition: none;
+  }
+
+  .submitBtn:not(:disabled):hover {
+    transform: none;
   }
 }
