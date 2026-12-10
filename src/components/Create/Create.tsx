@@ -541,17 +541,93 @@ export const Create = () => {
 
         {/* Split Two-Column Layout: Left Intro + Right Configuration Card */}
         <div className={styles.splitLayout}>
-          {/* Left Column: Title, Short Description & Feature Highlights */}
+          {/* Left Column: Open Cinematic Hero */}
           <aside className={styles.introColumn} aria-label="Create room overview">
             <div className={styles.introEyebrow}>
               <IconSparkles size={13} aria-hidden="true" />
               <span>Host Studio</span>
             </div>
 
-            <h1 className={styles.pageHeading}>
-              Create
-              <span className={styles.pageHeadingAccent}>Watch Party</span>
-            </h1>
+            <div className={styles.heroHeaderRow}>
+              <h1 className={styles.pageHeading}>
+                Create a
+                <span className={styles.pageHeadingAccent}>Watch Party</span>
+              </h1>
+
+              {/* Cohesive Play + Popcorn Illustration */}
+              <div className={styles.heroIllustration} aria-hidden="true">
+                <div className={styles.heroIllustrationGlow} />
+                <svg
+                  viewBox="0 0 180 156"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className={styles.heroSvg}
+                >
+                  <defs>
+                    <linearGradient id="cwPlayBack" x1="20" y1="16" x2="120" y2="112" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#c4b5fd" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.18" />
+                    </linearGradient>
+                    <linearGradient id="cwPlayFront" x1="36" y1="20" x2="136" y2="108" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#a78bfa" />
+                      <stop offset="55%" stopColor="#7c3aed" />
+                      <stop offset="100%" stopColor="#5b21b6" />
+                    </linearGradient>
+                    <linearGradient id="cwBucket" x1="108" y1="86" x2="162" y2="144" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#f5f3ff" />
+                      <stop offset="100%" stopColor="#ddd6fe" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Layered translucent play backdrop */}
+                  <rect
+                    x="18"
+                    y="14"
+                    width="96"
+                    height="92"
+                    rx="24"
+                    transform="rotate(-10 66 60)"
+                    fill="url(#cwPlayBack)"
+                  />
+
+                  {/* Main floating purple play card */}
+                  <rect
+                    x="38"
+                    y="20"
+                    width="92"
+                    height="88"
+                    rx="22"
+                    transform="rotate(-4 84 64)"
+                    fill="url(#cwPlayFront)"
+                  />
+                  <path
+                    d="M76 50.5C76 48.2 78.5 46.8 80.5 48L102 60.5C104 61.7 104 64.6 102 65.8L80.5 78.3C78.5 79.5 76 78.1 76 75.8V50.5Z"
+                    fill="#FFFFFF"
+                  />
+
+                  {/* Popcorn kernels */}
+                  <circle cx="123" cy="83" r="8" fill="#FEF08A" />
+                  <circle cx="134" cy="79" r="9" fill="#FDE047" />
+                  <circle cx="145" cy="84" r="8" fill="#FEF08A" />
+                  <circle cx="129" cy="89" r="7" fill="#FEF9C3" />
+                  <circle cx="140" cy="90" r="7" fill="#FDE047" />
+                  <circle cx="155" cy="64" r="4" fill="#FDE047" opacity="0.85" />
+                  <circle cx="164" cy="74" r="3" fill="#FEF08A" opacity="0.75" />
+
+                  {/* Popcorn bucket */}
+                  <path
+                    d="M112 91H156L149 139C148.5 142.4 145.6 145 142.1 145H125.9C122.4 145 119.5 142.4 119 139L112 91Z"
+                    fill="url(#cwBucket)"
+                    stroke="#8B5CF6"
+                    strokeOpacity="0.25"
+                    strokeWidth="1.5"
+                  />
+                  <path d="M121 91L125 145" stroke="#7C3AED" strokeWidth="6" strokeLinecap="round" opacity="0.78" />
+                  <path d="M134 91V145" stroke="#8B5CF6" strokeWidth="6" strokeLinecap="round" opacity="0.55" />
+                  <path d="M147 91L143 145" stroke="#7C3AED" strokeWidth="6" strokeLinecap="round" opacity="0.78" />
+                </svg>
+              </div>
+            </div>
 
             <p className={styles.pageSubheading}>
               Launch a synchronized room in seconds, control access, and watch together in real time.
@@ -589,7 +665,7 @@ export const Create = () => {
                 <div className={styles.highlightText}>
                   <span className={styles.highlightTitle}>Host Controls &amp; Chat</span>
                   <span className={styles.highlightDesc}>
-                    Manage capacity, playback locks, cover art, and session duration anytime.
+                    Manage capacity, playback locks, cover art, and session duration.
                   </span>
                 </div>
               </div>
