@@ -1177,19 +1177,31 @@ const GridRoomCard = ({
           <RoomStatusBadge status={room.status} isPermanent={isPermanent} />
         </div>
 
-        {onUpdateCover && (
-          <>
-            <ActionIcon
-              variant="filled" color="dark" size="sm" radius="xl" loading={actions.isUploading}
-              className={styles.updateCoverBtn}
-              onClick={(e) => { e.stopPropagation(); actions.fileInputRef.current?.click(); }}
-              aria-label="Update cover image"
-            >
-              <IconPhotoPlus size={14} color="white" />
-            </ActionIcon>
-            <input type="file" accept="image/*" ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
-          </>
-        )}
+        <div className={styles.coverTopRight}>
+          {onUpdateCover && (
+            <>
+              <ActionIcon
+                variant="filled" color="dark" size="sm" radius="xl" loading={actions.isUploading}
+                className={styles.updateCoverBtn}
+                onClick={(e) => { e.stopPropagation(); actions.fileInputRef.current?.click(); }}
+                aria-label="Update cover image"
+              >
+                <IconPhotoPlus size={14} color="white" />
+              </ActionIcon>
+              <input type="file" accept="image/*" ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
+            </>
+          )}
+          <Menu shadow="md" width={220} position="bottom-end">
+            <Menu.Target>
+              <ActionIcon className={styles.coverMoreBtn} size="sm" radius="xl" aria-label="Room options">
+                <IconDots size={15} color="white" />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {actions.renderMenuItems()}
+            </Menu.Dropdown>
+          </Menu>
+        </div>
       </div>
 
       <div className={styles.gridCardBody}>
@@ -1257,16 +1269,6 @@ const GridRoomCard = ({
               <IconUserPlus size={16} />
             </ActionIcon>
           </Tooltip>
-          <Menu shadow="md" width={220} position="bottom-end">
-            <Menu.Target>
-              <ActionIcon className={styles.moreBtn} size="sm" radius="md">
-                <IconDots size={16} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              {actions.renderMenuItems()}
-            </Menu.Dropdown>
-          </Menu>
         </div>
       </div>
 
