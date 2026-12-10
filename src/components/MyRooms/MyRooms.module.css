@@ -34,18 +34,48 @@
   padding: clamp(20px, 2.6dvw, 28px) 0 4px;
 }
 
-.heroAmbient {
+.heroArtworkWrap {
   position: absolute;
-  inset-block-start: -40px;
-  inset-inline-end: -60px;
-  width: min(620px, 65%);
-  height: 220px;
+  inset-block-start: -12px;
+  inset-block-end: -8px;
+  inset-inline-end: 0;
+  width: 68%;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 72% 28%, color-mix(in srgb, var(--color-violet) 16%, transparent) 0%, transparent 66%),
-    radial-gradient(ellipse at 42% 52%, color-mix(in srgb, var(--color-violet) 10%, transparent) 0%, transparent 72%);
-  filter: blur(18px);
+  overflow: hidden;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 26%, #000 58%, #000 84%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 74%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 26%, #000 58%, #000 84%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 74%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.heroArtwork {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.42;
+  display: block;
+}
+
+:global([data-mantine-color-scheme="dark"]) .heroArtwork {
+  opacity: 0.85;
+}
+
+.heroArtworkScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--bg-app) 0%,
+    color-mix(in srgb, var(--bg-app) 72%, transparent) 26%,
+    color-mix(in srgb, var(--bg-app) 32%, transparent) 56%,
+    transparent 85%
+  );
 }
 
 .heroContent {
@@ -146,6 +176,10 @@
 
   .heroHeader {
     align-items: flex-start;
+  }
+
+  .heroArtworkWrap {
+    display: none;
   }
 }
 

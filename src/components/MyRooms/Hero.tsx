@@ -9,7 +9,18 @@ export const Hero: React.FC<{ children?: React.ReactNode }> = ({ children }) => 
 
   return (
     <section className={styles.hero} aria-label="My Rooms Overview">
-      <div className={styles.heroAmbient} aria-hidden="true" />
+      <div className={styles.heroArtworkWrap} aria-hidden="true">
+        <img
+          src="/hero_bg.png"
+          alt=""
+          width={1200}
+          height={540}
+          decoding="async"
+          fetchPriority="high"
+          className={styles.heroArtwork}
+        />
+        <div className={styles.heroArtworkScrim} />
+      </div>
 
       <div className={styles.heroContent}>
         <div className={styles.heroHeader}>
