@@ -158,9 +158,6 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
       }
 
       let memoryRoom = rooms.get(roomId);
-      if (!memoryRoom) {
-        memoryRoom = (await getOrCreateRoom(roomId)) || undefined;
-      }
 
       if (memoryRoom) {
         if (!memoryRoom.isHostUid(decoded.uid) && memoryRoom.owner_id !== decoded.uid) {

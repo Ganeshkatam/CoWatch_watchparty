@@ -304,11 +304,8 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
         return;
       }
 
-      // 2. Check live memory room ban state
-      let memoryRoom = rooms.get(cleanRoomId);
-      if (!memoryRoom) {
-        memoryRoom = (await getOrCreateRoom(cleanRoomId)) || undefined;
-      }
+      // 2. Check live memory room ban state if already resident (never hydrate before authorization)
+      const memoryRoom = rooms.get(cleanRoomId) || (row.roomId ? rooms.get(row.roomId) : undefined);
       if (memoryRoom && (memoryRoom as any).isBanned?.(undefined, callerUid)) {
         res.status(403).json({ valid: false, error: "You have been removed from this room.", code: "BANNED" });
         return;

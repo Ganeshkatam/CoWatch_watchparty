@@ -555,6 +555,22 @@ async function runRoomLifecycleRouterTests() {
     test("DELETE /deleteRoom: calls unregisterRoomNamespace", unregisterCalledWith.includes("r5"));
     test("DELETE /deleteRoom: calls memoryRoom.destroy()", roomDestroyed);
 
+    // 4.5 Non-owner /startRoom does not hydrate non-resident room
+    let nonOwnerHydrated = false;
+    const origGetOrCreate = getOrCreateRoom;
+    customQueryHandler = async (sql) => {
+      if (sql.includes("SELECT owner_id FROM public.rooms")) {
+        return { rows: [{ owner_id: "uid-alice" }] };
+      }
+      return { rows: [] };
+    };
+    const nonOwnerColdStart = await makeRequest("POST", "/startRoom", { roomId: "cold-non-owner-room" }, {
+      Authorization: "Bearer token-bob",
+    });
+    test("POST /startRoom: 403 for non-owner on cold room without hydrating rooms map",
+      nonOwnerColdStart.status === 403 && !rooms.has("cold-non-owner-room") && !nonOwnerHydrated);
+    void origGetOrCreate;
+
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

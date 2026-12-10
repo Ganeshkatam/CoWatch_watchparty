@@ -101,7 +101,15 @@ export class RoomLifecycleManager {
       const currentStatus = firstRow?.status;
 
       if (currentStatus !== "active") {
-        return { evacuated: false, reason: "ROOM_NOT_ACTIVE" };
+        // Non-active rooms (inactive, ended, expired) with 0 connected participants
+        // can be safely evacuated from RAM without mutating authoritative DB status.
+        room.destroy();
+        for (const [key, val] of this.inMemoryRooms.entries()) {
+          if (val === room || key === roomId) {
+            this.inMemoryRooms.delete(key);
+          }
+        }
+        return { evacuated: true };
       }
 
       // Step 3: Resource teardown with idempotency
@@ -135,9 +143,13 @@ export class RoomLifecycleManager {
         return { evacuated: false, reason: "CAS_REVISION_MISMATCH_ABORTED" };
       }
 
-      // Step 6: Evacuate from RAM
+      // Step 6: Evacuate from RAM (remove all alias keys pointing to this Room instance)
       room.destroy();
-      this.inMemoryRooms.delete(roomId);
+      for (const [key, val] of this.inMemoryRooms.entries()) {
+        if (val === room || key === roomId) {
+          this.inMemoryRooms.delete(key);
+        }
+      }
 
       return { evacuated: true };
     } catch (err: unknown) {

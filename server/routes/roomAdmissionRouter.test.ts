@@ -857,6 +857,65 @@ test("roomAdmissionRouter Suite", async (t) => {
       server.close();
     }
   });
+  await t.test("POST /restoreAdmission - unauthorized non-member does not trigger getOrCreateRoom hydration", async () => {
+    const rooms = new Map<string, Room>();
+    let getOrCreateCalled = false;
+
+    const mockPostgres = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM rooms")) {
+          return {
+            rows: [
+              {
+                roomId: "11111111-1111-4111-8111-111111111111",
+                joining_id: "9876543210",
+                status: "inactive",
+                owner_id: "22222222-2222-4222-8222-222222222222",
+                participants_locked: false,
+                max_participants: 10,
+                isPermanent: false,
+              },
+            ],
+          };
+        }
+        if (sql.includes("FROM room_bans") || sql.includes("FROM room_admissions")) {
+          return { rows: [] };
+        }
+        return { rows: [] };
+      },
+    } as any;
+
+    const router = createRoomAdmissionRouter({
+      rooms,
+      postgres: mockPostgres,
+      getOrCreateRoom: async () => {
+        getOrCreateCalled = true;
+        return new Room(mockIo, "11111111-1111-4111-8111-111111111111");
+      },
+      validateUserTokenFn: async () => ({ uid: "33333333-3333-4333-8333-333333333333" }),
+      isTerminalRoomFn: () => false,
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const res = await request(server, "/room-admission/restore", {
+        method: "POST",
+        headers: { Authorization: "Bearer non-member-token" },
+        body: { roomId: "9876543210" },
+      });
+      assert.equal(res.status, 401);
+      assert.equal(res.body.code, "NO_ACTIVE_ADMISSION");
+      assert.equal(getOrCreateCalled, false);
+      assert.equal(rooms.size, 0);
+    } finally {
+      server.close();
+    }
+  });
 }).then(() => {
   process.exit(0);
 }).catch((err) => {

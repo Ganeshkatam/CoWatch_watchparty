@@ -9,7 +9,8 @@ import http from "node:http";
 import { Server } from "socket.io";
 import { Room } from "./room.ts";
 import { metricsRedis, edgeRedis } from "./utils/redis.ts";
-import { supabaseAdmin } from "./utils/supabase.ts";
+import { supabaseAdmin, validateToken } from "./utils/supabase.ts";
+import { verifyAdmissionToken } from "./utils/admissionToken.ts";
 
 import { postgres } from "./utils/postgres.ts";
 import axios, { isAxiosError } from "axios";
@@ -248,6 +249,9 @@ const rooms = new Map<string, Room>();
 const roomReconstructor = new RoomReconstructor(postgres ?? null);
 const roomLifecycleManager = new RoomLifecycleManager(postgres ?? null, rooms);
 
+const MAX_RESIDENT_ROOMS = Math.max(50, Number(process.env.MAX_RESIDENT_ROOMS) || 1000);
+const pendingRoomLoads = new Map<string, Promise<Room | null>>();
+
 export async function getOrCreateRoom(rawRoomId: string): Promise<Room | null> {
   const cleanId = sanitizeRoomId(rawRoomId);
   if (!cleanId) return null;
@@ -259,58 +263,67 @@ export async function getOrCreateRoom(rawRoomId: string): Promise<Room | null> {
   if (!isCorrectShard) return null;
 
   if (!postgres) return null;
-  try {
-    const persistedRoom = (
-      await postgres.query<PersistentRoom>(
-        `SELECT * FROM public.rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1`,
-        [cleanId],
-      )
-    )?.rows?.[0];
 
-    if (!persistedRoom) return null;
+  const inflight = pendingRoomLoads.get(cleanId);
+  if (inflight) return inflight;
 
-    const canonicalRoomId = persistedRoom.roomId || cleanId;
+  const loadPromise = (async (): Promise<Room | null> => {
+    try {
+      if (new Set(rooms.values()).size >= MAX_RESIDENT_ROOMS) {
+        console.warn(`[Room] Resident room capacity limit (${MAX_RESIDENT_ROOMS}) reached; refusing hydration for ${cleanId}`);
+        return null;
+      }
 
-    if (rooms.has(cleanId)) return rooms.get(cleanId)!;
-    if (canonicalRoomId && rooms.has(canonicalRoomId)) return rooms.get(canonicalRoomId)!;
+      const persistedRoom = (
+        await postgres.query<PersistentRoom>(
+          `SELECT * FROM public.rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1`,
+          [cleanId],
+        )
+      )?.rows?.[0];
 
-    const { room } = await roomReconstructor.reconstructRoom(persistedRoom, io);
-    room.roomId = canonicalRoomId;
-    room.joiningId = persistedRoom.joining_id;
+      if (!persistedRoom) return null;
 
-    rooms.set(cleanId, room);
-    if (canonicalRoomId && canonicalRoomId !== cleanId) {
-      rooms.set(canonicalRoomId, room);
+      const canonicalRoomId = persistedRoom.roomId || cleanId;
+
+      if (rooms.has(cleanId)) return rooms.get(cleanId)!;
+      if (canonicalRoomId && rooms.has(canonicalRoomId)) return rooms.get(canonicalRoomId)!;
+
+      const { room } = await roomReconstructor.reconstructRoom(persistedRoom, io);
+      room.roomId = canonicalRoomId;
+      room.joiningId = persistedRoom.joining_id;
+
+      rooms.set(cleanId, room);
+      if (canonicalRoomId && canonicalRoomId !== cleanId) {
+        rooms.set(canonicalRoomId, room);
+      }
+      if (persistedRoom.joining_id && persistedRoom.joining_id !== cleanId) {
+        rooms.set(persistedRoom.joining_id, room);
+      }
+
+      console.log(
+        "loading room %s (uuid: %s) into memory on shard %s",
+        cleanId,
+        canonicalRoomId,
+        config.SHARD,
+      );
+      return room;
+    } catch (err) {
+      console.error(`[Room] Failed to load room ${cleanId} from database:`, err);
+      return null;
+    } finally {
+      pendingRoomLoads.delete(cleanId);
     }
-    if (persistedRoom.joining_id && persistedRoom.joining_id !== cleanId) {
-      rooms.set(persistedRoom.joining_id, room);
-    }
+  })();
 
-    console.log(
-      "loading room %s (uuid: %s) into memory on shard %s",
-      cleanId,
-      canonicalRoomId,
-      config.SHARD,
-    );
-    return room;
-  } catch (err) {
-    console.error(`[Room] Failed to load room ${cleanId} from database:`, err);
-    return null;
-  }
+  pendingRoomLoads.set(cleanId, loadPromise);
+  return loadPromise;
 }
 
-// Background engine pre-load
-io.engine.use((req: any, res: Response, next: () => void) => {
+// Sanitize Engine.IO roomId query param without unauthenticated room hydration
+io.engine.use((req: any, _res: Response, next: () => void) => {
   const rawRoomId = req._query?.roomId;
-  if (!rawRoomId) {
-    return next();
-  }
-  const roomId = sanitizeRoomId(rawRoomId);
-  req._query.roomId = roomId;
-  if (!rooms.has(roomId)) {
-    getOrCreateRoom(roomId).catch((err) => {
-      console.warn(`[Engine] Background room pre-load error for ${roomId}:`, err);
-    });
+  if (rawRoomId) {
+    req._query.roomId = sanitizeRoomId(rawRoomId);
   }
   next();
 });
@@ -360,6 +373,48 @@ dynamicRoomNsp.use(async (socket, next) => {
   try {
     let memoryRoom = rooms.get(cleanId);
     if (!memoryRoom) {
+      // Authorize caller & admission BEFORE hydrating a Room or attaching a namespace
+      const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
+      if (!token) {
+        return next(new Error("Authentication required"));
+      }
+      const decoded = await validateToken(token);
+      if (!decoded || decoded === "EMAIL_NOT_VERIFIED" || !decoded.uid) {
+        return next(new Error("Authentication required"));
+      }
+
+      if (!postgres) {
+        return next(new Error("ROOM_LOAD_ERROR"));
+      }
+
+      const row = (
+        await postgres.query<{ roomId: string; joining_id?: string | null; owner_id?: string | null; status?: string | null }>(
+          `SELECT "roomId", joining_id, owner_id, status FROM public.rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1`,
+          [cleanId],
+        )
+      )?.rows?.[0];
+
+      if (!row) {
+        return next(new Error("ROOM_NOT_FOUND"));
+      }
+      if (row.status === "ended" || row.status === "expired") {
+        return next(new Error("This room has ended or expired."));
+      }
+
+      const isOwner = Boolean(row.owner_id && row.owner_id === decoded.uid);
+      if (!isOwner) {
+        if (row.status !== "active") {
+          return next(new Error("ROOM_NOT_STARTED"));
+        }
+        const admissionToken = socket.handshake.auth?.admissionToken;
+        const handshakeSessionId = typeof socket.handshake.auth?.sessionId === "string" ? socket.handshake.auth.sessionId : "";
+        const expectedRooms = [row.roomId, row.joining_id].filter((v): v is string => Boolean(v));
+        const verification = verifyAdmissionToken(admissionToken, expectedRooms, decoded.uid, handshakeSessionId);
+        if (!verification.valid) {
+          return next(new Error("passcode"));
+        }
+      }
+
       memoryRoom = (await getOrCreateRoom(cleanId)) || undefined;
     }
     if (!memoryRoom) {
