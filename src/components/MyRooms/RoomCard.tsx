@@ -1190,22 +1190,17 @@ const GridRoomCard = ({
             <input type="file" accept="image/*" ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
           </>
         )}
-
-        <div className={styles.coverTitleOverlay}>
-          <h3
-            className={styles.coverRoomTitle}
-            title={room.roomTitle || "Watch Party Room"}
-            onClick={() => history.push(actions.detailsPath)}
-          >
-            {room.roomTitle || "Watch Party Room"}
-          </h3>
-          <div className={styles.coverLifecycle}>
-            {formatTimeLeft(room.expiresAt, room.status, isPermanent)}
-          </div>
-        </div>
       </div>
 
       <div className={styles.gridCardBody}>
+        <h3
+          className={styles.roomTitle}
+          title={room.roomTitle || "Watch Party Room"}
+          onClick={() => history.push(actions.detailsPath)}
+          style={{ cursor: 'pointer' }}
+        >
+          {room.roomTitle || "Watch Party Room"}
+        </h3>
         <div className={styles.roomDescription}>
           {room.roomDescription || "No description provided."}
         </div>
@@ -1220,7 +1215,11 @@ const GridRoomCard = ({
             ) : room.isPasscodeProtected ? (
               <>
                 <IconLock size={13} />
-                Protected
+                {room.currentPasscode ? (
+                  <span>Pass: <strong style={{ letterSpacing: '0.5px' }}>{room.currentPasscode}</strong></span>
+                ) : (
+                  'Protected'
+                )}
               </>
             ) : (
               <>
@@ -1235,6 +1234,10 @@ const GridRoomCard = ({
           </div>
           <div className={styles.metaItemValue}>{creationDate}</div>
         </div>
+
+        <div className={styles.roomLifecycle}>
+          {formatTimeLeft(room.expiresAt, room.status, isPermanent)}
+        </div>
       </div>
 
       <div className={styles.roomActionsBar}>
@@ -1242,6 +1245,7 @@ const GridRoomCard = ({
           {actions.renderPrimary()}
         </div>
         <div className={styles.cardActionsRow}>
+          {actions.renderSecondary()}
           <Tooltip label="Invite Friends" withArrow>
             <ActionIcon
               className={styles.actionIconBtn}
@@ -1255,7 +1259,7 @@ const GridRoomCard = ({
           </Tooltip>
           <Menu shadow="md" width={220} position="bottom-end">
             <Menu.Target>
-              <ActionIcon className={styles.moreBtn} size="sm" radius="md" aria-label="More room actions">
+              <ActionIcon className={styles.moreBtn} size="sm" radius="md">
                 <IconDots size={16} />
               </ActionIcon>
             </Menu.Target>
@@ -1400,7 +1404,13 @@ const StackRoomCard = ({
                   onClick={room.currentPasscode ? actions.handleCopyPasscode : undefined}
                 >
                   <IconLock size={14} />
-                  <span>Protected</span>
+                  {room.currentPasscode ? (
+                    <span>
+                      Passcode: <strong style={{ letterSpacing: '0.5px' }}>{room.currentPasscode}</strong>
+                    </span>
+                  ) : (
+                    "Protected"
+                  )}
                   {room.currentPasscode && (
                     actions.copiedPasscode ? (
                       <IconCheck size={13} color="var(--mantine-color-teal-5)" />

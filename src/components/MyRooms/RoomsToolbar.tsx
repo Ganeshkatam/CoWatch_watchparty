@@ -92,48 +92,48 @@ export const RoomsToolbar = ({
     <div className={styles.toolbar}>
       <div className={styles.search}>
         <TextInput
-          placeholder="Search rooms by title or code..."
+          placeholder="Search..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.currentTarget.value)}
-          leftSection={<IconSearch size={15} color="var(--text-muted)" />}
-          leftSectionWidth={32}
+          leftSection={<IconSearch size={14} color="var(--text-muted)" />}
+          leftSectionWidth={28}
           rightSection={
             searchQuery ? (
               <ActionIcon
-                size={20}
+                size={18}
                 variant="transparent"
                 c="dimmed"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
               >
-                <IconX size={12} />
+                <IconX size={11} />
               </ActionIcon>
             ) : null
           }
-          rightSectionWidth={28}
-          size="sm"
+          rightSectionWidth={26}
+          size="xs"
           styles={{
             root: {
               width: '100%',
             },
             wrapper: {
-              height: '36px',
-              minHeight: '36px',
+              height: '32px',
+              minHeight: '32px',
             },
             input: {
-              background: 'transparent',
-              border: 'none',
+              background: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
-              height: '36px !important',
-              minHeight: '36px !important',
-              borderRadius: '10px',
-              fontSize: '13.5px',
-              paddingLeft: '32px !important',
-              paddingRight: searchQuery ? '28px !important' : '12px !important',
-              boxShadow: 'none',
+              height: '32px !important',
+              minHeight: '32px !important',
+              borderRadius: '8px',
+              fontSize: '12px',
+              paddingLeft: '28px !important',
+              paddingRight: searchQuery ? '26px !important' : '8px !important',
+              boxShadow: 'var(--shadow-sm)',
             },
             section: {
-              width: '32px',
+              width: '28px',
             },
           }}
         />

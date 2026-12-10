@@ -32,67 +32,62 @@ export const RoomStats: React.FC<RoomStatsProps> = ({
   const stats = [
     {
       id: "all",
-      label: "Total",
+      label: "TOTAL ROOMS",
       value: total,
-      color: "var(--color-violet)",
+      color: "#A78BFA",
     },
     {
       id: "active",
-      label: "Active",
+      label: "ACTIVE",
       value: active,
-      color: "var(--color-live)",
+      color: "#4ADE80",
     },
     {
       id: "expiring",
-      label: "Expiring",
+      label: "EXPIRING SOON",
       value: expiring,
-      color: "var(--color-warning)",
+      color: "#FBBF24",
     },
     {
       id: "finished",
-      label: "Finished",
+      label: "FINISHED",
       value: finished,
-      color: "var(--text-muted)",
+      color: "rgba(255, 255, 255, 0.75)",
     },
   ];
 
   return (
-    <div className={styles.statsMinimal} role="group" aria-label="Room status filters">
+    <div className={styles.statsMinimal}>
       {stats.map((stat) => {
         const isSelected = selectedStatus === stat.id;
         const isClickable = Boolean(onSelectStatus);
         const isDimmed = Boolean(selectedStatus && selectedStatus !== "all" && !isSelected);
 
         return (
-          <button
-            type="button"
-            key={stat.id}
+          <div
+            key={stat.label}
             onClick={() => {
               if (onSelectStatus && !loading) {
                 onSelectStatus(isSelected ? "all" : stat.id);
               }
             }}
-            aria-pressed={isSelected}
-            disabled={loading || !isClickable}
             className={`${styles.statItemMinimal} ${isSelected ? styles.statItemActive : ""} ${isDimmed ? styles.statItemDimmed : ""} ${loading ? styles.statItemLoading : ""}`}
             title={isClickable && !loading ? `Filter by ${stat.label}` : undefined}
           >
-            <span
-              className={styles.statDot}
-              style={{ backgroundColor: stat.color }}
-              aria-hidden="true"
-            />
-            <span className={styles.statLabelMinimal}>
+            <div
+              className={styles.statLabelMinimal}
+              style={{ color: stat.color }}
+            >
               {stat.label}
-            </span>
-            <span className={styles.statValueMinimal}>
+            </div>
+            <div className={styles.statValueMinimal}>
               {loading ? (
-                <span className={styles.statValueSkeleton} aria-label="Loading statistic..." />
+                <div className={styles.statValueSkeleton} aria-label="Loading statistic..." />
               ) : (
                 stat.value.toString().padStart(2, "0")
               )}
-            </span>
-          </button>
+            </div>
+          </div>
         );
       })}
     </div>
