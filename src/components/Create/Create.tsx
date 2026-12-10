@@ -28,7 +28,6 @@ import {
   IconClock,
   IconUsers,
   IconLock,
-  IconSparkles,
   IconChevronDown,
   IconWorld,
   IconPlayerPlay,
@@ -543,11 +542,6 @@ export const Create = () => {
         <div className={styles.splitLayout}>
           {/* Left Column: Open Cinematic Hero */}
           <aside className={styles.introColumn} aria-label="Create room overview">
-            <div className={styles.introEyebrow}>
-              <IconSparkles size={13} aria-hidden="true" />
-              <span>Host Studio</span>
-            </div>
-
             <div className={styles.heroHeaderRow}>
               <h1 className={styles.pageHeading}>
                 Create a
@@ -630,7 +624,7 @@ export const Create = () => {
             </div>
 
             <p className={styles.pageSubheading}>
-              Launch a synchronized room in seconds, control access, and watch together in real time.
+              Start a room in seconds, invite your friends, and watch together in sync.
             </p>
 
             <div className={styles.highlightsList}>
@@ -639,9 +633,9 @@ export const Create = () => {
                   <IconPlayerPlay size={17} />
                 </div>
                 <div className={styles.highlightText}>
-                  <span className={styles.highlightTitle}>Frame-Accurate Sync</span>
+                  <span className={styles.highlightTitle}>Watch in Sync</span>
                   <span className={styles.highlightDesc}>
-                    Server-authoritative playback keeps everyone aligned automatically.
+                    Everyone&apos;s video stays on the same moment automatically.
                   </span>
                 </div>
               </div>
@@ -651,9 +645,9 @@ export const Create = () => {
                   <IconShieldCheck size={17} />
                 </div>
                 <div className={styles.highlightText}>
-                  <span className={styles.highlightTitle}>Private or Open Entry</span>
+                  <span className={styles.highlightTitle}>Private or Open</span>
                   <span className={styles.highlightDesc}>
-                    Protect rooms with an 8-character passcode or open them for fast sharing.
+                    Protect your room with a passcode or keep entry simple.
                   </span>
                 </div>
               </div>
@@ -663,25 +657,25 @@ export const Create = () => {
                   <IconUsers size={17} />
                 </div>
                 <div className={styles.highlightText}>
-                  <span className={styles.highlightTitle}>Host Controls &amp; Chat</span>
+                  <span className={styles.highlightTitle}>Chat &amp; Controls</span>
                   <span className={styles.highlightDesc}>
-                    Manage capacity, playback locks, cover art, and session duration.
+                    Choose who can join, chat, or control the video.
                   </span>
                 </div>
               </div>
             </div>
           </aside>
 
-          {/* Right Column: Room Configuration Card */}
+          {/* Right Column: Room Setup Card */}
           <form onSubmit={handleSubmit} id="create-room-form" className={styles.formCard}>
             <div className={styles.cardHeader}>
               <div className={styles.cardIconBadge}>
                 <IconSettings size={18} />
               </div>
               <div className={styles.cardHeaderMeta}>
-                <span className={styles.cardTitle}>Room Configuration</span>
+                <span className={styles.cardTitle}>Room Setup</span>
                 <span className={styles.cardSubtitle}>
-                  Name your room, choose access mode, and customize optional settings.
+                  Name your room, pick who can join, and adjust extra settings.
                 </span>
               </div>
             </div>
@@ -726,7 +720,7 @@ export const Create = () => {
                     <div className={styles.roomTypeMeta}>
                       <span className={styles.roomTypeTitle}>Private</span>
                       <span className={styles.roomTypeDesc}>
-                        Require an 8-character passcode to enter.
+                        Require an 8-character passcode to join.
                       </span>
                     </div>
                   </button>
@@ -744,7 +738,7 @@ export const Create = () => {
                     <div className={styles.roomTypeMeta}>
                       <span className={styles.roomTypeTitle}>Open</span>
                       <span className={styles.roomTypeDesc}>
-                        Hide passcode setup; manage access later in My Rooms.
+                        Skip setting up a passcode for now.
                       </span>
                     </div>
                   </button>
@@ -758,7 +752,7 @@ export const Create = () => {
                     <div className={`${styles.passcodeField} ${styles.passcodeMonospaceInput}`}>
                       <PasswordInput
                         label="Room passcode"
-                        description="Strictly 8 characters, unique across active rooms"
+                        description="8 characters, unique for your room"
                         placeholder="8-character passcode"
                         value={passcode}
                         required
@@ -805,7 +799,7 @@ export const Create = () => {
                 </div>
               ) : (
                 <div className={styles.openRoomHint}>
-                  Passcode input is hidden. A unique access code is generated automatically and remains available in My Rooms.
+                  Passcode setup is hidden. A passcode is still created automatically and can be viewed in My Rooms.
                 </div>
               )}
 
@@ -880,7 +874,7 @@ export const Create = () => {
                       <div className={styles.capacityHeader}>
                         <div>
                           <Text size="sm" fw={500} c="var(--text-primary)">
-                            Participant Capacity
+                            Room size
                             {uiConstraints.planLabel ? (
                               <Text span size="xs" c="dimmed" ml={6}>
                                 ({uiConstraints.planLabel})
@@ -888,11 +882,11 @@ export const Create = () => {
                             ) : null}
                           </Text>
                           <Text size="xs" c="dimmed">
-                            Maximum simultaneous members ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
+                            How many people can join at once ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
                           </Text>
                         </div>
                         <span className={styles.capacityValueBadge}>
-                          {maxParticipants} {maxParticipants === 1 ? "member" : "members"}
+                          {maxParticipants} {maxParticipants === 1 ? "person" : "people"}
                         </span>
                       </div>
                       <Slider
@@ -921,7 +915,7 @@ export const Create = () => {
                         <div className={styles.settingMeta}>
                           <span className={styles.settingLabel}>Keep room permanent</span>
                           <span className={styles.settingDescription}>
-                            Keep this room open indefinitely without automatic expiration.
+                            Keep this room open without a time limit.
                           </span>
                         </div>
                         <Tooltip
@@ -948,9 +942,9 @@ export const Create = () => {
                       {!isPermanent && (
                         <div className={styles.settingCard}>
                           <div className={styles.settingMeta}>
-                            <span className={styles.settingLabel}>Session duration</span>
+                            <span className={styles.settingLabel}>Room duration</span>
                             <span className={styles.settingDescription}>
-                              Active duration for temporary rooms (1 to {uiConstraints.durationMax} hours).
+                              How long this room stays open (1 to {uiConstraints.durationMax} hours).
                             </span>
                           </div>
                           <NumberInput
@@ -975,9 +969,9 @@ export const Create = () => {
 
                       <div className={styles.settingCard}>
                         <div className={styles.settingMeta}>
-                          <span className={styles.settingLabel}>Lock video controls</span>
+                          <span className={styles.settingLabel}>Only host can control video</span>
                           <span className={styles.settingDescription}>
-                            Only room hosts can play, pause, seek, or change video sources.
+                            Only you can play, pause, skip, or change the video.
                           </span>
                         </div>
                         <Switch
@@ -994,7 +988,7 @@ export const Create = () => {
                         <div className={styles.settingMeta}>
                           <span className={styles.settingLabel}>Turn off chat</span>
                           <span className={styles.settingDescription}>
-                            Disable the text chat sidebar for all participants in this room.
+                            Hide the chat box for everyone in the room.
                           </span>
                         </div>
                         <Switch
