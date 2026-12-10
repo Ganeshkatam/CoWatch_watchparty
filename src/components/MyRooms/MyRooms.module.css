@@ -37,9 +37,9 @@
 .heroArtworkWrap {
   position: absolute;
   inset-block-start: 0;
-  inset-block-end: 24px;
+  inset-block-end: 16px;
   inset-inline-end: 0;
-  width: 58%;
+  width: 70%;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -51,7 +51,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0.62;
+  opacity: 0.9;
   display: block;
 }
 
@@ -62,13 +62,15 @@
     linear-gradient(
       90deg,
       var(--bg-app) 0%,
-      color-mix(in srgb, var(--bg-app) 76%, transparent) 42%,
-      color-mix(in srgb, var(--bg-app) 18%, transparent) 100%
+      color-mix(in srgb, var(--bg-app) 82%, transparent) 22%,
+      color-mix(in srgb, var(--bg-app) 42%, transparent) 52%,
+      transparent 86%
     ),
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--bg-app) 35%, transparent) 0%,
-      color-mix(in srgb, var(--bg-app) 92%, transparent) 100%
+      transparent 0%,
+      transparent 65%,
+      color-mix(in srgb, var(--bg-app) 88%, transparent) 100%
     );
 }
 
