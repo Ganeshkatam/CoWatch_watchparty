@@ -17,6 +17,7 @@
     "deploy": "git fetch && git reset --hard origin/release && pm2 flush && pm2 delete all && pm2 start server/ecosystem.config.js",
     "prettier": "npx prettier --write .",
     "typecheckServer": "tsc --project server/tsconfig.json",
+    "buildServer": "tsc --project server/tsconfig.json --noEmit false --outDir dist --rewriteRelativeImportExtensions",
     "typecheck": "tsc --project src/tsconfig.json --noEmit",
     "ncu": "ncu --semverLevel major -u",
     "analyze": "npx source-map-explorer 'build/assets/*.js' --html result.html --no-border-checks",
@@ -104,7 +105,8 @@
     "pg": "^8.23.0",
     "pm2": "^7.0.4",
     "react-qr-code": "^2.2.0",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "twitch-m3u8": "^1.1.5"
   },
   "devDependencies": {
     "@emoji-mart/react": "^1.1.1",
@@ -137,7 +139,6 @@
     "recharts": "^2.15.4",
     "socket.io-client": "^4.8.1",
     "tsx": "^4.23.11",
-    "twitch-m3u8": "^1.1.5",
     "typescript": "^5.9.3",
     "vite": "^7.2.7",
     "webtorrent": "^2.8.5"
