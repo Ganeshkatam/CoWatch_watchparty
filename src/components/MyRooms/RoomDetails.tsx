@@ -41,9 +41,9 @@ import {
   IconUserPlus,
   IconRefresh,
 } from "@tabler/icons-react";
-import { serverPath, getRoomUrl, isTerminalRoom, apiFetch } from "../../utils/utils";
+import { getRoomUrl, isTerminalRoom, apiFetch } from "../../utils/utils";
 import { formatJoiningCodeForDisplay } from "../../utils/roomIdentifier";
-import { getAccessToken, supabase } from "../../utils/supabaseClient";
+import { supabase } from "../../utils/supabaseClient";
 import styles from "./RoomDetails.module.css";
 import { EditRoomModal } from "./RoomCard";
 import { InviteModal } from "../Modal/InviteModal";
@@ -59,6 +59,14 @@ interface LifecycleEvent {
   newExpiresAt: string | null;
   reason: string | null;
   timestamp: string;
+}
+
+export interface RoomRecentMessage {
+  id?: string;
+  profile_picture?: string | null;
+  profile_name?: string | null;
+  message: string;
+  created_at: string;
 }
 
 export interface RoomDetailsData {
@@ -81,7 +89,7 @@ export interface RoomDetailsData {
   owner_id?: string;
   max_participants?: number;
   lifecycleEvents: LifecycleEvent[];
-  recentMessages?: any[];
+  recentMessages?: RoomRecentMessage[];
   chatSummary?: {
     messagesCount: number;
     lastMessageAt: string | null;
@@ -168,6 +176,8 @@ export const RoomDetails = () => {
   const [editModalOpened, setEditModalOpened] = useState(false);
   const [inviteModalOpened, setInviteModalOpened] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
 
   useDocumentMetadata({
     title: room?.roomTitle ? `${room.roomTitle} - Room Details` : "Room Details",
@@ -176,9 +186,36 @@ export const RoomDetails = () => {
   }, [room?.roomTitle]);
 
   const isFetchingRef = useRef(false);
+  const queuedRefreshRef = useRef(false);
+  const requestGenRef = useRef(0);
+  const copyTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    return () => {
+      Object.values(copyTimersRef.current).forEach((timerId) => {
+        window.clearTimeout(timerId);
+      });
+      copyTimersRef.current = {};
+    };
+  }, []);
+
+  // Reset stale room data immediately when route roomId changes
+  useEffect(() => {
+    requestGenRef.current += 1;
+    isFetchingRef.current = false;
+    queuedRefreshRef.current = false;
+    setRoom(null);
+    setError(null);
+    setRefreshError(null);
+    setLoading(true);
+  }, [roomId]);
 
   const fetchRoomDetails = useCallback(async (silent = false) => {
-    if (isFetchingRef.current) return;
+    if (isFetchingRef.current) {
+      queuedRefreshRef.current = true;
+      return;
+    }
+    const gen = requestGenRef.current;
     isFetchingRef.current = true;
     if (!silent) {
       setLoading(true);
@@ -192,18 +229,31 @@ export const RoomDetails = () => {
       const data = await apiFetch<RoomDetailsData>(`/roomDetails?roomId=${encodeURIComponent(roomId)}`, {
         requireAuth: true,
       });
+      if (gen !== requestGenRef.current) return;
       setRoom(data);
       setError(null);
+      setRefreshError(null);
+      setLastUpdatedAt(Date.now());
     } catch (err: any) {
+      if (gen !== requestGenRef.current) return;
+      const safeErr = sanitizeServerErrorMessage(err);
       if (!silent) {
-        setError(sanitizeServerErrorMessage(err));
+        setError(safeErr);
+      } else {
+        setRefreshError("Unable to refresh");
       }
     } finally {
       isFetchingRef.current = false;
-      if (!silent) {
-        setLoading(false);
-      } else {
-        setIsRefreshing(false);
+      if (gen === requestGenRef.current) {
+        if (!silent) {
+          setLoading(false);
+        } else {
+          setIsRefreshing(false);
+        }
+        if (queuedRefreshRef.current) {
+          queuedRefreshRef.current = false;
+          void fetchRoomDetails(true);
+        }
       }
     }
   }, [roomId]);
@@ -256,38 +306,48 @@ export const RoomDetails = () => {
     };
   }, [fetchRoomDetails]);
 
+  const scheduleCopyReset = (key: string, setter: (v: boolean) => void) => {
+    if (copyTimersRef.current[key]) {
+      window.clearTimeout(copyTimersRef.current[key]);
+    }
+    copyTimersRef.current[key] = window.setTimeout(() => {
+      setter(false);
+      delete copyTimersRef.current[key];
+    }, 2000);
+  };
+
   const handleCopyUrl = () => {
-    if (!room) return;
+    if (!room || !navigator.clipboard?.writeText) return;
     const target = room.joiningId || room.roomId;
     const url = getRoomUrl(target);
     navigator.clipboard.writeText(url).then(() => {
       setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 2000);
-    }).catch(console.error);
+      scheduleCopyReset("url", setCopiedUrl);
+    }).catch(() => setCopiedUrl(false));
   };
 
   const handleCopyRoomId = () => {
-    if (!room) return;
+    if (!room || !navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(room.roomId).then(() => {
       setCopiedRoomId(true);
-      setTimeout(() => setCopiedRoomId(false), 2000);
-    }).catch(console.error);
+      scheduleCopyReset("roomId", setCopiedRoomId);
+    }).catch(() => setCopiedRoomId(false));
   };
 
   const handleCopyJoiningCode = () => {
-    if (!room?.joiningId) return;
+    if (!room?.joiningId || !navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(room.joiningId).then(() => {
       setCopiedJoiningCode(true);
-      setTimeout(() => setCopiedJoiningCode(false), 2000);
-    }).catch(console.error);
+      scheduleCopyReset("joiningCode", setCopiedJoiningCode);
+    }).catch(() => setCopiedJoiningCode(false));
   };
 
   const handleCopyPassword = () => {
-    if (!currentPasscode || isRoomEnded) return;
+    if (!currentPasscode || isRoomEnded || !navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(currentPasscode).then(() => {
       setCopiedPassword(true);
-      setTimeout(() => setCopiedPassword(false), 2000);
-    }).catch(console.error);
+      scheduleCopyReset("password", setCopiedPassword);
+    }).catch(() => setCopiedPassword(false));
   };
 
   const handleDelete = async () => {
@@ -350,9 +410,13 @@ export const RoomDetails = () => {
 
   // Time remaining calculator
   const getExpiresIn = () => {
+    if (isRoomEnded) return "Expired";
     if (!room.expiresAt) return null;
-    const diff = new Date(room.expiresAt).getTime() - Date.now();
-    if (diff <= 0) return null;
+    const expiryMs = new Date(room.expiresAt).getTime();
+    if (!Number.isFinite(expiryMs)) return null;
+    const diff = expiryMs - Date.now();
+    if (diff <= 0) return "Expired";
+    if (diff < 60000) return "< 1m left";
     const hours = Math.floor(diff / (1000 * 60 * 60));
     const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
     if (hours > 0) return `${hours}h ${mins}m left`;
@@ -376,7 +440,7 @@ export const RoomDetails = () => {
       <div className={styles.hero}>
         {room.coverPhoto ? (
           <>
-            <img src={room.coverPhoto} alt="Room Cover" className={styles.heroCover} />
+            <img src={room.coverPhoto} alt={room.roomTitle ? `${room.roomTitle} cover` : ""} className={styles.heroCover} />
             <div className={styles.heroScrim} />
           </>
         ) : (
@@ -420,10 +484,16 @@ export const RoomDetails = () => {
               )}
 
               <Tooltip label={copiedUrl ? "Copied to clipboard!" : "Click to copy invite link"} withArrow>
-                <div className={styles.heroUrlBadge} onClick={handleCopyUrl}>
+                <button
+                  type="button"
+                  className={styles.heroUrlBadge}
+                  onClick={handleCopyUrl}
+                  aria-label="Copy room invite link"
+                  style={{ border: "1px solid rgba(255, 255, 255, 0.14)", font: "inherit" }}
+                >
                   {copiedUrl ? <IconCheck size={14} color="var(--color-success)" /> : <IconCopy size={14} />}
                   <span>/watch/{primaryId}</span>
-                </div>
+                </button>
               </Tooltip>
             </div>
 
@@ -461,13 +531,21 @@ export const RoomDetails = () => {
               >
                 Invite
               </Button>
-              <Tooltip label="Refresh room details" withArrow>
+              <Tooltip
+                label={
+                  refreshError
+                    ? `Unable to refresh${lastUpdatedAt ? ` (last updated ${new Date(lastUpdatedAt).toLocaleTimeString()})` : ""}`
+                    : "Refresh room details"
+                }
+                withArrow
+              >
                 <ActionIcon
                   size="input-md"
                   className={styles.glassBtn}
+                  color={refreshError ? "orange" : undefined}
                   onClick={() => fetchRoomDetails(true)}
                   loading={isRefreshing}
-                  aria-label="Refresh room details"
+                  aria-label={refreshError ? "Unable to refresh room details, click to retry" : "Refresh room details"}
                   style={{ minWidth: 42, height: 42 }}
                 >
                   <IconRefresh size={16} />
@@ -496,10 +574,18 @@ export const RoomDetails = () => {
             <IconUsers size={22} color="var(--color-violet)" />
           </div>
           <div className={styles.statInfo}>
-            <span className={styles.statLabel}>Viewers</span>
-            <span className={styles.statValue}>{room.status === "active" ? "Watching Now" : "0"}</span>
+            <span className={styles.statLabel}>Session State</span>
+            <span className={styles.statValue}>
+              {room.status === "active"
+                ? "In Progress"
+                : isRoomEnded
+                  ? "Ended"
+                  : room.status === "scheduled"
+                    ? "Scheduled"
+                    : "Standby"}
+            </span>
             <span className={styles.statSubtitle}>
-              {room.status === "active" ? "People in the room" : "No one watching yet"}
+              {room.max_participants ? `Max ${room.max_participants} participants` : statusConfig.description}
             </span>
           </div>
         </div>
@@ -757,22 +843,6 @@ export const RoomDetails = () => {
                 </div>
                 <span>Room Settings</span>
               </div>
-              <Tooltip
-                label="Cannot edit room details while session is active"
-                disabled={room.status !== "active"}
-                withArrow
-              >
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  color="violet"
-                  disabled={room.status === "active"}
-                  onClick={() => setEditModalOpened(true)}
-                  leftSection={<IconSettings size={14} />}
-                >
-                  Edit
-                </Button>
-              </Tooltip>
             </div>
 
             <div className={styles.tileGrid}>
@@ -868,23 +938,14 @@ export const RoomDetails = () => {
             </div>
 
             <div
-              className={`${styles.lifecycleBanner} ${room.isPermanent ? styles.permanent : room.status === "active" ? styles.active : styles.inactive
-                }`}
+              className={`${styles.lifecycleBanner} ${room.isPermanent ? styles.permanent : room.status === "active" ? styles.active : styles.inactive}`}
             >
               <div>
                 <Text fw={700} size="sm" c="var(--text-primary)">
-                  {room.isPermanent
-                    ? "Permanent Room"
-                    : room.status === "active"
-                      ? "Party in Progress"
-                      : "Room is Paused"}
+                  {statusConfig.label}
                 </Text>
                 <Text size="xs" c="var(--text-secondary)" mt={4} style={{ lineHeight: 1.5 }}>
-                  {room.isPermanent
-                    ? "This room is saved forever. You and your friends can come back and watch together anytime."
-                    : room.status === "active"
-                      ? "People are currently in this room watching together."
-                      : "Nobody is in the room right now. It automatically wakes up as soon as someone joins."}
+                  {statusConfig.description}
                 </Text>
               </div>
             </div>
@@ -903,19 +964,36 @@ export const RoomDetails = () => {
                 <span className={styles.tileLabel}>Last Used</span>
                 <span className={styles.tileValue}>
                   {room.lifecycleEvents && room.lifecycleEvents.length > 0
-                    ? new Date(room.lifecycleEvents[0].timestamp).toLocaleString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
+                    ? (() => {
+                        const latestMs = room.lifecycleEvents.reduce((max, ev) => {
+                          const t = new Date(ev.timestamp).getTime();
+                          return Number.isFinite(t) && t > max ? t : max;
+                        }, 0);
+                        return latestMs > 0
+                          ? new Date(latestMs).toLocaleString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "Never used yet";
+                      })()
                     : "Never used yet"}
                 </span>
               </div>
 
               <div className={styles.tile}>
                 <span className={styles.tileLabel}>Session Start</span>
-                <span className={styles.tileValue}>Host begins session</span>
+                <span className={styles.tileValue}>
+                  {room.startedAt && Number.isFinite(new Date(room.startedAt).getTime())
+                    ? new Date(room.startedAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "Starts when host opens room"}
+                </span>
               </div>
             </div>
           </div>
@@ -930,6 +1008,11 @@ export const RoomDetails = () => {
                 <span>Recent Messages</span>
               </div>
             </div>
+            {room.isChatDisabled && (
+              <Text size="xs" c="dimmed" mb="sm">
+                Live chat is currently turned off; previous messages remain visible.
+              </Text>
+            )}
 
             {room.recentMessages && room.recentMessages.length > 0 ? (
               <div className={styles.timeline}>

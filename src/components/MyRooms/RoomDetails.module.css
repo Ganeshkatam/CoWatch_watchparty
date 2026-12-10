@@ -175,6 +175,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .pulseDot.active,
+  .pulseDot.expiring {
+    animation: none;
+  }
+}
+
 .heroBottomRow {
   display: flex;
   justify-content: space-between;
