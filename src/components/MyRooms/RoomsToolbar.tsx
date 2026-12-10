@@ -301,32 +301,48 @@ export const RoomsToolbar = ({
               {
                 value: 'grid',
                 label: (
-                  <Center style={{ gap: 4 }}>
-                    <IconLayoutGrid size={14} />
+                  <Center style={{ height: '100%' }}>
+                    <IconLayoutGrid size={15} />
                   </Center>
                 ),
               },
               {
                 value: 'stack',
                 label: (
-                  <Center style={{ gap: 4 }}>
-                    <IconList size={14} />
+                  <Center style={{ height: '100%' }}>
+                    <IconList size={15} />
                   </Center>
                 ),
               },
             ]}
             color="violet"
-            size="xs"
+            size="sm"
             radius="xl"
             styles={{
               root: {
                 height: '38px',
+                display: 'inline-flex',
+                alignItems: 'stretch',
                 borderRadius: '9999px',
                 backgroundColor: 'var(--glass-bg)',
                 border: '1px solid var(--border-subtle)',
                 padding: '3px',
                 boxShadow: 'var(--shadow-sm)',
                 backdropFilter: 'blur(12px)',
+              },
+              control: {
+                display: 'flex',
+                alignItems: 'stretch',
+              },
+              label: {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '100%',
+                padding: '0 10px',
+              },
+              indicator: {
+                borderRadius: '9999px',
               },
             }}
           />
