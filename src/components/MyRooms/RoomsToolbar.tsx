@@ -213,8 +213,10 @@ export const RoomsToolbar = ({
               {statusOptions.map((opt) => {
                 const isSelected = filterOption === opt.id;
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={opt.id}
+                    aria-pressed={isSelected}
                     className={`${styles.filterChip} ${isSelected ? styles.filterChipActive : ""}`}
                     onClick={() => setFilterOption(opt.id)}
                   >
@@ -223,7 +225,7 @@ export const RoomsToolbar = ({
                     )}
                     {isSelected && <IconCheck size={13} />}
                     <span>{opt.label}</span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -233,15 +235,17 @@ export const RoomsToolbar = ({
               {accessOptions.map((opt) => {
                 const isSelected = filterOption === opt.id;
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={opt.id}
+                    aria-pressed={isSelected}
                     className={`${styles.filterChip} ${isSelected ? styles.filterChipActive : ""}`}
                     onClick={() => setFilterOption(isSelected ? "all" : opt.id)}
                   >
                     <IconLock size={12} />
                     {isSelected && <IconCheck size={13} />}
                     <span>{opt.label}</span>
-                  </div>
+                  </button>
                 );
               })}
             </div>

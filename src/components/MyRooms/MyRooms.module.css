@@ -424,11 +424,11 @@
 
 /* Filter Popover Container */
 .filterContainer {
-  background: var(--bg-surface) !important;
+  background: var(--glass-bg) !important;
   border: 1px solid var(--border-subtle) !important;
-  border-radius: 16px !important;
+  border-radius: 18px !important;
   padding: 16px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32) !important;
+  box-shadow: var(--shadow-md) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -461,38 +461,44 @@
 .filterOptionsGrid {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .filterChip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-family: inherit;
   font-size: 0.78rem;
-  font-weight: 500;
-  background: var(--surface-hover);
+  font-weight: 600;
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   user-select: none;
 }
 
 .filterChip:hover {
-  background: rgba(139, 92, 246, 0.1);
-  border-color: rgba(139, 92, 246, 0.35);
-  color: var(--text-primary);
+  background: var(--accent-primary-soft);
+  border-color: var(--border-accent);
+  color: var(--color-violet);
+}
+
+.filterChip:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 1px;
 }
 
 .filterChipActive {
-  background: var(--mantine-color-violet-6) !important;
-  border-color: var(--mantine-color-violet-7) !important;
+  background: var(--gradient-accent) !important;
+  border-color: transparent !important;
   color: #ffffff !important;
   font-weight: 600 !important;
-  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.35);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-violet) 28%, transparent);
 }
 
 .statusDot {
