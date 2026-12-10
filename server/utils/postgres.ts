@@ -22,8 +22,10 @@ export function setPostgresForTesting(pool: Pool | { query: (...args: any[]) => 
 function resolveSslCaCert(): string | undefined {
   const candidates = [
     process.env.PGSSLROOTCERT,
-    path.resolve(process.cwd(), "prod-ca-2021.crt"),
+    fileURLToPath(new URL("../prod-ca-2021.crt", import.meta.url)),
     fileURLToPath(new URL("../../prod-ca-2021.crt", import.meta.url)),
+    path.resolve(process.cwd(), "prod-ca-2021.crt"),
+    path.resolve(process.cwd(), "server/prod-ca-2021.crt"),
   ].filter((p): p is string => Boolean(p && p.trim()));
 
   for (const certPath of candidates) {

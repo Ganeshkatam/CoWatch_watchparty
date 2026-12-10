@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "rewriteRelativeImportExtensions": true
+  },
+  "exclude": [
+    "**/*.test.ts",
+    "concurrency_test.ts",
+    "dist",
+    "node_modules"
+  ]
+}

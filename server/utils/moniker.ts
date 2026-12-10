@@ -1,16 +1,35 @@
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveShard } from "./resolveShard.ts";
 
+function resolveWordsDir(): string {
+  const candidates = [
+    fileURLToPath(new URL("../words", import.meta.url)),
+    fileURLToPath(new URL("../../words", import.meta.url)),
+    path.resolve(process.cwd(), "words"),
+    path.resolve(process.cwd(), "server/words"),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, "adjectives.txt"))) {
+      return dir;
+    }
+  }
+  return path.resolve(process.cwd(), "words");
+}
+
+const wordsDir = resolveWordsDir();
+
 let adjectives = fs
-  .readFileSync(process.cwd() + "/words/adjectives.txt")
+  .readFileSync(path.join(wordsDir, "adjectives.txt"))
   .toString()
   .split(/\r?\n/);
 const nouns = fs
-  .readFileSync(process.cwd() + "/words/nouns.txt")
+  .readFileSync(path.join(wordsDir, "nouns.txt"))
   .toString()
   .split(/\r?\n/);
 const verbs = fs
-  .readFileSync(process.cwd() + "/words/verbs.txt")
+  .readFileSync(path.join(wordsDir, "verbs.txt"))
   .toString()
   .split(/\r?\n/);
 const randomElement = (array: string[]) =>
