@@ -22,16 +22,20 @@ export const EmptyWatchState: React.FC<EmptyWatchStateProps> = ({
       <div className={styles.emptyContainer}>
         <div className={styles.playIconWrapper}>
           <div className={styles.playIconGlow} />
-          <div
+          <button
+            type="button"
             className={styles.playIconBox}
+            disabled={!haveLock}
             onClick={haveLock ? onOpenAddMedia : undefined}
-            role={haveLock ? "button" : undefined}
-            tabIndex={haveLock ? 0 : undefined}
+            aria-label={haveLock ? "Add media to room" : "Room controls are locked by the host"}
             title={haveLock ? "Add media to room" : undefined}
-            style={{ cursor: haveLock ? "pointer" : "default" }}
+            style={{
+              cursor: haveLock ? "pointer" : "default",
+              border: "none",
+            }}
           >
             <IconPlayerPlayFilled size={30} />
-          </div>
+          </button>
         </div>
 
         <h2 className={styles.emptyTitle}>Nothing playing yet</h2>
@@ -43,7 +47,7 @@ export const EmptyWatchState: React.FC<EmptyWatchStateProps> = ({
         </p>
 
         {!haveLock && (
-          <div className={styles.lockNotice}>
+          <div className={styles.lockNotice} role="status" aria-live="polite">
             <IconLock size={14} />
             <span>Room controls are locked by the host</span>
           </div>

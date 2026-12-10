@@ -156,10 +156,16 @@ export const MediaDock: React.FC<MediaDockProps> = ({
     scheduleCollapse();
   }, [scheduleCollapse]);
 
-  // Wake up dock when mouse moves anywhere over the dock shell / player area
+  const lastMouseWakeRef = React.useRef<number>(0);
+  const copyTimerRef = React.useRef<number | null>(null);
+
+  // Wake up dock when mouse moves anywhere over the dock shell / player area (throttled)
   React.useEffect(() => {
     const handleGlobalMouseMove = () => {
       if (hasActiveMedia && Object.keys(openMenusRef.current).length === 0) {
+        const now = Date.now();
+        if (now - lastMouseWakeRef.current < 250) return;
+        lastMouseWakeRef.current = now;
         setIsCollapsed(false);
         scheduleCollapse();
       }
@@ -189,17 +195,33 @@ export const MediaDock: React.FC<MediaDockProps> = ({
     }
   }, [hasActiveMedia, scheduleCollapse, clearCollapseTimer]);
 
-  // Clean up timer on unmount
+  // Clean up timers on unmount
   React.useEffect(() => {
     return () => {
       clearCollapseTimer();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
     };
   }, [clearCollapseTimer]);
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(window.location.href)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {
+        setCopied(false);
+      });
   };
 
   const addMediaMenuWidth = isCompact ? Math.min(viewport.width - 24, 260) : 260;

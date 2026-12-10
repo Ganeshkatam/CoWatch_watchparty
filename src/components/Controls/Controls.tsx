@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Badge, Button, Menu, Progress, Slider, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Menu, Progress, Slider, Tooltip } from "@mantine/core";
 import { formatTimestamp, softWhite } from "../../utils/utils";
 import styles from "./Controls.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -58,14 +58,21 @@ export const Controls = (props: ControlsProps) => {
     hoverPos: 0,
   });
   const [showTimestamp, setShowTimestamp] = useState(false);
-  const getEnd = () => props.duration;
+  const safeDuration =
+    Number.isFinite(props.duration) && props.duration > 0 ? props.duration : 0;
+  const safeCurrent =
+    Number.isFinite(props.currentTime) && props.currentTime >= 0
+      ? props.currentTime
+      : 0;
+  const getEnd = () => safeDuration;
   const getStart = () => 0;
-  const getLength = () => getEnd() - getStart();
-  const getCurrent = () => props.currentTime;
-  const getPercent = () => (getCurrent() - getStart()) / getLength();
+  const getLength = () => safeDuration;
+  const getCurrent = () => safeCurrent;
+  const getPercent = () =>
+    safeDuration > 0 ? Math.min(1, Math.max(0, safeCurrent / safeDuration)) : 0;
   const zeroTime = useMemo(
-    () => Math.floor(Date.now() / 1000) - props.duration,
-    [props.video, Boolean(props.duration)],
+    () => Math.floor(Date.now() / 1000) - safeDuration,
+    [props.video, Boolean(safeDuration)],
   );
   const onMouseOver = () => {
     setShowTimestamp(true);
@@ -73,17 +80,13 @@ export const Controls = (props: ControlsProps) => {
   const onMouseOut = () => {
     setShowTimestamp(false);
   };
-  const onMouseMove = (e: any) => {
-    const rect = e.target.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const max = rect.width;
-    const pct = x / max;
-    // console.log(x, max);
-    const target = getStart() + pct * getLength();
-    // console.log(pct);
-    if (pct >= 0) {
-      setHoverState({ hoverTimestamp: target, hoverPos: pct });
-    }
+  const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (safeDuration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const target = getStart() + pct * safeDuration;
+    setHoverState({ hoverTimestamp: target, hoverPos: pct });
   };
   const {
     roomTogglePlay,
@@ -115,25 +118,31 @@ export const Controls = (props: ControlsProps) => {
       : getEnd() - getCurrent();
   const isBehind = behindTime > behindThreshold;
   const isServerControlDisabled = Boolean(disabled || isReconnecting);
-  const buffers = timeRanges.map(({ start, end }) => {
-    const buffStartPct = (start / getLength()) * 100;
-    const buffLengthPct = ((end - start) / getLength()) * 100;
-    return (
-      <div
-        key={start}
-        style={{
-          position: "absolute",
-          height: "8px",
-          backgroundColor: "var(--border-subtle)",
-          left: buffStartPct + "%",
-          width: buffLengthPct + "%",
-          bottom: "0em",
-          zIndex: 0,
-          pointerEvents: "none",
-        }}
-      ></div>
-    );
-  });
+  const buffers =
+    safeDuration > 0
+      ? timeRanges.map(({ start, end }) => {
+          const buffStartPct = Math.min(100, Math.max(0, (start / safeDuration) * 100));
+          const buffLengthPct = Math.min(
+            100 - buffStartPct,
+            Math.max(0, ((end - start) / safeDuration) * 100),
+          );
+          return (
+            <div
+              key={start}
+              style={{
+                position: "absolute",
+                height: "8px",
+                backgroundColor: "var(--border-subtle)",
+                left: buffStartPct + "%",
+                width: buffLengthPct + "%",
+                bottom: "0em",
+                zIndex: 0,
+                pointerEvents: "none",
+              }}
+            ></div>
+          );
+        })
+      : null;
   const playPauseProps = {
     onClick: () => {
       if (!isServerControlDisabled && !isPauseDisabled) {
@@ -157,7 +166,15 @@ export const Controls = (props: ControlsProps) => {
           withArrow
           position="top"
         >
-          <IconPlayerPlayFilled {...playPauseProps} />
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            aria-label="Play"
+            {...playPauseProps}
+          >
+            <IconPlayerPlayFilled size={18} />
+          </ActionIcon>
         </Tooltip>
       ) : (
         <Tooltip
@@ -171,7 +188,15 @@ export const Controls = (props: ControlsProps) => {
           withArrow
           position="top"
         >
-          <IconPlayerPauseFilled {...playPauseProps} />
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            aria-label="Pause"
+            {...playPauseProps}
+          >
+            <IconPlayerPauseFilled size={18} />
+          </ActionIcon>
         </Tooltip>
       )}
       {!isLiveStream && (
@@ -187,11 +212,17 @@ export const Controls = (props: ControlsProps) => {
             withArrow
             position="top"
           >
-            <IconPlayerTrackPrevFilled
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label="Rewind 10 seconds"
               className={styles.action}
-              onClick={() => !isServerControlDisabled && roomSeek(Math.max(0, currentTime - 10))}
-              style={{ opacity: isServerControlDisabled ? 0.5 : 1, cursor: isServerControlDisabled ? "not-allowed" : "pointer" }}
-            />
+              disabled={isServerControlDisabled}
+              onClick={() => !isServerControlDisabled && roomSeek(Math.max(0, safeCurrent - 10))}
+            >
+              <IconPlayerTrackPrevFilled size={18} />
+            </ActionIcon>
           </Tooltip>
           <Tooltip
             label={
@@ -204,11 +235,24 @@ export const Controls = (props: ControlsProps) => {
             withArrow
             position="top"
           >
-            <IconPlayerTrackNextFilled
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label="Forward 10 seconds"
               className={styles.action}
-              onClick={() => !isServerControlDisabled && roomSeek(Math.min(props.duration || Infinity, currentTime + 10))}
-              style={{ opacity: isServerControlDisabled ? 0.5 : 1, cursor: isServerControlDisabled ? "not-allowed" : "pointer" }}
-            />
+              disabled={isServerControlDisabled}
+              onClick={() =>
+                !isServerControlDisabled &&
+                roomSeek(
+                  safeDuration > 0
+                    ? Math.min(safeDuration, safeCurrent + 10)
+                    : safeCurrent + 10,
+                )
+              }
+            >
+              <IconPlayerTrackNextFilled size={18} />
+            </ActionIcon>
           </Tooltip>
         </>
       )}
@@ -224,11 +268,17 @@ export const Controls = (props: ControlsProps) => {
           withArrow
           position="top"
         >
-          <IconPlayerSkipForwardFilled
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            aria-label="Skip to next video in playlist"
             className={styles.action}
+            disabled={isServerControlDisabled}
             onClick={() => !isServerControlDisabled && roomPlaylistPlay(0)}
-            style={{ opacity: isServerControlDisabled ? 0.5 : 1, cursor: isServerControlDisabled ? "not-allowed" : "pointer" }}
-          />
+          >
+            <IconPlayerSkipForwardFilled size={18} />
+          </ActionIcon>
         </Tooltip>
       )}
       {isBehind && (
@@ -278,20 +328,34 @@ export const Controls = (props: ControlsProps) => {
       )}
       <Progress.Root
         radius="0px"
-        onClick={(e: any) => {
-          if (!isServerControlDisabled) {
-            // Read the time from the click event
-            if (e) {
-              const rect = e.target.getBoundingClientRect();
-              const x = e.clientX - rect.left;
-              const max = rect.width;
-              const pct = x / max;
-              // roomseek operates on actual media element times, not timestamps
-              // for DASH we set getStart() value to when stream started, so left side is 0 video time
-              // even though it's not all seekable this makes the click to seek simple
-              let target = getLength() * pct;
-              roomSeek(target);
-            }
+        role="slider"
+        tabIndex={isServerControlDisabled || safeDuration <= 0 ? -1 : 0}
+        aria-label="Seek timeline"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(safeDuration)}
+        aria-valuenow={Math.round(safeCurrent)}
+        aria-disabled={isServerControlDisabled || safeDuration <= 0}
+        onClick={(e: React.MouseEvent<HTMLDivElement>) => {
+          if (isServerControlDisabled || safeDuration <= 0) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+          roomSeek(safeDuration * pct);
+        }}
+        onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (isServerControlDisabled || safeDuration <= 0) return;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            roomSeek(Math.min(safeDuration, safeCurrent + 5));
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            roomSeek(Math.max(0, safeCurrent - 5));
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            roomSeek(0);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            roomSeek(safeDuration);
           }
         }}
         onMouseOver={onMouseOver}
@@ -304,7 +368,7 @@ export const Controls = (props: ControlsProps) => {
           position: "relative",
           minWidth: "50px",
           overflow: "visible",
-          cursor: isServerControlDisabled ? "not-allowed" : "pointer",
+          cursor: isServerControlDisabled || safeDuration <= 0 ? "not-allowed" : "pointer",
         }}
       >
         <Progress.Section
@@ -338,19 +402,24 @@ export const Controls = (props: ControlsProps) => {
       {
         <Menu disabled={isServerControlDisabled}>
           <Menu.Target>
-            <div
+            <button
+              type="button"
+              disabled={isServerControlDisabled}
+              aria-label={`Playback speed ${props.playbackRate?.toFixed(2)}x`}
               className={`${styles.text} ${styles.action}`}
               style={{
                 backgroundColor: "var(--surface-hover)",
                 fontSize: 10,
                 borderRadius: "4px",
-                padding: "2px",
+                padding: "2px 6px",
+                border: "none",
+                color: "inherit",
                 opacity: isServerControlDisabled ? 0.6 : 1,
                 cursor: isServerControlDisabled ? "not-allowed" : "pointer",
               }}
             >
               {props.playbackRate?.toFixed(2)}x
-            </div>
+            </button>
           </Menu.Target>
           <Menu.Dropdown>
             {[
@@ -375,27 +444,45 @@ export const Controls = (props: ControlsProps) => {
           </Menu.Dropdown>
         </Menu>
       }
-      <IconRepeat
+      <ActionIcon
+        variant="subtle"
+        color={props.loop ? "green" : "gray"}
+        size="sm"
+        disabled={isServerControlDisabled}
+        aria-label={props.loop ? "Disable loop" : "Enable loop"}
+        aria-pressed={Boolean(props.loop)}
         onClick={() => {
           if (!isServerControlDisabled) {
             props.roomSetLoop(Boolean(!props.loop));
           }
         }}
-        className={` ${styles.action}`}
-        style={{ opacity: isServerControlDisabled ? 0.5 : 1, cursor: isServerControlDisabled ? "not-allowed" : "pointer" }}
+        className={styles.action}
         title="Loop"
-        color={props.loop ? "var(--color-success)" : undefined}
-      />
-      <IconTheater
+      >
+        <IconRepeat size={18} />
+      </ActionIcon>
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        size="sm"
+        aria-label="Theater Mode"
         onClick={() => localFullScreen(false)}
         className={`${styles.action} ${styles.desktopOnly}`}
         title="Theater Mode"
-      />
-      <IconMaximize
+      >
+        <IconTheater size={18} />
+      </ActionIcon>
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        size="sm"
+        aria-label="Fullscreen"
         onClick={() => localFullScreen(true)}
-        className={` ${styles.action}`}
+        className={styles.action}
         title="Fullscreen"
-      />
+      >
+        <IconMaximize size={18} />
+      </ActionIcon>
       {props.isPiPSupported && props.togglePiP && (
         <Tooltip
           label={
@@ -408,43 +495,41 @@ export const Controls = (props: ControlsProps) => {
           withArrow
           withinPortal
         >
-          <IconPictureInPicture
+          <ActionIcon
+            variant="subtle"
+            color={props.isPiPActive ? "violet" : "gray"}
+            size="sm"
+            aria-label={props.isPiPActive ? "Exit Picture-in-Picture" : "Picture in Picture"}
+            aria-pressed={Boolean(props.isPiPActive)}
             onClick={props.togglePiP}
             className={styles.action}
-            style={props.isPiPActive ? { color: "var(--color-violet, #8B5CF6)" } : undefined}
-            title={
-              props.isYouTube
-                ? "YouTube: Right-click video twice for Picture-in-Picture"
-                : props.isPiPActive
-                ? "Exit Picture-in-Picture"
-                : "Picture in Picture"
-            }
-          />
+          >
+            <IconPictureInPicture size={18} />
+          </ActionIcon>
         </Tooltip>
       )}
-      {muted ? (
-        <IconVolumeOff
-          onClick={() => {
-            localToggleMute();
-          }}
-          className={` ${styles.action}`}
-        />
-      ) : (
-        <IconVolume
-          onClick={() => {
-            localToggleMute();
-          }}
-          className={` ${styles.action}`}
-        />
-      )}
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        size="sm"
+        aria-label={muted ? "Unmute" : "Mute"}
+        aria-pressed={muted}
+        onClick={() => {
+          localToggleMute();
+        }}
+        className={styles.action}
+      >
+        {muted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
+      </ActionIcon>
       <div className={styles.volumeSlider}>
         <Slider
-          defaultValue={volume}
+          value={volume}
           disabled={muted}
+          aria-label="Volume"
           min={0}
           max={1}
           step={0.01}
-          onChangeEnd={(value: number) => {
+          onChange={(value: number) => {
             props.localSetVolume(value);
           }}
         />

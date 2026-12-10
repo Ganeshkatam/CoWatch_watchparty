@@ -124,15 +124,35 @@ export function useRoomMessages(socket: Socket | undefined) {
     };
   }, [socket]);
 
+  const loadMoreTimeoutRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loadMoreTimeoutRef.current !== null) {
+        window.clearTimeout(loadMoreTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const loadMore = useCallback(() => {
     if (!socket || isLoadingMore || !hasMore || messages.length === 0) return;
-    setIsLoadingMore(true);
     const oldestMessage = messages[0];
-    if (oldestMessage && oldestMessage.dbId) {
+    if (!oldestMessage || (!oldestMessage.dbId && !oldestMessage.timestamp)) {
+      return;
+    }
+    setIsLoadingMore(true);
+    if (loadMoreTimeoutRef.current !== null) {
+      window.clearTimeout(loadMoreTimeoutRef.current);
+    }
+    loadMoreTimeoutRef.current = window.setTimeout(() => {
+      setIsLoadingMore(false);
+      loadMoreTimeoutRef.current = null;
+    }, 8000);
+    if (oldestMessage.dbId) {
       socket.emit("CMD:loadMessages", {
         beforeCursor: { createdAt: oldestMessage.timestamp, id: oldestMessage.dbId }
       });
-    } else if (oldestMessage && oldestMessage.timestamp) {
+    } else {
       socket.emit("CMD:loadMessages", { beforeCursor: oldestMessage.timestamp });
     }
   }, [socket, messages, isLoadingMore, hasMore]);
@@ -244,6 +264,10 @@ export class ChatComponent extends React.Component<
     init({});
   }
 
+  componentWillUnmount() {
+    this.messagesRef.current?.removeEventListener("scroll", this.onScroll);
+  }
+
   componentDidUpdate(prevProps: ChatProps) {
     if (this.props.scrollTimestamp !== prevProps.scrollTimestamp) {
       if (prevProps.scrollTimestamp === 0 || this.state.isNearBottom) {
@@ -311,7 +335,7 @@ export class ChatComponent extends React.Component<
       msgTimestamp: timestamp || this.state.reactionMenu.selectedMsgTimestamp,
     };
     const myId = this.getMyClientId();
-    if (msg?.reactions?.[value].includes(myId)) {
+    if (msg?.reactions?.[value]?.includes(myId)) {
       this.props.socket.emit("CMD:removeReaction", data);
     } else {
       this.props.socket.emit("CMD:addReaction", data);

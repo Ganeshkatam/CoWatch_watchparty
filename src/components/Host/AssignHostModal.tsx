@@ -65,7 +65,7 @@ export const AssignHostModal: React.FC<AssignHostModalProps> = ({
         You are the host of this room. Choose a new host to manage the room before you exit, or leave directly.
       </Text>
 
-      <div className={styles.participantList}>
+      <div className={styles.participantList} role="radiogroup" aria-label="Select a new host">
         {candidates.length === 0 ? (
           <div className={styles.emptyState}>
             No other participants are currently in this room.
@@ -80,10 +80,19 @@ export const AssignHostModal: React.FC<AssignHostModalProps> = ({
             return (
               <div
                 key={participant.id}
+                role="radio"
+                aria-checked={isSelected}
+                tabIndex={0}
                 className={`${styles.participantItem} ${
                   isSelected ? styles.participantItemSelected : ""
                 }`}
                 onClick={() => setSelectedClientId(participant.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedClientId(participant.id);
+                  }
+                }}
               >
                 <div className={styles.participantInfo}>
                   {photoUrl ? (
@@ -102,18 +111,16 @@ export const AssignHostModal: React.FC<AssignHostModalProps> = ({
                     <span className={styles.displayName} title={displayName}>
                       {displayName}
                     </span>
-                    <span className={styles.clientIdHint}>
-                      ID: {participant.id.slice(0, 10)}
-                    </span>
                   </div>
                 </div>
 
                 <Radio
                   checked={isSelected}
                   onChange={() => setSelectedClientId(participant.id)}
+                  tabIndex={-1}
+                  aria-hidden="true"
                   color="violet"
                   size="sm"
-                  aria-label={`Select ${displayName}`}
                 />
               </div>
             );
