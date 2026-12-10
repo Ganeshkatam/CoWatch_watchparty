@@ -1215,11 +1215,7 @@ const GridRoomCard = ({
             ) : room.isPasscodeProtected ? (
               <>
                 <IconLock size={13} />
-                {room.currentPasscode ? (
-                  <span>Pass: <strong style={{ letterSpacing: '0.5px' }}>{room.currentPasscode}</strong></span>
-                ) : (
-                  'Protected'
-                )}
+                Protected
               </>
             ) : (
               <>
@@ -1404,13 +1400,7 @@ const StackRoomCard = ({
                   onClick={room.currentPasscode ? actions.handleCopyPasscode : undefined}
                 >
                   <IconLock size={14} />
-                  {room.currentPasscode ? (
-                    <span>
-                      Passcode: <strong style={{ letterSpacing: '0.5px' }}>{room.currentPasscode}</strong>
-                    </span>
-                  ) : (
-                    "Protected"
-                  )}
+                  <span>Protected</span>
                   {room.currentPasscode && (
                     actions.copiedPasscode ? (
                       <IconCheck size={13} color="var(--mantine-color-teal-5)" />

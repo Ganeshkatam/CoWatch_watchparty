@@ -17,28 +17,23 @@
   }
 }
 
-/* Hero Section */
+/* Header Section — Clean, Theme-Aware with Subtle Purple Ambient Accent */
 .hero {
   position: relative;
-  height: auto;
-  min-height: 160px;
-  background-color: #0d0f17;
+  background-color: var(--bg-surface);
   background-image:
-    linear-gradient(to right, rgba(15, 15, 18, 0.92) 0%, rgba(15, 15, 18, 0.78) 45%, rgba(15, 15, 18, 0.45) 100%),
-    url('/hero_bg.png');
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  border-radius: 16px;
-  margin-top: 24px;
-  margin-bottom: 28px;
+    radial-gradient(circle at 8% 15%, var(--accent-primary-soft), transparent 48%),
+    radial-gradient(circle at 92% 85%, rgba(139, 92, 246, 0.08), transparent 45%);
+  border-radius: 18px;
+  margin-top: 22px;
+  margin-bottom: 22px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 28px 36px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  padding: 24px 28px 20px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 .heroContent {
@@ -46,13 +41,13 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .heroHeader {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
   flex-wrap: wrap;
 }
@@ -64,17 +59,17 @@
 }
 
 .heroTitle {
-  font-size: 26px;
+  font-size: clamp(1.65rem, 1.35rem + 1dvw, 2.25rem);
   font-weight: 800;
-  letter-spacing: -0.02em;
-  color: #ffffff;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
   margin: 0;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .heroSubtitle {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -105,15 +100,9 @@
 
 @media (max-width: 900px) {
   .hero {
-    min-height: auto;
-    padding: 20px;
-    background-image:
-      linear-gradient(to bottom, rgba(15, 15, 18, 0.90) 0%, rgba(15, 15, 18, 0.90) 100%),
-      url('/hero_bg.png');
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    padding: 18px 18px 16px;
     margin-top: 14px;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
 
   .heroHeader {
@@ -122,51 +111,60 @@
 
   .heroTitle {
     font-size: 24px;
-    color: #ffffff;
-  }
-
-  .heroSubtitle {
-    color: rgba(255, 255, 255, 0.85);
   }
 }
 
-/* Minimal Stats Section */
+/* Integrated Dashboard Statistics Strip */
 .statsMinimal {
   display: flex;
-  gap: 36px;
-  flex-wrap: wrap;
   align-items: center;
-}
-
-@media (max-width: 640px) {
-  .statsMinimal {
-    gap: 16px 28px;
-  }
+  flex-wrap: wrap;
+  gap: 8px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .statItemMinimal {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 70px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 8px;
-  transition: all 0.15s ease;
+  padding: 6px 14px;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  font-family: inherit;
+  border-radius: 0;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
   user-select: none;
 }
 
+.statItemMinimal:first-child {
+  padding-left: 4px;
+}
+
+.statItemMinimal:last-child {
+  border-right: 0;
+}
+
 .statItemMinimal:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-hover);
+}
+
+.statItemMinimal:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 
 .statItemActive {
-  background: rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 -2px 0 var(--color-violet);
+  background: var(--accent-primary-soft) !important;
+  border-radius: 8px;
+  border-right-color: transparent;
 }
 
 .statItemDimmed {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .statItemLoading {
@@ -174,21 +172,40 @@
   pointer-events: none;
 }
 
+.statDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
 .statLabelMinimal {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .statValueMinimal {
-  font-size: 24px;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-primary);
   line-height: 1;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .statsMinimal {
+    gap: 6px;
+  }
+
+  .statItemMinimal {
+    border-right: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--bg-app);
+  }
 }
 
 @keyframes statShimmer {
@@ -225,15 +242,16 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
-  gap: 8px;
+  margin-bottom: 20px;
+  gap: 12px;
   width: 100%;
+  flex-wrap: wrap;
 }
 
 .search {
-  flex: 0 1 200px;
-  width: 200px;
-  max-width: 240px;
+  flex: 1 1 280px;
+  max-width: 440px;
+  min-width: 180px;
 }
 
 .search input {
@@ -398,32 +416,26 @@
   margin-bottom: 48px;
 }
 
-/* Grid Layout */
+/* Grid Layout — 3 columns desktop, 2 medium, 1 mobile */
 .roomGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
-/* Tablet: 3 room cards per row */
+/* Medium screens: 2 room cards per row */
 @media (min-width: 641px) and (max-width: 1024px) {
   .roomGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 16px !important;
   }
 }
 
-/* Mobile: 2 room cards per row */
+/* Mobile: single-column compact cards */
 @media (max-width: 640px) {
   .roomGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
-  }
-}
-
-@media (max-width: 380px) {
-  .roomGrid {
     grid-template-columns: 1fr !important;
+    gap: 14px !important;
   }
 }
 
@@ -458,7 +470,7 @@
 .gridCardCover {
   position: relative;
   width: 100%;
-  height: 140px;
+  height: 176px;
   flex-shrink: 0;
   overflow: hidden;
   background: var(--bg-elevated);
