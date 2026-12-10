@@ -256,6 +256,7 @@ class CoWatch extends React.Component {
   private authTimeout: any = null;
   private lastSessionToken: string | null | undefined = undefined;
   private profileChannel: any = null;
+  private networkOrBFCacheHandler: ((e?: any) => void) | null = null;
 
   componentWillUnmount() {
     if (this.authTimeout) {
@@ -264,6 +265,11 @@ class CoWatch extends React.Component {
     this.authSubscription?.unsubscribe();
     if (this.profileChannel) {
       supabase.removeChannel(this.profileChannel);
+    }
+    if (this.networkOrBFCacheHandler) {
+      window.removeEventListener("pageshow", this.networkOrBFCacheHandler);
+      window.removeEventListener("online", this.networkOrBFCacheHandler);
+      this.networkOrBFCacheHandler = null;
     }
   }
 
@@ -561,6 +567,7 @@ class CoWatch extends React.Component {
         }
       };
 
+      this.networkOrBFCacheHandler = handleNetworkOrBFCache;
       window.addEventListener("pageshow", handleNetworkOrBFCache);
       window.addEventListener("online", handleNetworkOrBFCache);
     } else {

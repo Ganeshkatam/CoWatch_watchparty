@@ -75,7 +75,7 @@ export const Home: React.FC = () => {
   };
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       {/* 1. Hero Section */}
       <section className={styles.hero} aria-label="Introduction">
         <div className={styles.heroContent}>
@@ -784,6 +784,6 @@ export const Home: React.FC = () => {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 };

@@ -109,7 +109,15 @@ export const Signup = () => {
     [name, email, usernameSuffix]
   );
 
-  const activeAvatarPreview = customAvatarPreview || selectedAvatarUrl || (name ? `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=8b5cf6&color=ffffff` : "/avatars/avatar_1.jpg");
+  const activeAvatarPreview = customAvatarPreview || selectedAvatarUrl || "/avatars/avatar_1.jpg";
+
+  useEffect(() => {
+    return () => {
+      if (customAvatarPreview) {
+        URL.revokeObjectURL(customAvatarPreview);
+      }
+    };
+  }, [customAvatarPreview]);
 
   const handleSelectPreset = (url: string) => {
     setSelectedAvatarUrl(url);

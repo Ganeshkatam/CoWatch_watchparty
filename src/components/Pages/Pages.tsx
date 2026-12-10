@@ -11,7 +11,13 @@ const BackButton = () => {
     <Button 
       variant="subtle" 
       color="gray" 
-      onClick={() => history.goBack()} 
+      onClick={() => {
+        if (window.history.length > 1) {
+          history.goBack();
+        } else {
+          history.push("/");
+        }
+      }} 
       leftSection={<IconArrowLeft size={16} />}
       mb="lg"
       px="xs"

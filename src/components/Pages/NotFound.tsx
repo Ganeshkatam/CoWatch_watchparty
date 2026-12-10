@@ -36,7 +36,13 @@ export const NotFound: React.FC = () => {
           <Button
             variant="default"
             leftSection={<IconArrowLeft size={16} />}
-            onClick={() => history.goBack()}
+            onClick={() => {
+              if (window.history.length > 1) {
+                history.goBack();
+              } else {
+                history.push("/");
+              }
+            }}
           >
             Go Back
           </Button>
