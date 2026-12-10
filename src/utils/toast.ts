@@ -40,6 +40,7 @@ const DEFAULT_DURATION_MS = 3500;
  * treated as a new occurrence and renders independently.
  */
 const DEDUP_WINDOW_MS = 4000;
+const MAX_DEDUP_ENTRIES = 100;
 
 /**
  * Active deduplication registry: maps notification ID → expiry timestamp.
@@ -68,17 +69,23 @@ function deriveNotificationId(msg: UserMessage): string {
  * Returns true if this notification ID is within its active dedup window,
  * and registers or refreshes the entry otherwise.
  */
-function isDuplicate(id: string): boolean {
+function isDuplicate(dedupKey: string): boolean {
   const now = Date.now();
-  const expiry = _dedupRegistry.get(id);
+  const expiry = _dedupRegistry.get(dedupKey);
   if (expiry !== undefined && now < expiry) {
     return true;
   }
   // Register / refresh
-  _dedupRegistry.set(id, now + DEDUP_WINDOW_MS);
+  _dedupRegistry.set(dedupKey, now + DEDUP_WINDOW_MS);
   // Prune stale entries to prevent unbounded growth
   for (const [k, exp] of _dedupRegistry) {
     if (now >= exp) _dedupRegistry.delete(k);
+  }
+  // Hard cap registry size in case many distinct messages fire within the window
+  while (_dedupRegistry.size > MAX_DEDUP_ENTRIES) {
+    const oldestKey = _dedupRegistry.keys().next().value;
+    if (oldestKey === undefined) break;
+    _dedupRegistry.delete(oldestKey);
   }
   return false;
 }
@@ -93,7 +100,7 @@ function isDuplicate(id: string): boolean {
  *
  * @param msg - A structured UserMessage whose presentation is 'toast'.
  */
-export function showUserMessage(msg: UserMessage): void {
+export function showUserMessage(msg: UserMessage, semanticKey?: string): void {
   // Runtime presentation contract enforcement
   if (msg.presentation !== "toast") {
     return;
@@ -103,10 +110,15 @@ export function showUserMessage(msg: UserMessage): void {
     return;
   }
 
-  const id = deriveNotificationId(msg);
-  if (isDuplicate(id)) {
+  const dedupKey = semanticKey
+    ? `${msg.severity}::${semanticKey}::${msg.message}`
+    : `${msg.severity}::${msg.message}`;
+  if (isDuplicate(dedupKey)) {
     return;
   }
+  const id = deriveNotificationId(
+    semanticKey ? { ...msg, message: `${semanticKey}::${msg.message}` } : msg,
+  );
 
   notifications.show({
     id,

@@ -33,6 +33,8 @@ export function useNotifications(user: User | null | undefined) {
 
   const socketRef = useRef<Socket | null>(null);
   const isFetchingRef = useRef<boolean>(false);
+  const fetchGenerationRef = useRef<number>(0);
+  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
 
   // ---------------------------------------------------------------------------
   // REST API Helpers
@@ -41,6 +43,8 @@ export function useNotifications(user: User | null | undefined) {
   const fetchInbox = useCallback(async () => {
     if (!user || isFetchingRef.current) return;
     isFetchingRef.current = true;
+    const requestGen = fetchGenerationRef.current;
+    const requestUid = user.id;
     setIsLoading(true);
 
     try {
@@ -48,6 +52,10 @@ export function useNotifications(user: User | null | undefined) {
         apiFetch<NotificationListResponse>('/api/notifications?limit=30', { requireAuth: true }),
         apiFetch<UnreadCountResponse>('/api/notifications/unread-count', { requireAuth: true }),
       ]);
+
+      if (requestGen !== fetchGenerationRef.current || activeUserIdRef.current !== requestUid) {
+        return;
+      }
 
       if (inboxData) {
         setNotifications(inboxData.notifications || []);
@@ -57,10 +65,15 @@ export function useNotifications(user: User | null | undefined) {
       }
       setError(null);
     } catch (err) {
+      if (requestGen !== fetchGenerationRef.current || activeUserIdRef.current !== requestUid) {
+        return;
+      }
       console.warn('[useNotifications] Failed to reconcile inbox:', err);
       setError('Failed to load notifications');
     } finally {
-      setIsLoading(false);
+      if (requestGen === fetchGenerationRef.current && activeUserIdRef.current === requestUid) {
+        setIsLoading(false);
+      }
       isFetchingRef.current = false;
     }
   }, [user]);
@@ -103,11 +116,16 @@ export function useNotifications(user: User | null | undefined) {
   const markRead = useCallback(
     async (notificationId: string) => {
       if (!user) return;
-      // Optimistic update
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, read_at: new Date().toISOString() } : n)),
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
+      // Idempotent optimistic update: only decrement if target was unread
+      setNotifications((prev) => {
+        const target = prev.find((n) => n.id === notificationId);
+        if (target && !target.read_at) {
+          setUnreadCount((c) => Math.max(0, c - 1));
+        }
+        return prev.map((n) =>
+          n.id === notificationId ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n,
+        );
+      });
 
       try {
         await apiFetch(`/api/notifications/${encodeURIComponent(notificationId)}/read`, {
@@ -188,6 +206,10 @@ export function useNotifications(user: User | null | undefined) {
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
+    fetchGenerationRef.current += 1;
+    activeUserIdRef.current = user?.id ?? null;
+    isFetchingRef.current = false;
+
     if (!user) {
       if (socketRef.current) {
         socketRef.current.disconnect();
@@ -225,20 +247,25 @@ export function useNotifications(user: User | null | undefined) {
 
       socket.on('notification:created', (newNotif: NotificationItem) => {
         setNotifications((prev) => {
-          // Avoid duplicate insertions
+          // Avoid duplicate insertions and duplicate unread increments
           if (prev.some((n) => n.id === newNotif.id)) return prev;
+          if (!newNotif.read_at) {
+            setUnreadCount((c) => c + 1);
+          }
           return [newNotif, ...prev];
         });
-        if (!newNotif.read_at) {
-          setUnreadCount((c) => c + 1);
-        }
       });
 
       socket.on('notification:read', (data: { id: string }) => {
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === data.id ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)),
-        );
-        setUnreadCount((c) => Math.max(0, c - 1));
+        setNotifications((prev) => {
+          const target = prev.find((n) => n.id === data.id);
+          if (target && !target.read_at) {
+            setUnreadCount((c) => Math.max(0, c - 1));
+          }
+          return prev.map((n) =>
+            n.id === data.id ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n,
+          );
+        });
       });
 
       socket.on('notifications:read-all', () => {

@@ -257,27 +257,48 @@ export function resolveNotificationAction(notification: NotificationActionSource
           url: explicitTargetUrl || '/',
           isExternal: false,
         };
-      case 'join_room':
+      case 'join_room': {
+        const target = explicitTargetUrl || (cleanRoomId ? `/join/${cleanRoomId}` : undefined);
+        if (!target) {
+          return { action: 'dismiss', label: 'Dismiss', isExternal: false };
+        }
         return {
           action: 'join_room',
           label: 'Join Room',
-          url: explicitTargetUrl || (cleanRoomId ? `/join/${cleanRoomId}` : '/'),
+          url: target,
           isExternal: false,
         };
-      case 'join_invitation':
+      }
+      case 'join_invitation': {
+        const target =
+          explicitTargetUrl ||
+          (invitationId
+            ? `/invite?invitationId=${encodeURIComponent(invitationId)}`
+            : cleanRoomId
+              ? `/join/${cleanRoomId}`
+              : undefined);
+        if (!target) {
+          return { action: 'dismiss', label: 'Dismiss', isExternal: false };
+        }
         return {
           action: 'join_invitation',
           label: 'Join Watch Party',
-          url: explicitTargetUrl || (invitationId ? `/invite?invitationId=${encodeURIComponent(invitationId)}` : (cleanRoomId ? `/join/${cleanRoomId}` : '/')),
+          url: target,
           isExternal: false,
         };
-      case 'open_room':
+      }
+      case 'open_room': {
+        const target = explicitTargetUrl || (cleanRoomId ? `/watch/${cleanRoomId}` : undefined);
+        if (!target) {
+          return { action: 'dismiss', label: 'Dismiss', isExternal: false };
+        }
         return {
           action: 'open_room',
           label: 'Open Room',
-          url: explicitTargetUrl || (cleanRoomId ? `/watch/${cleanRoomId}` : '/'),
+          url: target,
           isExternal: false,
         };
+      }
       case 'dismiss':
         return {
           action: 'dismiss',

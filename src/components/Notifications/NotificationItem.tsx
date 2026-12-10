@@ -99,21 +99,25 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
   const timeFormatted = dayjs(notification.created_at).fromNow();
 
   return (
-    <div
-      className={`${styles.item} ${isUnread ? styles.unread : ''}`}
-      onClick={handleClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          handleClick();
-        }
-      }}
-    >
+    <div className={`${styles.item} ${isUnread ? styles.unread : ''}`}>
       {renderIcon()}
       <div className={styles.content}>
         <div className={styles.headerRow}>
-          <div className={styles.title}>{notification.title}</div>
+          <button
+            type="button"
+            className={styles.title}
+            onClick={handleClick}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              textAlign: 'left',
+              cursor: isUnread ? 'pointer' : 'default',
+              font: 'inherit',
+            }}
+          >
+            {notification.title}
+          </button>
           <div className={styles.headerMeta}>
             <span className={styles.time}>{timeFormatted}</span>
             {onDelete && (
@@ -123,10 +127,7 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
                   color="gray"
                   size="xs"
                   className={styles.deleteButton}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete(notification.id);
-                  }}
+                  onClick={() => onDelete(notification.id)}
                   aria-label="Delete notification"
                 >
                   <IconTrash size={13} stroke={1.5} />

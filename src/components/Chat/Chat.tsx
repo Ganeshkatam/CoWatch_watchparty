@@ -45,7 +45,14 @@ export function useRoomMessages(socket: Socket | undefined) {
     const handleRoomMessages = (data: RoomMessage[]) => {
       setMessages((prev) => {
         const merged = [...prev, ...data];
-        const unique = Array.from(new Map(merged.map(item => [item.dbId || item.clientMessageId || item.timestamp, item])).values());
+        const unique = Array.from(
+          new Map(
+            merged.map((item) => [
+              item.dbId || item.clientMessageId || `${item.id}:${item.timestamp}`,
+              item,
+            ]),
+          ).values(),
+        );
         unique.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
         return unique;
       });
@@ -276,13 +283,17 @@ export class ChatComponent extends React.Component<
     }
 
     if (this.props.chat.length > prevProps.chat.length) {
-      const previousNewest = prevProps.chat.reduce((latest, message) => {
-        const time = new Date(message.timestamp).getTime();
-        return time > latest ? time : latest;
-      }, 0);
+      const prevKeys = new Set(
+        prevProps.chat.map(
+          (m) => m.dbId || m.clientMessageId || `${m.id}:${m.timestamp}`,
+        ),
+      );
       const newlyArrived = this.props.chat.filter((message) => {
-        const time = new Date(message.timestamp).getTime();
-        return time > previousNewest;
+        const key =
+          message.dbId ||
+          message.clientMessageId ||
+          `${message.id}:${message.timestamp}`;
+        return !prevKeys.has(key);
       });
 
       if (newlyArrived.length > 0 && !this.state.isNearBottom) {
