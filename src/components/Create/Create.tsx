@@ -880,7 +880,7 @@ export const Create = () => {
                       </div>
                     )}
 
-                    {/* Room Size (Free: 2..4, Premium: up to 100) */}
+                    {/* Room Size (Free: 2..4, Premium: up to 25) */}
                     <div className={styles.capacityContainer}>
                       <div className={styles.capacityHeader}>
                         <div>
@@ -919,7 +919,7 @@ export const Create = () => {
                       {uiConstraints.isFreePlan && (
                         <div className={styles.premiumGateNote}>
                           <span>
-                            Free plan allows up to {uiConstraints.capacityMax} people. Premium unlocks up to 100.
+                            Free plan allows up to {uiConstraints.capacityMax} people. Premium unlocks up to 25.
                           </span>
                           <Link to="/support" className={styles.upgradeLink}>
                             Upgrade to Premium
@@ -989,7 +989,7 @@ export const Create = () => {
                           {uiConstraints.isFreePlan && (
                             <div className={styles.premiumGateNote}>
                               <span>
-                                Free plan allows up to {uiConstraints.durationMax} hours. Premium unlocks up to 72 hours.
+                                Free plan allows up to {uiConstraints.durationMax} hours. Premium unlocks up to 24 hours.
                               </span>
                               <Link to="/support" className={styles.upgradeLink}>
                                 Upgrade to Premium

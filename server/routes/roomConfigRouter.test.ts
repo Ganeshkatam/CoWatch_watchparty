@@ -351,7 +351,7 @@ async function runRoomConfigRouterTests() {
       createdMemRoom?.isChatDisabled === true &&
       createdMemRoom?.status === "inactive");
 
-    // Free (max 4 people, max 4 hours, customizable) vs Premium (max 100 people, max 72 hours)
+    // Free (max 4 people, max 4 hours, customizable) vs Premium (max 25 people, max 24 hours)
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
         return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 4, max_room_duration_hours: 4 }] };
@@ -394,7 +394,7 @@ async function runRoomConfigRouterTests() {
 
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
-        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 100, max_room_duration_hours: 72 }] };
+        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
       }
       if (sql.includes("passcode_fingerprint = $1")) {
         return { rows: [] };
@@ -408,8 +408,8 @@ async function runRoomConfigRouterTests() {
     const premDurationExceeded = await makeRequest("POST", "/createRoom", {
       roomTitle: "Prem Over Dur",
       passcode: "prem1111",
-      maxParticipants: 60,
-      durationHours: 99,
+      maxParticipants: 20,
+      durationHours: 25,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: 400 when premium durationHours exceeds ceiling",
       premDurationExceeded.status === 400);
@@ -417,8 +417,8 @@ async function runRoomConfigRouterTests() {
     const premValidCustom = await makeRequest("POST", "/createRoom", {
       roomTitle: "Prem Custom Room",
       passcode: "prem2222",
-      maxParticipants: 60,
-      durationHours: 48,
+      maxParticipants: 20,
+      durationHours: 16,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: 200 when premium user customizes capacity and duration within limits",
       premValidCustom.status === 200 && premValidCustom.json?.name === "test-room-name");
@@ -473,7 +473,7 @@ async function runRoomConfigRouterTests() {
 
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
-        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 100, max_room_duration_hours: 72 }] };
+        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
       }
       if (sql.includes("passcode_fingerprint = $1")) {
         return { rows: [] };
@@ -486,8 +486,8 @@ async function runRoomConfigRouterTests() {
     const rpcCapDenied = await makeRequest("POST", "/createRoom", {
       roomTitle: "RPC Policy",
       passcode: "rpcpol11",
-      maxParticipants: 50,
-      durationHours: 24,
+      maxParticipants: 20,
+      durationHours: 16,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: maps RPC PREMIUM_CAPACITY_CUSTOMIZATION_REQUIRED to 403 PREMIUM_REQUIRED",
       rpcCapDenied.status === 403 && rpcCapDenied.json?.error?.code === "PREMIUM_REQUIRED");
