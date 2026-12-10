@@ -300,6 +300,12 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     const rawDuration = req.body?.durationHours ?? req.body?.sessionTimeHours;
     let requestedDurationHours = isFreePlan ? planDurationCeiling : Math.min(3, planDurationCeiling);
     if (!isPermanent && rawDuration !== undefined && rawDuration !== null) {
+      if (typeof rawDuration === "boolean") {
+        res.status(400).json({
+          error: `Room duration must be an integer between 1 and ${planDurationCeiling} hours.`,
+        });
+        return;
+      }
       const parsedDuration = Number(rawDuration);
       if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > planDurationCeiling) {
         res.status(400).json({
@@ -383,6 +389,30 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
         if (errMsg.includes("ROOM_DURATION_EXCEEDS_PLAN_LIMIT")) {
           res.status(400).json({
             error: "Requested room duration exceeds the maximum duration permitted by your subscription plan.",
+          });
+          return;
+        }
+        if (errMsg.includes("INVALID_EXPIRATION_TIME")) {
+          res.status(400).json({
+            error: "Room expiration time must be in the future.",
+          });
+          return;
+        }
+        if (errMsg.includes("PREMIUM_CAPACITY_CUSTOMIZATION_REQUIRED")) {
+          res.status(403).json({
+            error: {
+              code: "PREMIUM_REQUIRED",
+              message: "Custom room size requires a Premium plan.",
+            },
+          });
+          return;
+        }
+        if (errMsg.includes("PREMIUM_DURATION_CUSTOMIZATION_REQUIRED")) {
+          res.status(403).json({
+            error: {
+              code: "PREMIUM_REQUIRED",
+              message: "Custom room duration requires a Premium plan.",
+            },
           });
           return;
         }

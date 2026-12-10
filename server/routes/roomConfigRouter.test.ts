@@ -423,6 +423,75 @@ async function runRoomConfigRouterTests() {
     test("POST /createRoom: 200 when premium user customizes capacity and duration within limits",
       premValidCustom.status === 200 && premValidCustom.json?.name === "test-room-name");
 
+    // Forged client plan fields must be ignored; malformed duration rejected; RPC policy errors mapped
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
+      }
+      return { rows: [] };
+    };
+
+    const forgedPlanCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Forged Plan Room",
+      passcode: "forged11",
+      isPremium: true,
+      planId: "premium",
+      maxParticipants: 80,
+      durationHours: 48,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: ignores forged isPremium/planId and rejects > free ceiling",
+      forgedPlanCreate.status === 400);
+
+    const forgedFreeCustom = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Forged Plan Custom",
+      passcode: "forged22",
+      isPremium: true,
+      planId: "premium",
+      maxParticipants: 10,
+      durationHours: 24,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: ignores forged isPremium/planId and rejects custom capacity with 403 PREMIUM_REQUIRED",
+      forgedFreeCustom.status === 403 && forgedFreeCustom.json?.error?.code === "PREMIUM_REQUIRED");
+
+    const boolDurationCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Malformed Dur",
+      passcode: "maldur11",
+      maxParticipants: 25,
+      durationHours: true,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 400 on boolean durationHours",
+      boolDurationCreate.status === 400);
+
+    const floatDurationCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Float Dur",
+      passcode: "maldur22",
+      maxParticipants: 25,
+      durationHours: 2.5,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 400 on fractional durationHours",
+      floatDurationCreate.status === 400);
+
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 100, max_room_duration_hours: 72 }] };
+      }
+      if (sql.includes("passcode_fingerprint = $1")) {
+        return { rows: [] };
+      }
+      if (sql.includes("create_room_authoritative")) {
+        throw new Error("PREMIUM_CAPACITY_CUSTOMIZATION_REQUIRED");
+      }
+      return { rows: [] };
+    };
+    const rpcCapDenied = await makeRequest("POST", "/createRoom", {
+      roomTitle: "RPC Policy",
+      passcode: "rpcpol11",
+      maxParticipants: 50,
+      durationHours: 24,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: maps RPC PREMIUM_CAPACITY_CUSTOMIZATION_REQUIRED to 403 PREMIUM_REQUIRED",
+      rpcCapDenied.status === 403 && rpcCapDenied.json?.error?.code === "PREMIUM_REQUIRED");
+
     // =========================================================================
     // 4. POST /updateRoomCover
     // =========================================================================
