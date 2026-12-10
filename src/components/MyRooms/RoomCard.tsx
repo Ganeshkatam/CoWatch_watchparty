@@ -41,6 +41,9 @@ import {
   IconKey,
   IconInfoCircle,
   IconUserPlus,
+  IconCalendar,
+  IconInfinity,
+  IconClock,
 } from "@tabler/icons-react";
 import { MODAL_SIZES } from "../../utils/designSystem";
 import { InviteModal } from "../Modal/InviteModal";
@@ -1218,37 +1221,36 @@ const GridRoomCard = ({
         </div>
 
         <div className={styles.roomMetadata}>
-          <div className={styles.metaItemValue}>
+          <div className={styles.metaChip}>
             {actions.isEnded ? (
               <>
-                <IconLock size={13} />
-                Ended
+                <IconLock size={12} />
+                <span>Ended</span>
               </>
             ) : room.isPasscodeProtected ? (
               <>
-                <IconLock size={13} />
-                {room.currentPasscode ? (
-                  <span>Pass: <strong style={{ letterSpacing: '0.5px' }}>{room.currentPasscode}</strong></span>
-                ) : (
-                  'Protected'
-                )}
+                <IconLock size={12} />
+                <span>Protected</span>
               </>
             ) : (
               <>
-                <IconLockOpen size={13} />
-                Public
+                <IconLockOpen size={12} />
+                <span>Public</span>
               </>
             )}
           </div>
-          <div className={styles.metaItemValue}>
-            <IconMessage size={13} />
-            {room.isChatDisabled ? 'Chat off' : 'Chat'}
+          <div className={styles.metaChip}>
+            <IconMessage size={12} />
+            <span>{room.isChatDisabled ? 'Chat off' : 'Chat'}</span>
           </div>
-          <div className={styles.metaItemValue}>{creationDate}</div>
-        </div>
-
-        <div className={styles.roomLifecycle}>
-          {formatTimeLeft(room.expiresAt, room.status, isPermanent)}
+          <div className={styles.metaChip}>
+            <IconCalendar size={12} />
+            <span>{creationDate}</span>
+          </div>
+          <div className={`${styles.metaChip} ${room.status === "expiring" ? styles.metaChipWarn : ""}`}>
+            {isPermanent ? <IconInfinity size={13} /> : <IconClock size={12} />}
+            <span>{formatTimeLeft(room.expiresAt, room.status, isPermanent)}</span>
+          </div>
         </div>
       </div>
 

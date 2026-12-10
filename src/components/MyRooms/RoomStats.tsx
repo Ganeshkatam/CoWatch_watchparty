@@ -1,4 +1,10 @@
 import React from "react";
+import {
+  IconStack2,
+  IconPlayerPlay,
+  IconClock,
+  IconFlag,
+} from "@tabler/icons-react";
 import { type RoomSummary } from "./MyRooms";
 import styles from "./MyRooms.module.css";
 
@@ -33,26 +39,34 @@ export const RoomStats: React.FC<RoomStatsProps> = ({
     {
       id: "all",
       label: "Total Rooms",
+      sublabel: "",
       value: total,
-      color: "#c084fc",
+      color: "var(--color-violet)",
+      icon: <IconStack2 size={24} stroke={1.8} />,
     },
     {
       id: "active",
       label: "Active",
+      sublabel: "Rooms you can join now",
       value: active,
-      color: "#4ade80",
+      color: "var(--color-live)",
+      icon: <IconPlayerPlay size={22} stroke={2} />,
     },
     {
       id: "expiring",
       label: "Expiring",
+      sublabel: "Ending soon",
       value: expiring,
-      color: "#fbbf24",
+      color: "var(--color-warning)",
+      icon: <IconClock size={22} stroke={1.8} />,
     },
     {
       id: "finished",
       label: "Finished",
+      sublabel: "Completed sessions",
       value: finished,
-      color: "#a1a1b5",
+      color: "var(--text-muted)",
+      icon: <IconFlag size={22} stroke={1.8} />,
     },
   ];
 
@@ -77,17 +91,24 @@ export const RoomStats: React.FC<RoomStatsProps> = ({
             className={`${styles.statItemMinimal} ${isSelected ? styles.statItemActive : ""} ${isDimmed ? styles.statItemDimmed : ""} ${loading ? styles.statItemLoading : ""}`}
             title={isClickable && !loading ? `Filter by ${stat.label}` : undefined}
           >
-            <span
-              className={styles.statLabelMinimal}
-              style={{ color: stat.color }}
-            >
-              {stat.label}
+            <span className={styles.statIconWrap} style={{ color: stat.color }} aria-hidden="true">
+              {stat.icon}
             </span>
-            <span className={styles.statValueMinimal}>
-              {loading ? (
-                <span className={styles.statValueSkeleton} aria-label="Loading statistic..." />
-              ) : (
-                stat.value.toString().padStart(2, "0")
+            <span className={styles.statTextWrap}>
+              <span className={styles.statValueMinimal}>
+                {loading ? (
+                  <span className={styles.statValueSkeleton} aria-label="Loading statistic..." />
+                ) : (
+                  stat.value.toString().padStart(2, "0")
+                )}
+              </span>
+              <span className={styles.statLabelMinimal}>
+                {stat.label}
+              </span>
+              {stat.sublabel && (
+                <span className={styles.statSublabelMinimal}>
+                  {stat.sublabel}
+                </span>
               )}
             </span>
           </button>
