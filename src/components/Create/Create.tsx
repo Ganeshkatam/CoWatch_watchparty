@@ -29,6 +29,9 @@ import {
   IconUsers,
   IconLock,
   IconSparkles,
+  IconChevronDown,
+  IconWorld,
+  IconPlayerPlay,
 } from "@tabler/icons-react";
 import { createRoom } from "../TopBar/TopBar";
 import { supabase, getAccessToken } from "../../utils/supabaseClient";
@@ -133,6 +136,8 @@ export const Create = () => {
   const [isChatDisabled, setIsChatDisabled] = useState(false);
   const [lock, setLock] = useState(false);
   const [isPermanent, setIsPermanent] = useState(false);
+  const [roomType, setRoomType] = useState<"private" | "open">("private");
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   // Duration is a plain integer (1..maxRoomDurationHours).
   // No discrete option set — the domain accepts any integer in that range.
   const [durationHours, setDurationHours] = useState<number>(3);
@@ -311,12 +316,6 @@ export const Create = () => {
     setTimeout(() => setCopiedPasscode(false), 2000);
   };
 
-  const activeCoverUrl = coverPreview
-    ? coverPreview
-    : selectedPreset
-      ? COVER_PRESETS.find((p) => p.id === selectedPreset)?.url || null
-      : null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -446,18 +445,10 @@ export const Create = () => {
           <span className={styles.breadcrumbCurrent}>Create Room</span>
         </nav>
 
-        {/* Page Header */}
-        <div className={styles.pageHeader}>
-          <h1 className={styles.pageHeading}>Create Watch Party</h1>
-          <p className={styles.pageSubheading}>
-            Configure your private room, choose attendee capacity, and select custom cover artwork.
-          </p>
-        </div>
-
         {!user && (
           <Alert
             color="violet"
-            mb="lg"
+            mb="sm"
             title="Account Required"
             styles={{
               root: {
@@ -493,7 +484,7 @@ export const Create = () => {
         )}
 
         {error && (
-          <Alert color="red" mb="md" title="Unable to create room">
+          <Alert color="red" mb="sm" title="Unable to create room">
             <div>{error}</div>
             {error.includes("create an account") && (
               <div style={{ marginTop: "10px" }}>
@@ -536,366 +527,449 @@ export const Create = () => {
           </Alert>
         )}
 
-        {/* Plan-disabled banner: server remains authoritative, this is UI context only */}
         {entitlement?.enabled === false && (
-          <Alert color="red" variant="light" mb="md" id="entitlement-plan-disabled-alert">
+          <Alert color="red" variant="light" mb="sm" id="entitlement-plan-disabled-alert">
             Room creation is not available on your current plan.
           </Alert>
         )}
 
-        {/* Fetch-error banner: form uses conservative fallback limits */}
         {entitlementError && (
-          <Alert color="yellow" variant="light" mb="md" id="entitlement-fetch-error-alert">
+          <Alert color="yellow" variant="light" mb="sm" id="entitlement-fetch-error-alert">
             Plan limits could not be loaded. Showing default limits. The server will enforce your actual plan limits.
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} id="create-room-form" className={styles.form}>
-          <div className={styles.mainGrid}>
-            {/* Left Column: Room Configuration */}
-            <div className={styles.configColumn}>
-              {/* Card 1: Room Details & Capacity */}
-              <div className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardIconBadge}>
-                    <IconSettings size={18} />
-                  </div>
-                  <div className={styles.cardHeaderMeta}>
-                    <span className={styles.cardTitle}>Room Configuration</span>
-                    <span className={styles.cardSubtitle}>
-                      Room identity, maximum participant capacity, and session lifespan.
-                    </span>
-                  </div>
+        {/* Split Two-Column Layout: Left Intro + Right Configuration Card */}
+        <div className={styles.splitLayout}>
+          {/* Left Column: Title, Short Description & Feature Highlights */}
+          <aside className={styles.introColumn} aria-label="Create room overview">
+            <div className={styles.introEyebrow}>
+              <IconSparkles size={13} aria-hidden="true" />
+              <span>Host Studio</span>
+            </div>
+
+            <h1 className={styles.pageHeading}>
+              Create
+              <span className={styles.pageHeadingAccent}>Watch Party</span>
+            </h1>
+
+            <p className={styles.pageSubheading}>
+              Launch a synchronized room in seconds, control access, and watch together in real time.
+            </p>
+
+            <div className={styles.highlightsList}>
+              <div className={styles.highlightItem}>
+                <div className={`${styles.highlightIcon} ${styles.highlightIconLime}`} aria-hidden="true">
+                  <IconPlayerPlay size={17} />
                 </div>
-
-                <div className={styles.fieldsStack}>
-                  <TextInput
-                    label="Room name"
-                    required
-                    withAsterisk
-                    placeholder="e.g. My Watch Party"
-                    value={roomTitle}
-                    error={titleError || undefined}
-                    onChange={(e) => {
-                      setRoomTitle(e.target.value);
-                      if (titleError) setTitleError("");
-                    }}
-                    maxLength={50}
-                    size="md"
-                  />
-
-                  {!showDescription && !roomDescription ? (
-                    <div className={styles.addDescriptionRow}>
-                      <button
-                        type="button"
-                        className={styles.addDescriptionBtn}
-                        onClick={() => setShowDescription(true)}
-                      >
-                        <IconPlus size={14} />
-                        <span>Add room description (optional)</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className={styles.descriptionContainer}>
-                      <div className={styles.descriptionHeader}>
-                        <Text size="sm" fw={500} c="var(--text-primary)">
-                          Description
-                        </Text>
-                        <button
-                          type="button"
-                          className={styles.removeDescriptionBtn}
-                          onClick={() => {
-                            setRoomDescription("");
-                            setShowDescription(false);
-                          }}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                      <Textarea
-                        placeholder="e.g. Watching movies, videos, and music together"
-                        value={roomDescription}
-                        onChange={(e) => setRoomDescription(e.target.value)}
-                        maxLength={500}
-                        size="md"
-                        minRows={2}
-                        maxRows={4}
-                        autosize
-                        autoFocus
-                      />
-                    </div>
-                  )}
-
-                  {/* Participant Capacity Slider (2 - plan ceiling, default = plan ceiling) */}
-                  <div className={styles.capacityContainer}>
-                    <div className={styles.capacityHeader}>
-                      <div>
-                        <Text size="sm" fw={500} c="var(--text-primary)">
-                          Participant Capacity
-                          {uiConstraints.planLabel ? (
-                            <Text span size="xs" c="dimmed" ml={6}>
-                              ({uiConstraints.planLabel})
-                            </Text>
-                          ) : null}
-                        </Text>
-                        <Text size="xs" c="dimmed">
-                          Maximum simultaneous members allowed in this room ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
-                        </Text>
-                      </div>
-                      <span className={styles.capacityValueBadge}>
-                        {maxParticipants} {maxParticipants === 1 ? "member" : "members"}
-                      </span>
-                    </div>
-                    <Slider
-                      value={maxParticipants}
-                      onChange={setMaxParticipants}
-                      min={DOMAIN_CAPACITY_MIN}
-                      max={uiConstraints.capacityMax}
-                      step={1}
-                      marks={[
-                        { value: DOMAIN_CAPACITY_MIN, label: String(DOMAIN_CAPACITY_MIN) },
-                        ...(uiConstraints.capacityMax > 5 ? [{ value: Math.round(uiConstraints.capacityMax / 2), label: String(Math.round(uiConstraints.capacityMax / 2)) }] : []),
-                        { value: uiConstraints.capacityMax, label: `${uiConstraints.capacityMax} (Max)` },
-                      ]}
-                      color="violet"
-                      size="md"
-                      mb="xs"
-                      disabled={entitlementLoading}
-                      aria-label="Room participant capacity"
-                    />
-                  </div>
-
-                  <div className={styles.settingCard}>
-                    <div className={styles.settingMeta}>
-                      <span className={styles.settingLabel}>Keep room permanent</span>
-                      <span className={styles.settingDescription}>
-                        Keep this room open indefinitely without automatic expiration.
-                      </span>
-                    </div>
-                    <Tooltip
-                      label="Your plan has no remaining permanent room slots."
-                      disabled={uiConstraints.permanentAvailable}
-                    >
-                      <Switch
-                        checked={isPermanent}
-                        onChange={(e) => {
-                          setIsPermanent(e.currentTarget.checked);
-                          if (error.toLowerCase().includes("permanent")) {
-                            setError("");
-                          }
-                        }}
-                        disabled={!uiConstraints.permanentAvailable}
-                        size="md"
-                        color="violet"
-                        withThumbIndicator={false}
-                        aria-label="Keep room permanent"
-                      />
-                    </Tooltip>
-                  </div>
-
-                  {!isPermanent && (
-                    <div className={styles.settingCard}>
-                      <div className={styles.settingMeta}>
-                        <span className={styles.settingLabel}>Session duration</span>
-                        <span className={styles.settingDescription}>
-                          How long this temporary watch room stays active (1 to {uiConstraints.durationMax} hours).
-                        </span>
-                      </div>
-                      <NumberInput
-                        value={durationHours}
-                        onChange={(val) => setDurationHours(typeof val === "number" && val >= 1 ? val : 1)}
-                        min={1}
-                        max={uiConstraints.durationMax}
-                        allowDecimal={false}
-                        clampBehavior="strict"
-                        leftSection={<IconClock size={16} />}
-                        suffix=" hours"
-                        size="sm"
-                        disabled={entitlementLoading}
-                        styles={{
-                          root: { minWidth: 160, maxWidth: 200 },
-                          input: { fontWeight: 500 },
-                        }}
-                        aria-label="Session duration in hours"
-                      />
-                    </div>
-                  )}
-
+                <div className={styles.highlightText}>
+                  <span className={styles.highlightTitle}>Frame-Accurate Sync</span>
+                  <span className={styles.highlightDesc}>
+                    Server-authoritative playback keeps everyone aligned automatically.
+                  </span>
                 </div>
               </div>
 
-              {/* Card 2: Passcode & Access */}
-              <div className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardIconBadge}>
-                    <IconShieldCheck size={18} />
-                  </div>
-                  <div className={styles.cardHeaderMeta}>
-                    <span className={styles.cardTitle}>Access & Passcode</span>
-                    <span className={styles.cardSubtitle}>
-                      Set a private passcode to restrict room entry to invited members.
-                    </span>
-                  </div>
+              <div className={styles.highlightItem}>
+                <div className={styles.highlightIcon} aria-hidden="true">
+                  <IconShieldCheck size={17} />
                 </div>
-
-                <div className={styles.passcodeRow}>
-                  <div className={`${styles.passcodeField} ${styles.passcodeMonospaceInput}`}>
-                    <PasswordInput
-                      label="Room passcode"
-                      description="Strictly 8 characters, must be unique across active rooms"
-                      placeholder="8-character passcode"
-                      value={passcode}
-                      required
-                      withAsterisk
-                      minLength={8}
-                      maxLength={8}
-                      error={passcodeError || undefined}
-                      onChange={(e) => {
-                        setPasscode(e.target.value.slice(0, 8));
-                        if (error) setError("");
-                      }}
-                      size="md"
-                      visible={showPasscode}
-                      onVisibilityChange={setShowPasscode}
-                    />
-                  </div>
-                  <div className={styles.passcodeControls}>
-                    <Tooltip label={copiedPasscode ? "Copied!" : "Copy passcode"}>
-                      <ActionIcon
-                        size={38}
-                        variant="default"
-                        onClick={handleCopyPasscode}
-                        aria-label="Copy passcode"
-                      >
-                        {copiedPasscode ? (
-                          <IconCheck size={16} color="var(--mantine-color-teal-5)" />
-                        ) : (
-                          <IconCopy size={16} />
-                        )}
-                      </ActionIcon>
-                    </Tooltip>
-                    <Button
-                      type="button"
-                      variant="default"
-                      onClick={handleRegeneratePasscode}
-                      leftSection={<IconRefresh size={15} />}
-                      className={styles.regenerateButton}
-                      title="Make a new random passcode"
-                    >
-                      New passcode
-                    </Button>
-                  </div>
+                <div className={styles.highlightText}>
+                  <span className={styles.highlightTitle}>Private or Open Entry</span>
+                  <span className={styles.highlightDesc}>
+                    Protect rooms with an 8-character passcode or open them for fast sharing.
+                  </span>
                 </div>
               </div>
 
-              {/* Card 3: Room Settings & Permissions */}
-              <div className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardIconBadge}>
-                    <IconLock size={18} />
-                  </div>
-                  <div className={styles.cardHeaderMeta}>
-                    <span className={styles.cardTitle}>Room Controls</span>
-                    <span className={styles.cardSubtitle}>
-                      Configure playback synchronization lock and communication settings.
-                    </span>
-                  </div>
+              <div className={styles.highlightItem}>
+                <div className={styles.highlightIcon} aria-hidden="true">
+                  <IconUsers size={17} />
                 </div>
-
-                <div className={styles.togglesList}>
-                  <div className={styles.settingCard}>
-                    <div className={styles.settingMeta}>
-                      <span className={styles.settingLabel}>Lock video controls</span>
-                      <span className={styles.settingDescription}>
-                        Only room hosts can play, pause, seek, or change video sources.
-                      </span>
-                    </div>
-                    <Switch
-                      checked={lock}
-                      onChange={(e) => setLock(e.currentTarget.checked)}
-                      size="md"
-                      color="violet"
-                      withThumbIndicator={false}
-                      aria-label="Lock video controls"
-                    />
-                  </div>
-
-                  <div className={styles.settingCard}>
-                    <div className={styles.settingMeta}>
-                      <span className={styles.settingLabel}>Turn off chat</span>
-                      <span className={styles.settingDescription}>
-                        Disable the text chat sidebar for all participants in this room.
-                      </span>
-                    </div>
-                    <Switch
-                      checked={isChatDisabled}
-                      onChange={(e) => setIsChatDisabled(e.currentTarget.checked)}
-                      size="md"
-                      color="violet"
-                      withThumbIndicator={false}
-                      aria-label="Turn off chat"
-                    />
-                  </div>
+                <div className={styles.highlightText}>
+                  <span className={styles.highlightTitle}>Host Controls &amp; Chat</span>
+                  <span className={styles.highlightDesc}>
+                    Manage capacity, playback locks, cover art, and session duration anytime.
+                  </span>
                 </div>
               </div>
             </div>
+          </aside>
 
-            {/* Right Column: Appearance / Cover & Live Preview */}
-            <div className={styles.appearanceColumn}>
-              {/* Card: Cover Art & Presets */}
-              <div className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardIconBadge}>
-                    <IconSparkles size={18} />
-                  </div>
-                  <div className={styles.cardHeaderMeta}>
-                    <span className={styles.cardTitle}>Appearance & Cover</span>
-                    <span className={styles.cardSubtitle}>
-                      Select a themed cover preset or upload your own custom picture.
-                    </span>
-                  </div>
+          {/* Right Column: Room Configuration Card */}
+          <form onSubmit={handleSubmit} id="create-room-form" className={styles.formCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardIconBadge}>
+                <IconSettings size={18} />
+              </div>
+              <div className={styles.cardHeaderMeta}>
+                <span className={styles.cardTitle}>Room Configuration</span>
+                <span className={styles.cardSubtitle}>
+                  Name your room, choose access mode, and customize optional settings.
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.fieldsStack}>
+              {/* 1. Room Name */}
+              <TextInput
+                label="Room name"
+                required
+                withAsterisk
+                placeholder="e.g. Friday Movie Night"
+                value={roomTitle}
+                error={titleError || undefined}
+                onChange={(e) => {
+                  setRoomTitle(e.target.value);
+                  if (titleError) setTitleError("");
+                }}
+                maxLength={50}
+                size="md"
+              />
+
+              {/* 2. Room Type: Private / Open */}
+              <div className={styles.roomTypeGroup}>
+                <span id="room-type-label" className={styles.fieldLabel}>
+                  Room type
+                </span>
+                <div
+                  className={styles.roomTypeToggle}
+                  role="radiogroup"
+                  aria-labelledby="room-type-label"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={roomType === "private"}
+                    className={`${styles.roomTypeOption} ${
+                      roomType === "private" ? styles.roomTypeOptionActive : ""
+                    }`}
+                    onClick={() => setRoomType("private")}
+                  >
+                    <IconLock size={17} className={styles.roomTypeIcon} aria-hidden="true" />
+                    <div className={styles.roomTypeMeta}>
+                      <span className={styles.roomTypeTitle}>Private</span>
+                      <span className={styles.roomTypeDesc}>
+                        Require an 8-character passcode to enter.
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={roomType === "open"}
+                    className={`${styles.roomTypeOption} ${
+                      roomType === "open" ? styles.roomTypeOptionActive : ""
+                    }`}
+                    onClick={() => setRoomType("open")}
+                  >
+                    <IconWorld size={17} className={styles.roomTypeIcon} aria-hidden="true" />
+                    <div className={styles.roomTypeMeta}>
+                      <span className={styles.roomTypeTitle}>Open</span>
+                      <span className={styles.roomTypeDesc}>
+                        Hide passcode setup; manage access later in My Rooms.
+                      </span>
+                    </div>
+                  </button>
                 </div>
+              </div>
 
-                <div className={styles.fieldsStack}>
-                  {/* Preset Themes */}
-                  <div>
-                    <Text size="sm" fw={500} mb={8} c="var(--text-primary)">
-                      Cover Presets
-                    </Text>
-                    <div className={styles.presetsGrid}>
-                      {COVER_PRESETS.map((preset) => {
-                        const isSelected = selectedPreset === preset.id && !coverPhotoFile;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => handleSelectPreset(preset.id)}
-                            className={`${styles.presetTile} ${isSelected ? styles.presetTileActive : ""
-                              }`}
-                            aria-label={`Select ${preset.name} cover preset`}
-                          >
-                            <div
-                              className={styles.presetBanner}
-                              style={{ backgroundImage: `url(${preset.url})` }}
-                            />
-                            <div className={styles.presetLabelRow}>
-                              <span>{preset.name}</span>
-                              {isSelected && (
-                                <IconCheck size={14} color="var(--color-violet, #8b5cf6)" />
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
+              {/* 3. Passcode directly under Private */}
+              {roomType === "private" ? (
+                <div className={styles.passcodeBox}>
+                  <div className={styles.passcodeRow}>
+                    <div className={`${styles.passcodeField} ${styles.passcodeMonospaceInput}`}>
+                      <PasswordInput
+                        label="Room passcode"
+                        description="Strictly 8 characters, unique across active rooms"
+                        placeholder="8-character passcode"
+                        value={passcode}
+                        required
+                        withAsterisk
+                        minLength={8}
+                        maxLength={8}
+                        error={passcodeError || undefined}
+                        onChange={(e) => {
+                          setPasscode(e.target.value.slice(0, 8));
+                          if (error) setError("");
+                        }}
+                        size="md"
+                        visible={showPasscode}
+                        onVisibilityChange={setShowPasscode}
+                      />
+                    </div>
+                    <div className={styles.passcodeControls}>
+                      <Tooltip label={copiedPasscode ? "Copied!" : "Copy passcode"}>
+                        <ActionIcon
+                          size={38}
+                          variant="default"
+                          onClick={handleCopyPasscode}
+                          aria-label="Copy passcode"
+                        >
+                          {copiedPasscode ? (
+                            <IconCheck size={16} color="var(--mantine-color-teal-5)" />
+                          ) : (
+                            <IconCopy size={16} />
+                          )}
+                        </ActionIcon>
+                      </Tooltip>
+                      <Button
+                        type="button"
+                        variant="default"
+                        onClick={handleRegeneratePasscode}
+                        leftSection={<IconRefresh size={15} />}
+                        className={styles.regenerateButton}
+                        title="Make a new random passcode"
+                      >
+                        New passcode
+                      </Button>
                     </div>
                   </div>
+                </div>
+              ) : (
+                <div className={styles.openRoomHint}>
+                  Passcode input is hidden. A unique access code is generated automatically and remains available in My Rooms.
+                </div>
+              )}
 
-                  {/* Custom Upload */}
-                  <div>
-                    <Text size="sm" fw={500} mb={6} c="var(--text-primary)">
-                      Custom Picture (optional)
-                    </Text>
+              {/* 4. More Options (Existing optional settings) */}
+              <div className={styles.moreOptionsSection}>
+                <button
+                  type="button"
+                  className={styles.moreOptionsTrigger}
+                  aria-expanded={moreOptionsOpen}
+                  aria-controls="create-more-options-panel"
+                  onClick={() => setMoreOptionsOpen((prev) => !prev)}
+                >
+                  <span className={styles.moreOptionsTriggerLeft}>
+                    <IconSettings size={16} aria-hidden="true" />
+                    <span>More Options</span>
+                  </span>
+                  <IconChevronDown
+                    size={16}
+                    className={`${styles.moreOptionsChevron} ${
+                      moreOptionsOpen ? styles.moreOptionsChevronOpen : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {moreOptionsOpen && (
+                  <div id="create-more-options-panel" className={styles.moreOptionsBody}>
+                    {!showDescription && !roomDescription ? (
+                      <div className={styles.addDescriptionRow}>
+                        <button
+                          type="button"
+                          className={styles.addDescriptionBtn}
+                          onClick={() => setShowDescription(true)}
+                        >
+                          <IconPlus size={14} />
+                          <span>Add room description (optional)</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className={styles.descriptionContainer}>
+                        <div className={styles.descriptionHeader}>
+                          <Text size="sm" fw={500} c="var(--text-primary)">
+                            Description
+                          </Text>
+                          <button
+                            type="button"
+                            className={styles.removeDescriptionBtn}
+                            onClick={() => {
+                              setRoomDescription("");
+                              setShowDescription(false);
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <Textarea
+                          placeholder="e.g. Watching movies, videos, and music together"
+                          value={roomDescription}
+                          onChange={(e) => setRoomDescription(e.target.value)}
+                          maxLength={500}
+                          size="md"
+                          minRows={2}
+                          maxRows={4}
+                          autosize
+                          autoFocus
+                        />
+                      </div>
+                    )}
+
+                    {/* Participant Capacity Slider */}
+                    <div className={styles.capacityContainer}>
+                      <div className={styles.capacityHeader}>
+                        <div>
+                          <Text size="sm" fw={500} c="var(--text-primary)">
+                            Participant Capacity
+                            {uiConstraints.planLabel ? (
+                              <Text span size="xs" c="dimmed" ml={6}>
+                                ({uiConstraints.planLabel})
+                              </Text>
+                            ) : null}
+                          </Text>
+                          <Text size="xs" c="dimmed">
+                            Maximum simultaneous members ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
+                          </Text>
+                        </div>
+                        <span className={styles.capacityValueBadge}>
+                          {maxParticipants} {maxParticipants === 1 ? "member" : "members"}
+                        </span>
+                      </div>
+                      <Slider
+                        value={maxParticipants}
+                        onChange={setMaxParticipants}
+                        min={DOMAIN_CAPACITY_MIN}
+                        max={uiConstraints.capacityMax}
+                        step={1}
+                        marks={[
+                          { value: DOMAIN_CAPACITY_MIN, label: String(DOMAIN_CAPACITY_MIN) },
+                          ...(uiConstraints.capacityMax > 5
+                            ? [{ value: Math.round(uiConstraints.capacityMax / 2), label: String(Math.round(uiConstraints.capacityMax / 2)) }]
+                            : []),
+                          { value: uiConstraints.capacityMax, label: `${uiConstraints.capacityMax} (Max)` },
+                        ]}
+                        color="violet"
+                        size="md"
+                        mb="xs"
+                        disabled={entitlementLoading}
+                        aria-label="Room participant capacity"
+                      />
+                    </div>
+
+                    <div className={styles.togglesList}>
+                      <div className={styles.settingCard}>
+                        <div className={styles.settingMeta}>
+                          <span className={styles.settingLabel}>Keep room permanent</span>
+                          <span className={styles.settingDescription}>
+                            Keep this room open indefinitely without automatic expiration.
+                          </span>
+                        </div>
+                        <Tooltip
+                          label="Your plan has no remaining permanent room slots."
+                          disabled={uiConstraints.permanentAvailable}
+                        >
+                          <Switch
+                            checked={isPermanent}
+                            onChange={(e) => {
+                              setIsPermanent(e.currentTarget.checked);
+                              if (error.toLowerCase().includes("permanent")) {
+                                setError("");
+                              }
+                            }}
+                            disabled={!uiConstraints.permanentAvailable}
+                            size="md"
+                            color="violet"
+                            withThumbIndicator={false}
+                            aria-label="Keep room permanent"
+                          />
+                        </Tooltip>
+                      </div>
+
+                      {!isPermanent && (
+                        <div className={styles.settingCard}>
+                          <div className={styles.settingMeta}>
+                            <span className={styles.settingLabel}>Session duration</span>
+                            <span className={styles.settingDescription}>
+                              Active duration for temporary rooms (1 to {uiConstraints.durationMax} hours).
+                            </span>
+                          </div>
+                          <NumberInput
+                            value={durationHours}
+                            onChange={(val) => setDurationHours(typeof val === "number" && val >= 1 ? val : 1)}
+                            min={1}
+                            max={uiConstraints.durationMax}
+                            allowDecimal={false}
+                            clampBehavior="strict"
+                            leftSection={<IconClock size={16} />}
+                            suffix=" hours"
+                            size="sm"
+                            disabled={entitlementLoading}
+                            styles={{
+                              root: { minWidth: 160, maxWidth: 200 },
+                              input: { fontWeight: 500 },
+                            }}
+                            aria-label="Session duration in hours"
+                          />
+                        </div>
+                      )}
+
+                      <div className={styles.settingCard}>
+                        <div className={styles.settingMeta}>
+                          <span className={styles.settingLabel}>Lock video controls</span>
+                          <span className={styles.settingDescription}>
+                            Only room hosts can play, pause, seek, or change video sources.
+                          </span>
+                        </div>
+                        <Switch
+                          checked={lock}
+                          onChange={(e) => setLock(e.currentTarget.checked)}
+                          size="md"
+                          color="violet"
+                          withThumbIndicator={false}
+                          aria-label="Lock video controls"
+                        />
+                      </div>
+
+                      <div className={styles.settingCard}>
+                        <div className={styles.settingMeta}>
+                          <span className={styles.settingLabel}>Turn off chat</span>
+                          <span className={styles.settingDescription}>
+                            Disable the text chat sidebar for all participants in this room.
+                          </span>
+                        </div>
+                        <Switch
+                          checked={isChatDisabled}
+                          onChange={(e) => setIsChatDisabled(e.currentTarget.checked)}
+                          size="md"
+                          color="violet"
+                          withThumbIndicator={false}
+                          aria-label="Turn off chat"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Cover Presets & Custom Upload */}
+                    <div>
+                      <Text size="sm" fw={500} mb={8} c="var(--text-primary)">
+                        Cover Presets
+                      </Text>
+                      <div className={styles.presetsGrid}>
+                        {COVER_PRESETS.map((preset) => {
+                          const isSelected = selectedPreset === preset.id && !coverPhotoFile;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => handleSelectPreset(preset.id)}
+                              className={`${styles.presetTile} ${
+                                isSelected ? styles.presetTileActive : ""
+                              }`}
+                              aria-label={`Select ${preset.name} cover preset`}
+                            >
+                              <div
+                                className={styles.presetBanner}
+                                style={{ backgroundImage: `url(${preset.url})` }}
+                              />
+                              <div className={styles.presetLabelRow}>
+                                <span>{preset.name}</span>
+                                {isSelected && (
+                                  <IconCheck size={14} color="var(--color-violet, #8b5cf6)" />
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className={styles.coverContainer}>
+                      <Text size="sm" fw={500} c="var(--text-primary)">
+                        Custom Picture (optional)
+                      </Text>
                       <div className={styles.coverHeaderRow}>
                         <div className={styles.coverPreview}>
                           {coverPreview ? (
@@ -956,70 +1030,12 @@ export const Create = () => {
                       </div>
                     </div>
                   </div>
-
-                  {/* Live Room Card Preview */}
-                  <div className={styles.livePreviewWrapper}>
-                    <div className={styles.livePreviewHeader}>
-                      <span>Live Card Preview</span>
-                      <Text size="xs" c="dimmed">
-                        As seen on home and room directory
-                      </Text>
-                    </div>
-                    <div className={styles.previewCard}>
-                      <div
-                        className={styles.previewBanner}
-                        style={
-                          activeCoverUrl
-                            ? { backgroundImage: `url(${activeCoverUrl})` }
-                            : undefined
-                        }
-                      >
-                        {!activeCoverUrl && (
-                          <div className={styles.coverPlaceholder}>
-                            <IconPhoto size={24} />
-                            <span>CoWatch Default Cover</span>
-                          </div>
-                        )}
-                      </div>
-                      <div className={styles.previewBody}>
-                        <div className={styles.previewTitle}>
-                          {roomTitle.trim() || "My Watch Party"}
-                        </div>
-                        <div className={styles.previewDesc}>
-                          {roomDescription.trim() || "Watching movies, videos, and music together."}
-                        </div>
-                        <div className={styles.previewBadges}>
-                          <span className={styles.previewBadge}>
-                            <IconUsers size={12} /> {maxParticipants} max
-                          </span>
-                          <span className={styles.previewBadge}>
-                            <IconClock size={12} /> {isPermanent ? "Permanent" : `${durationHours}h session`}
-                          </span>
-                          <span className={styles.previewBadge}>
-                            <IconShieldCheck size={12} /> Protected
-                          </span>
-                          {lock && (
-                            <span className={styles.previewBadge}>
-                              <IconLock size={12} /> Locked
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
-          </div>
 
-          {/* Action Row */}
-          <div className={styles.actionsRow}>
-            <div className={styles.actionsRowMeta}>
-              <Text size="xs" c="dimmed">
-                Room settings can be adjusted in My Rooms when no session is active.
-              </Text>
-            </div>
-            <div className={styles.actionsRowButtons}>
+            {/* Primary Create Room Action */}
+            <div className={styles.cardFooter}>
               <Button
                 type="button"
                 variant="default"
@@ -1047,8 +1063,8 @@ export const Create = () => {
                 Create Room
               </Button>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   );
