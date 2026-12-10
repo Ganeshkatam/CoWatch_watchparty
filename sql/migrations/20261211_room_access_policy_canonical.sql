@@ -60,6 +60,66 @@ ALTER TABLE public.room_admissions
   ADD CONSTRAINT room_admissions_admission_method_check
   CHECK (admission_method IN ('open', 'passcode', 'invite', 'host'));
 
+DROP FUNCTION IF EXISTS public.create_room_authoritative(uuid, text, text, text, text, text, text, text, text, boolean, timestamp with time zone, integer);
+DROP FUNCTION IF EXISTS public.create_room_authoritative(uuid, uuid, text, text, text, text, text, text, text, boolean, timestamp with time zone, integer, text, text);
+DROP FUNCTION IF EXISTS public.update_room_metadata_authoritative(uuid, text, text, text, boolean, text, text, text, text, boolean);
+DROP FUNCTION IF EXISTS public.update_room_metadata_authoritative(uuid, uuid, text, text, boolean, text, text, text, text, boolean);
+
+CREATE OR REPLACE FUNCTION public.create_room_authoritative(
+  p_account_id uuid,
+  p_room_id text,
+  p_room_kind text,
+  p_room_title text,
+  p_room_description text,
+  p_passcode_hash text,
+  p_owner_passcode text,
+  p_passcode_fingerprint text,
+  p_cover_photo text,
+  p_is_chat_disabled boolean,
+  p_expires_at timestamp with time zone,
+  p_requested_participants integer DEFAULT NULL::integer,
+  p_joining_id text DEFAULT NULL::text,
+  p_legacy_room_id text DEFAULT NULL::text,
+  p_access_policy text DEFAULT 'passcode'::text
+)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_uuid uuid;
+BEGIN
+  IF p_room_id IS NULL OR trim(p_room_id) = '' THEN
+    RAISE EXCEPTION 'ROOM_ID_REQUIRED';
+  END IF;
+
+  IF p_room_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    v_uuid := p_room_id::uuid;
+  ELSE
+    v_uuid := gen_random_uuid();
+  END IF;
+
+  RETURN public.create_room_authoritative(
+    p_account_id,
+    v_uuid,
+    p_room_kind,
+    p_room_title,
+    p_room_description,
+    p_passcode_hash,
+    p_owner_passcode,
+    p_passcode_fingerprint,
+    p_cover_photo,
+    p_is_chat_disabled,
+    p_expires_at,
+    p_requested_participants,
+    p_joining_id,
+    p_legacy_room_id,
+    p_access_policy
+  );
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.create_room_authoritative(
   p_account_id uuid,
   p_room_id uuid,

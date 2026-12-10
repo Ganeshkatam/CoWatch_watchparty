@@ -321,7 +321,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
 
         const createResult = await postgres.query(
           `SELECT public.create_room_authoritative(
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+            $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::text, $10::boolean, $11::timestamptz, $12::integer, $13::text, $14::text, $15::text
           ) AS result`,
           [
             decoded.uid,
