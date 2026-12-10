@@ -760,6 +760,7 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
   const [inviteModalOpened, setInviteModalOpened] = useState(false);
   const [stopModalOpened, setStopModalOpened] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   const [infoModalAction, setInfoModalAction] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -872,8 +873,26 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
   };
 
   const isPermanent = Boolean(room.isPermanent);
-  const urlPath = `/watch/${cleanPrimaryId}`;
-  const detailsPath = `/myrooms/${cleanPrimaryId}`;
+  const urlPath = `/watch/${encodeURIComponent(cleanPrimaryId)}`;
+  const detailsPath = `/myrooms/${encodeURIComponent(cleanPrimaryId)}`;
+
+  const handleStartSession = async () => {
+    if (isStarting || !cleanPrimaryId) return;
+    setIsStarting(true);
+    try {
+      await apiFetch("/startRoom", {
+        method: "POST",
+        requireAuth: true,
+        body: JSON.stringify({ roomId: cleanPrimaryId }),
+      });
+      history.push(urlPath);
+    } catch (e: unknown) {
+      const raw = e instanceof Error ? e.message : "Failed to start room session.";
+      const sanitized = sanitizeServerErrorMessage(raw);
+      showUserMessage({ ...USER_MESSAGES.GENERIC_ACTION_FAILED, message: sanitized });
+      setIsStarting(false);
+    }
+  };
 
   const renderPrimary = () => {
     if (isEnded) {
@@ -892,7 +911,9 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
         <Button
           size="xs"
           className={styles.primaryBtn}
-          onClick={() => history.push(`/join/${cleanPrimaryId}?user=host&start=waiting`)}
+          loading={isStarting}
+          disabled={isStarting}
+          onClick={handleStartSession}
           leftSection={<IconPlayerPlayFilled size={12} />}
         >
           Start Session

@@ -175,6 +175,8 @@ export const RoomDetails = () => {
   const [copiedRoomId, setCopiedRoomId] = useState(false);
   const [copiedJoiningCode, setCopiedJoiningCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   const [editModalOpened, setEditModalOpened] = useState(false);
   const [inviteModalOpened, setInviteModalOpened] = useState(false);
@@ -211,6 +213,7 @@ export const RoomDetails = () => {
     setRoom(null);
     setError(null);
     setRefreshError(null);
+    setStartError(null);
     setLoading(true);
   }, [roomId]);
 
@@ -407,10 +410,26 @@ export const RoomDetails = () => {
 
   const isOpenable = !isTerminalRoom(room);
   const primaryId = (room.roomId || "").replace(/^\//, "");
-  const urlPath = room.status === "inactive"
-    ? `/join/${primaryId}?user=host&start=waiting`
-    : `/watch/${primaryId}`;
+  const urlPath = `/watch/${encodeURIComponent(primaryId)}`;
   const statusConfig = getStatusConfig(room.status, room.isPermanent);
+
+  const handleStartSession = async () => {
+    if (!room || isStarting || !primaryId) return;
+    setIsStarting(true);
+    setStartError(null);
+    try {
+      await apiFetch("/startRoom", {
+        method: "POST",
+        requireAuth: true,
+        body: JSON.stringify({ roomId: primaryId }),
+      });
+      history.push(urlPath);
+    } catch (e: unknown) {
+      const raw = e instanceof Error ? e.message : "Failed to start room session.";
+      setStartError(sanitizeServerErrorMessage(raw));
+      setIsStarting(false);
+    }
+  };
 
   // Time remaining calculator
   const getExpiresIn = () => {
@@ -635,7 +654,9 @@ export const RoomDetails = () => {
               <Button
                 size="sm"
                 className={styles.primaryOpenBtn}
-                onClick={() => history.push(urlPath)}
+                loading={isStarting}
+                disabled={isStarting}
+                onClick={room.status === "inactive" ? handleStartSession : () => history.push(urlPath)}
                 leftSection={<IconPlayerPlayFilled size={15} />}
               >
                 {room.status === "inactive" ? "Start Session" : "Join Room"}
@@ -690,6 +711,19 @@ export const RoomDetails = () => {
           </div>
         </div>
       </section>
+
+      {startError && (
+        <Alert
+          color="red"
+          variant="light"
+          mb="md"
+          withCloseButton
+          onClose={() => setStartError(null)}
+          icon={<IconAlertTriangle size={16} />}
+        >
+          {startError}
+        </Alert>
+      )}
 
       {refreshError && (
         <Alert color="orange" variant="light" mb="md" icon={<IconAlertTriangle size={16} />}>
