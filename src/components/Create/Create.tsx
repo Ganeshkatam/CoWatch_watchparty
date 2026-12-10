@@ -66,8 +66,8 @@ interface RoomEntitlement {
 // These match the free plan ceiling so the form remains usable.
 // The server enforces the real limits independently.
 const DOMAIN_CAPACITY_MIN = 2;
-const FALLBACK_CAPACITY_MAX = 10;
-const FALLBACK_DURATION_MAX = 6;
+const FALLBACK_CAPACITY_MAX = 25;
+const FALLBACK_DURATION_MAX = 24;
 
 const COVER_PRESETS: CoverPreset[] = [
   {
@@ -108,7 +108,7 @@ export const Create = () => {
   const [roomTitle, setRoomTitle] = useState("My Watch Party");
   const [roomDescription, setRoomDescription] = useState("");
   const [showDescription, setShowDescription] = useState(false);
-  const [maxParticipants, setMaxParticipants] = useState<number>(10);
+  const [maxParticipants, setMaxParticipants] = useState<number>(FALLBACK_CAPACITY_MAX);
 
   // Entitlement state — three-state model:
   //   loading=true, data=null     => fetching
@@ -139,7 +139,7 @@ export const Create = () => {
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   // Duration is a plain integer (1..maxRoomDurationHours).
   // No discrete option set — the domain accepts any integer in that range.
-  const [durationHours, setDurationHours] = useState<number>(3);
+  const [durationHours, setDurationHours] = useState<number>(FALLBACK_DURATION_MAX);
 
   // Cover picture states
   const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
@@ -215,18 +215,35 @@ export const Create = () => {
       ? `${entitlement.planDisplayName} plan`
       : "";
 
-    return { capacityMax, durationMax, totalAvailable, watchAvailable, permanentAvailable, planLabel };
-  }, [entitlement]);
+    const isFreePlan =
+      !entitlementLoading &&
+      (entitlement === null || (entitlement.planId === "free" && !entitlement.hasOverrides));
 
-  // Clamp form state when entitlement arrives or tightens.
-  // Also corrects isPermanent if permanent rooms become unavailable.
+    return {
+      capacityMax,
+      durationMax,
+      totalAvailable,
+      watchAvailable,
+      permanentAvailable,
+      planLabel,
+      isFreePlan,
+    };
+  }, [entitlement, entitlementLoading]);
+
+  // Apply plan limits when entitlement arrives.
+  // Free users receive fixed plan limits; Premium users can customize up to their ceiling.
   useEffect(() => {
     if (!entitlement) return;
-    if (maxParticipants > entitlement.maxParticipantCapacity) {
+    if (entitlement.planId === "free" && !entitlement.hasOverrides) {
       setMaxParticipants(entitlement.maxParticipantCapacity);
-    }
-    if (durationHours > entitlement.maxRoomDurationHours) {
       setDurationHours(entitlement.maxRoomDurationHours);
+    } else {
+      if (maxParticipants > entitlement.maxParticipantCapacity) {
+        setMaxParticipants(entitlement.maxParticipantCapacity);
+      }
+      if (durationHours > entitlement.maxRoomDurationHours) {
+        setDurationHours(entitlement.maxRoomDurationHours);
+      }
     }
     if (isPermanent && entitlement.usagePermanentRooms >= entitlement.maxPermanentRooms) {
       setIsPermanent(false);
@@ -869,20 +886,25 @@ export const Create = () => {
                       </div>
                     )}
 
-                    {/* Participant Capacity Slider */}
+                    {/* Room Size (Premium-gated for Free plan) */}
                     <div className={styles.capacityContainer}>
                       <div className={styles.capacityHeader}>
                         <div>
-                          <Text size="sm" fw={500} c="var(--text-primary)">
-                            Room size
-                            {uiConstraints.planLabel ? (
-                              <Text span size="xs" c="dimmed" ml={6}>
-                                ({uiConstraints.planLabel})
-                              </Text>
-                            ) : null}
-                          </Text>
+                          <div className={styles.settingTitleRow}>
+                            <Text size="sm" fw={500} c="var(--text-primary)">
+                              Room size
+                            </Text>
+                            {uiConstraints.isFreePlan && (
+                              <span className={styles.proBadge}>
+                                <IconLock size={11} aria-hidden="true" />
+                                <span>PRO</span>
+                              </span>
+                            )}
+                          </div>
                           <Text size="xs" c="dimmed">
-                            How many people can join at once ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
+                            {uiConstraints.isFreePlan
+                              ? `Free plan includes up to ${uiConstraints.capacityMax} people.`
+                              : `How many people can join at once (${DOMAIN_CAPACITY_MIN} to ${uiConstraints.capacityMax}).`}
                           </Text>
                         </div>
                         <span className={styles.capacityValueBadge}>
@@ -905,9 +927,19 @@ export const Create = () => {
                         color="violet"
                         size="md"
                         mb="xs"
-                        disabled={entitlementLoading}
-                        aria-label="Room participant capacity"
+                        disabled={entitlementLoading || uiConstraints.isFreePlan}
+                        aria-label="Room size"
                       />
+                      {uiConstraints.isFreePlan && (
+                        <div className={styles.premiumGateNote}>
+                          <span>
+                            Free plan limit: fixed at {uiConstraints.capacityMax} people. Premium unlocks larger rooms up to 100.
+                          </span>
+                          <Link to="/support" className={styles.upgradeLink}>
+                            Upgrade to Premium
+                          </Link>
+                        </div>
+                      )}
                     </div>
 
                     <div className={styles.togglesList}>
@@ -940,30 +972,52 @@ export const Create = () => {
                       </div>
 
                       {!isPermanent && (
-                        <div className={styles.settingCard}>
-                          <div className={styles.settingMeta}>
-                            <span className={styles.settingLabel}>Room duration</span>
-                            <span className={styles.settingDescription}>
-                              How long this room stays open (1 to {uiConstraints.durationMax} hours).
-                            </span>
+                        <div className={styles.settingCardColumn}>
+                          <div className={styles.settingCardTop}>
+                            <div className={styles.settingMeta}>
+                              <div className={styles.settingTitleRow}>
+                                <span className={styles.settingLabel}>Room duration</span>
+                                {uiConstraints.isFreePlan && (
+                                  <span className={styles.proBadge}>
+                                    <IconLock size={11} aria-hidden="true" />
+                                    <span>PRO</span>
+                                  </span>
+                                )}
+                              </div>
+                              <span className={styles.settingDescription}>
+                                {uiConstraints.isFreePlan
+                                  ? `Free plan rooms stay open for ${uiConstraints.durationMax} hours.`
+                                  : `How long this room stays open (1 to ${uiConstraints.durationMax} hours).`}
+                              </span>
+                            </div>
+                            <NumberInput
+                              value={durationHours}
+                              onChange={(val) => setDurationHours(typeof val === "number" && val >= 1 ? val : 1)}
+                              min={1}
+                              max={uiConstraints.durationMax}
+                              allowDecimal={false}
+                              clampBehavior="strict"
+                              leftSection={<IconClock size={16} />}
+                              suffix=" hours"
+                              size="sm"
+                              disabled={entitlementLoading || uiConstraints.isFreePlan}
+                              styles={{
+                                root: { minWidth: 160, maxWidth: 200 },
+                                input: { fontWeight: 500 },
+                              }}
+                              aria-label="Room duration in hours"
+                            />
                           </div>
-                          <NumberInput
-                            value={durationHours}
-                            onChange={(val) => setDurationHours(typeof val === "number" && val >= 1 ? val : 1)}
-                            min={1}
-                            max={uiConstraints.durationMax}
-                            allowDecimal={false}
-                            clampBehavior="strict"
-                            leftSection={<IconClock size={16} />}
-                            suffix=" hours"
-                            size="sm"
-                            disabled={entitlementLoading}
-                            styles={{
-                              root: { minWidth: 160, maxWidth: 200 },
-                              input: { fontWeight: 500 },
-                            }}
-                            aria-label="Session duration in hours"
-                          />
+                          {uiConstraints.isFreePlan && (
+                            <div className={styles.premiumGateNote}>
+                              <span>
+                                Free plan limit: fixed {uiConstraints.durationMax}-hour duration. Premium unlocks custom durations up to 72 hours.
+                              </span>
+                              <Link to="/support" className={styles.upgradeLink}>
+                                Upgrade to Premium
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       )}
 

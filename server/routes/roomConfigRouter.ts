@@ -230,7 +230,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
     const entRow = await postgres.query(
-      `SELECT max_participant_capacity, max_room_duration_hours
+      `SELECT plan_id, has_overrides, max_participant_capacity, max_room_duration_hours
        FROM public.resolve_account_entitlement($1)`,
       [decoded.uid]
     );
@@ -243,6 +243,9 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       });
       return;
     }
+    const planId = typeof entRow.rows[0].plan_id === "string" ? entRow.rows[0].plan_id : undefined;
+    const hasOverrides = Boolean(entRow.rows[0].has_overrides);
+    const isFreePlan = planId === "free" && !hasOverrides;
     const planCapacityCeiling = Number(entRow.rows[0].max_participant_capacity);
     const planDurationCeiling = Number(entRow.rows[0].max_room_duration_hours);
     if (!Number.isFinite(planCapacityCeiling) || !Number.isFinite(planDurationCeiling)) {
@@ -257,6 +260,15 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       if (!Number.isInteger(parsedCapacity) || parsedCapacity < 2 || parsedCapacity > planCapacityCeiling) {
         res.status(400).json({
           error: `Participant capacity must be an integer between 2 and ${planCapacityCeiling}.`,
+        });
+        return;
+      }
+      if (isFreePlan && parsedCapacity !== planCapacityCeiling) {
+        res.status(403).json({
+          error: {
+            code: "PREMIUM_REQUIRED",
+            message: "Custom room size requires a Premium plan.",
+          },
         });
         return;
       }
@@ -285,11 +297,26 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     const isPermanent = Boolean(req.body?.isPermanent);
     const roomKind = isPermanent ? "permanent" : "watch";
     const now = new Date();
-    let requestedDurationHours = Math.min(3, planDurationCeiling);
-    if (typeof req.body?.durationHours === "number" && req.body.durationHours > 0) {
-      requestedDurationHours = Math.min(Math.max(1, Math.floor(req.body.durationHours)), planDurationCeiling);
-    } else if (typeof req.body?.sessionTimeHours === "number" && req.body.sessionTimeHours > 0) {
-      requestedDurationHours = Math.min(Math.max(1, Math.floor(req.body.sessionTimeHours)), planDurationCeiling);
+    const rawDuration = req.body?.durationHours ?? req.body?.sessionTimeHours;
+    let requestedDurationHours = isFreePlan ? planDurationCeiling : Math.min(3, planDurationCeiling);
+    if (!isPermanent && rawDuration !== undefined && rawDuration !== null) {
+      const parsedDuration = Number(rawDuration);
+      if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > planDurationCeiling) {
+        res.status(400).json({
+          error: `Room duration must be an integer between 1 and ${planDurationCeiling} hours.`,
+        });
+        return;
+      }
+      if (isFreePlan && parsedDuration !== planDurationCeiling) {
+        res.status(403).json({
+          error: {
+            code: "PREMIUM_REQUIRED",
+            message: "Custom room duration requires a Premium plan.",
+          },
+        });
+        return;
+      }
+      requestedDurationHours = parsedDuration;
     }
     const expiresAt = isPermanent ? null : new Date(now.getTime() + requestedDurationHours * 60 * 60 * 1000);
     let createdRoomId: string | undefined;

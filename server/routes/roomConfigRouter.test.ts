@@ -351,6 +351,78 @@ async function runRoomConfigRouterTests() {
       createdMemRoom?.isChatDisabled === true &&
       createdMemRoom?.status === "inactive");
 
+    // Free vs Premium tier gating & manipulated payload rejection
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
+      }
+      if (sql.includes("passcode_fingerprint = $1")) {
+        return { rows: [] };
+      }
+      if (sql.includes("create_room_authoritative")) {
+        return { rows: [{ result: "free-room-name" }] };
+      }
+      return { rows: [] };
+    };
+
+    const freeCustomCap = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Custom Cap",
+      passcode: "free1111",
+      maxParticipants: 10,
+      durationHours: 24,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 403 PREMIUM_REQUIRED when free user sends custom maxParticipants",
+      freeCustomCap.status === 403 && freeCustomCap.json?.error?.code === "PREMIUM_REQUIRED");
+
+    const freeCustomDuration = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Custom Dur",
+      passcode: "free2222",
+      maxParticipants: 25,
+      durationHours: 12,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 403 PREMIUM_REQUIRED when free user sends custom durationHours",
+      freeCustomDuration.status === 403 && freeCustomDuration.json?.error?.code === "PREMIUM_REQUIRED");
+
+    const freeValidFixed = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Fixed Room",
+      passcode: "free3333",
+      maxParticipants: 25,
+      durationHours: 24,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 200 when free user uses fixed plan limits",
+      freeValidFixed.status === 200 && freeValidFixed.json?.name === "test-room-name");
+
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ plan_id: "premium", has_overrides: false, max_participant_capacity: 100, max_room_duration_hours: 72 }] };
+      }
+      if (sql.includes("passcode_fingerprint = $1")) {
+        return { rows: [] };
+      }
+      if (sql.includes("create_room_authoritative")) {
+        return { rows: [{ result: "prem-room-name" }] };
+      }
+      return { rows: [] };
+    };
+
+    const premDurationExceeded = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Prem Over Dur",
+      passcode: "prem1111",
+      maxParticipants: 60,
+      durationHours: 99,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 400 when premium durationHours exceeds ceiling",
+      premDurationExceeded.status === 400);
+
+    const premValidCustom = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Prem Custom Room",
+      passcode: "prem2222",
+      maxParticipants: 60,
+      durationHours: 48,
+    }, { Authorization: "Bearer token-alice" });
+    test("POST /createRoom: 200 when premium user customizes capacity and duration within limits",
+      premValidCustom.status === 200 && premValidCustom.json?.name === "test-room-name");
+
     // =========================================================================
     // 4. POST /updateRoomCover
     // =========================================================================

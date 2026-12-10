@@ -533,6 +533,78 @@
   border-color: var(--border-strong);
 }
 
+.settingCardColumn {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.15s ease;
+}
+
+.settingCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settingTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.proBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--color-violet);
+}
+
+.premiumGateNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.upgradeLink {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-violet);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.upgradeLink:hover {
+  text-decoration: underline;
+}
+
+.upgradeLink:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .settingMeta {
   display: flex;
   flex-direction: column;
@@ -737,7 +809,8 @@
     flex: 1;
   }
 
-  .settingCard {
+  .settingCard,
+  .settingCardTop {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
