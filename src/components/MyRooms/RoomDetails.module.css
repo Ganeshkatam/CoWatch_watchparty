@@ -356,10 +356,71 @@
   flex-shrink: 0;
 }
 
+/* Room Information + QR Side-by-Side Layout */
+.infoWithQr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 172px;
+  gap: 24px;
+  align-items: start;
+}
+
+.qrColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 172px;
+}
+
+.qrBox {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  padding: 14px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.qrUnavailable {
+  width: 140px;
+  height: 140px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
+.qrCaption {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: 0.2px;
+  text-align: center;
+}
+
+.qrActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.qrActions > button {
+  flex: 1 1 auto;
+}
+
 /* Room Information Rows */
 .infoList {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .infoRow {
@@ -787,6 +848,19 @@
   .heroActions {
     justify-content: flex-start;
   }
+
+  .infoWithQr {
+    grid-template-columns: minmax(0, 1fr) 154px;
+    gap: 18px;
+  }
+
+  .qrColumn {
+    width: 154px;
+  }
+
+  .qrBox {
+    padding: 12px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -823,6 +897,20 @@
   .card {
     padding: 16px 14px;
     border-radius: 14px;
+  }
+
+  .infoWithQr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 18px;
+  }
+
+  .infoList {
+    width: 100%;
+  }
+
+  .qrColumn {
+    width: 172px;
   }
 
   .infoRow {

@@ -40,6 +40,8 @@ import {
   IconTrash,
   IconUserPlus,
   IconRefresh,
+  IconDownload,
+  IconShare,
 } from "@tabler/icons-react";
 import { getRoomUrl, isTerminalRoom, apiFetch } from "../../utils/utils";
 import { formatJoiningCodeForDisplay } from "../../utils/roomIdentifier";
@@ -48,6 +50,7 @@ import styles from "./RoomDetails.module.css";
 import { EditRoomModal } from "./RoomCard";
 import { InviteModal } from "../Modal/InviteModal";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
+import QRCode from "react-qr-code";
 import { sanitizeServerErrorMessage } from "../../utils/userMessages";
 interface LifecycleEvent {
   id: string;
@@ -188,6 +191,7 @@ export const RoomDetails = () => {
   const isFetchingRef = useRef(false);
   const queuedRefreshRef = useRef(false);
   const requestGenRef = useRef(0);
+  const qrFrameRef = useRef<HTMLDivElement>(null);
   const copyTimersRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -424,6 +428,62 @@ export const RoomDetails = () => {
   };
 
   const expiresInText = getExpiresIn();
+
+  const shareTarget = (room.joiningId || room.roomId || "").replace(/^\//, "").trim();
+  const shareUrl = shareTarget ? getRoomUrl(shareTarget) : "";
+
+  const handleDownloadQr = () => {
+    const svg = qrFrameRef.current?.querySelector("svg") as SVGSVGElement | null;
+    if (!svg || !shareTarget) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+
+    const slug = (room.roomTitle || shareTarget)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || shareTarget;
+
+    img.onload = () => {
+      canvas.width = 400;
+      canvas.height = 400;
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 20, 20, 360, 360);
+        const a = document.createElement("a");
+        a.download = `cowatch-${slug}-qr.png`;
+        a.href = canvas.toDataURL("image/png");
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      URL.revokeObjectURL(blobUrl);
+    };
+
+    img.src = blobUrl;
+  };
+
+  const handleShareRoom = async () => {
+    if (!shareUrl) return;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: room.roomTitle || "CoWatch Room",
+          text: "Join my CoWatch watch party",
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    handleCopyUrl();
+  };
 
   const isPasscodeProtected = room.accessPolicy ? room.accessPolicy === "passcode" : Boolean(room.isPasscodeProtected);
   const createdDateText = new Date(room.creationTime).toLocaleDateString(undefined, {
@@ -662,167 +722,210 @@ export const RoomDetails = () => {
               )}
             </div>
 
-            <div className={styles.infoList}>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Description</span>
-                <div className={styles.infoValue}>
-                  {room.roomDescription ? (
-                    <span className={styles.infoText}>{room.roomDescription}</span>
-                  ) : (
-                    <span className={styles.infoMuted}>No description added yet.</span>
-                  )}
-                </div>
-              </div>
-
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Room ID</span>
-                <div className={styles.infoValue}>
-                  <span className={styles.codeBadge}>{room.roomId}</span>
-                  <Tooltip label={copiedRoomId ? "Copied!" : "Copy room ID"} withArrow>
-                    <ActionIcon
-                      size="sm"
-                      variant="subtle"
-                      color={copiedRoomId ? "green" : "gray"}
-                      onClick={handleCopyRoomId}
-                      aria-label="Copy Room ID"
-                    >
-                      {copiedRoomId ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                    </ActionIcon>
-                  </Tooltip>
-                </div>
-              </div>
-
-              {room.joiningId && (
+            <div className={styles.infoWithQr}>
+              <div className={styles.infoList}>
                 <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>Room Code</span>
+                  <span className={styles.infoLabel}>Description</span>
                   <div className={styles.infoValue}>
-                    <span className={styles.codeBadge}>{formatJoiningCodeForDisplay(room.joiningId)}</span>
-                    <Tooltip label={copiedJoiningCode ? "Copied!" : "Copy Joining Code"} withArrow>
+                    {room.roomDescription ? (
+                      <span className={styles.infoText}>{room.roomDescription}</span>
+                    ) : (
+                      <span className={styles.infoMuted}>No description added yet.</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Room ID</span>
+                  <div className={styles.infoValue}>
+                    <span className={styles.codeBadge}>{room.roomId}</span>
+                    <Tooltip label={copiedRoomId ? "Copied!" : "Copy room ID"} withArrow>
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color={copiedJoiningCode ? "green" : "gray"}
-                        onClick={handleCopyJoiningCode}
-                        aria-label="Copy Joining Code"
+                        color={copiedRoomId ? "green" : "gray"}
+                        onClick={handleCopyRoomId}
+                        aria-label="Copy Room ID"
                       >
-                        {copiedJoiningCode ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        {copiedRoomId ? <IconCheck size={14} /> : <IconCopy size={14} />}
                       </ActionIcon>
                     </Tooltip>
                   </div>
                 </div>
-              )}
 
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Room URL</span>
-                <div className={styles.infoValue}>
-                  <Tooltip label={copiedUrl ? "Copied to clipboard!" : "Click to copy room link"} withArrow>
-                    <button
-                      type="button"
-                      className={styles.inlineUrlBtn}
-                      onClick={handleCopyUrl}
-                      aria-label="Copy room invite link"
-                    >
-                      <span className={styles.inlineUrlText}>{window.location.origin}{urlPath}</span>
-                      {copiedUrl ? <IconCheck size={14} color="var(--color-success)" /> : <IconCopy size={14} />}
-                    </button>
-                  </Tooltip>
-                  <Tooltip label="Open room link" withArrow>
-                    <ActionIcon
-                      size="sm"
-                      variant="subtle"
-                      color="violet"
-                      onClick={() => history.push(urlPath)}
-                      aria-label="Open room link"
-                    >
-                      <IconExternalLink size={14} />
-                    </ActionIcon>
-                  </Tooltip>
-                </div>
-              </div>
-
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Access & Passcode</span>
-                <div className={styles.infoValue}>
-                  {isRoomEnded ? (
-                    <Badge color="gray" variant="light" size="sm" radius="md">
-                      Unavailable (Room Ended)
-                    </Badge>
-                  ) : isPasscodeProtected ? (
-                    currentPasscode ? (
-                      <Group gap={6} align="center">
-                        <span
-                          className={styles.passcodeText}
-                          style={{
-                            fontFamily: showPassword ? "inherit" : "monospace",
-                            letterSpacing: showPassword ? "normal" : "2px",
-                          }}
+                {room.joiningId && (
+                  <div className={styles.infoRow}>
+                    <span className={styles.infoLabel}>Room Code</span>
+                    <div className={styles.infoValue}>
+                      <span className={styles.codeBadge}>{formatJoiningCodeForDisplay(room.joiningId)}</span>
+                      <Tooltip label={copiedJoiningCode ? "Copied!" : "Copy Joining Code"} withArrow>
+                        <ActionIcon
+                          size="sm"
+                          variant="subtle"
+                          color={copiedJoiningCode ? "green" : "gray"}
+                          onClick={handleCopyJoiningCode}
+                          aria-label="Copy Joining Code"
                         >
-                          {showPassword ? currentPasscode : "••••••••"}
-                        </span>
-                        <Tooltip label={showPassword ? "Hide passcode" : "Show passcode"} withArrow>
-                          <ActionIcon
-                            size="sm"
-                            variant="subtle"
-                            color="gray"
-                            onClick={() => setShowPassword(!showPassword)}
-                            aria-label="Toggle password visibility"
-                          >
-                            {showPassword ? <IconEyeOff size={14} /> : <IconEye size={14} />}
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label={copiedPassword ? "Copied!" : "Copy passcode"} withArrow>
-                          <ActionIcon
-                            size="sm"
-                            variant="subtle"
-                            color={copiedPassword ? "green" : "gray"}
-                            onClick={handleCopyPassword}
-                            aria-label="Copy password"
-                          >
-                            {copiedPassword ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                          </ActionIcon>
-                        </Tooltip>
-                        <Badge color="violet" variant="light" size="sm" radius="md">
-                          Private
-                        </Badge>
-                      </Group>
-                    ) : (
-                      <Badge color="violet" variant="light" size="sm" radius="md" leftSection={<IconLock size={12} />}>
-                        Private (Passcode Protected)
+                          {copiedJoiningCode ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        </ActionIcon>
+                      </Tooltip>
+                    </div>
+                  </div>
+                )}
+
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Room URL</span>
+                  <div className={styles.infoValue}>
+                    <Tooltip label={copiedUrl ? "Copied to clipboard!" : "Click to copy room link"} withArrow>
+                      <button
+                        type="button"
+                        className={styles.inlineUrlBtn}
+                        onClick={handleCopyUrl}
+                        aria-label="Copy room invite link"
+                      >
+                        <span className={styles.inlineUrlText}>{shareUrl || `${window.location.origin}${urlPath}`}</span>
+                        {copiedUrl ? <IconCheck size={14} color="var(--color-success)" /> : <IconCopy size={14} />}
+                      </button>
+                    </Tooltip>
+                    <Tooltip label="Open room link" withArrow>
+                      <ActionIcon
+                        size="sm"
+                        variant="subtle"
+                        color="violet"
+                        onClick={() => history.push(urlPath)}
+                        aria-label="Open room link"
+                      >
+                        <IconExternalLink size={14} />
+                      </ActionIcon>
+                    </Tooltip>
+                  </div>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Access & Passcode</span>
+                  <div className={styles.infoValue}>
+                    {isRoomEnded ? (
+                      <Badge color="gray" variant="light" size="sm" radius="md">
+                        Unavailable (Room Ended)
                       </Badge>
-                    )
-                  ) : (
-                    <Badge color="gray" variant="light" size="sm" radius="md" leftSection={<IconLockOpen size={12} />}>
-                      Open Room (No Passcode)
+                    ) : isPasscodeProtected ? (
+                      currentPasscode ? (
+                        <Group gap={6} align="center">
+                          <span
+                            className={styles.passcodeText}
+                            style={{
+                              fontFamily: showPassword ? "inherit" : "monospace",
+                              letterSpacing: showPassword ? "normal" : "2px",
+                            }}
+                          >
+                            {showPassword ? currentPasscode : "••••••••"}
+                          </span>
+                          <Tooltip label={showPassword ? "Hide passcode" : "Show passcode"} withArrow>
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color="gray"
+                              onClick={() => setShowPassword(!showPassword)}
+                              aria-label="Toggle password visibility"
+                            >
+                              {showPassword ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label={copiedPassword ? "Copied!" : "Copy passcode"} withArrow>
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color={copiedPassword ? "green" : "gray"}
+                              onClick={handleCopyPassword}
+                              aria-label="Copy password"
+                            >
+                              {copiedPassword ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                            </ActionIcon>
+                          </Tooltip>
+                          <Badge color="violet" variant="light" size="sm" radius="md">
+                            Private
+                          </Badge>
+                        </Group>
+                      ) : (
+                        <Badge color="violet" variant="light" size="sm" radius="md" leftSection={<IconLock size={12} />}>
+                          Private (Passcode Protected)
+                        </Badge>
+                      )
+                    ) : (
+                      <Badge color="gray" variant="light" size="sm" radius="md" leftSection={<IconLockOpen size={12} />}>
+                        Open Room (No Passcode)
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Controls & Chat</span>
+                  <div className={styles.infoValue}>
+                    <Badge
+                      color={room.isChatDisabled ? "gray" : "green"}
+                      variant="light"
+                      size="sm"
+                      radius="md"
+                    >
+                      Chat: {room.isChatDisabled ? "Off" : "On"}
                     </Badge>
-                  )}
+                    <Badge
+                      color="violet"
+                      variant="light"
+                      size="sm"
+                      radius="md"
+                      leftSection={<IconShieldCheck size={12} />}
+                    >
+                      Controls: Host Only
+                    </Badge>
+                    {room.isSubRoom && (
+                      <Badge color="gray" variant="outline" size="sm" radius="md">
+                        Sub-Room
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Controls & Chat</span>
-                <div className={styles.infoValue}>
-                  <Badge
-                    color={room.isChatDisabled ? "gray" : "green"}
-                    variant="light"
-                    size="sm"
-                    radius="md"
-                  >
-                    Chat: {room.isChatDisabled ? "Off" : "On"}
-                  </Badge>
-                  <Badge
-                    color="violet"
-                    variant="light"
-                    size="sm"
-                    radius="md"
-                    leftSection={<IconShieldCheck size={12} />}
-                  >
-                    Controls: Host Only
-                  </Badge>
-                  {room.isSubRoom && (
-                    <Badge color="gray" variant="outline" size="sm" radius="md">
-                      Sub-Room
-                    </Badge>
+              <div className={styles.qrColumn}>
+                <div className={styles.qrBox} ref={qrFrameRef}>
+                  {shareUrl ? (
+                    <QRCode
+                      value={shareUrl}
+                      size={140}
+                      bgColor="#ffffff"
+                      fgColor="#000000"
+                      style={{ width: "100%", height: "auto", display: "block" }}
+                    />
+                  ) : (
+                    <div className={styles.qrUnavailable} role="status">
+                      QR unavailable
+                    </div>
                   )}
+                  <span className={styles.qrCaption}>Scan to join</span>
+                </div>
+                <div className={styles.qrActions}>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    color="violet"
+                    onClick={handleDownloadQr}
+                    disabled={!shareUrl}
+                    leftSection={<IconDownload size={13} />}
+                  >
+                    Download
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    className={styles.secondaryActionBtn}
+                    onClick={handleShareRoom}
+                    disabled={!shareUrl}
+                    leftSection={copiedUrl ? <IconCheck size={13} color="var(--color-success)" /> : <IconShare size={13} />}
+                  >
+                    {copiedUrl ? "Copied" : "Share"}
+                  </Button>
                 </div>
               </div>
             </div>
