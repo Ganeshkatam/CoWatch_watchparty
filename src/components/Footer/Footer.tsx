@@ -1,72 +1,41 @@
 import { Link } from "react-router-dom";
-import { Container, Group, Text } from "@mantine/core";
+import { Container } from "@mantine/core";
+import styles from "./Footer.module.css";
+
+const FOOTER_LINKS = [
+  { to: "/about", label: "About" },
+  { to: "/faq", label: "FAQ" },
+  { to: "/terms", label: "Terms" },
+  { to: "/privacy", label: "Privacy" },
+  { to: "/support", label: "Support" },
+  { to: "/community-guidelines", label: "Guidelines" },
+] as const;
 
 export const Footer = () => (
-  <div style={{ borderTop: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-app)" }}>
+  <footer className={styles.footer}>
     <Container size="xl" py="lg">
-      <Group justify="space-between" align="center" style={{ flexWrap: "wrap", gap: "20px" }}>
-
-        <Group gap="xs" align="center" style={{ flexWrap: "wrap" }}>
-          <div
-            style={{
-              textTransform: "uppercase",
-              fontWeight: 700,
-              fontSize: "18px",
-              lineHeight: "18px",
-              background: "linear-gradient(135deg, var(--color-teal), var(--color-blue))",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              color: "transparent",
-            }}
-          >
-            CoWatch
+      <div className={styles.inner}>
+        <div className={styles.brandBlock}>
+          <div className={styles.brandRow}>
+            <span className={styles.brandName}>CoWatch</span>
+            <span className={styles.copyright}>© {new Date().getFullYear()} CoWatch</span>
           </div>
-          <Text size="sm" c="dimmed">
-            © {new Date().getFullYear()} CoWatch. All rights reserved.
-          </Text>
-          <Text size="xs" c="dimmed" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <span>•</span>
+          <div className={styles.attribution}>
             <span>Designed and Developed by</span>
-            <Text
-              component={Link}
-              to="/creator"
-              inherit
-              style={{
-                fontWeight: 600,
-                color: "var(--color-violet, #8B5CF6)",
-                textDecoration: "none",
-              }}
-            >
+            <Link to="/creator" className={styles.creatorLink}>
               Ganesh Reddy Katam
-            </Text>
-          </Text>
-        </Group>
+            </Link>
+          </div>
+        </div>
 
-        <Group gap="md">
-          <Text component={Link} to="/creator" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            Creator
-          </Text>
-          <Text component={Link} to="/about" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            About
-          </Text>
-          <Text component={Link} to="/faq" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            FAQ
-          </Text>
-          <Text component={Link} to="/terms" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            Terms
-          </Text>
-          <Text component={Link} to="/privacy" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            Privacy
-          </Text>
-          <Text component={Link} to="/support" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            Support
-          </Text>
-          <Text component={Link} to="/community-guidelines" size="sm" c="dimmed" style={{ textDecoration: "none" }}>
-            Guidelines
-          </Text>
-        </Group>
-
-      </Group>
+        <nav className={styles.links} aria-label="Footer navigation">
+          {FOOTER_LINKS.map((item) => (
+            <Link key={item.to} to={item.to} className={styles.link}>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
     </Container>
-  </div>
+  </footer>
 );
