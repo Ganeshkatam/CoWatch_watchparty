@@ -263,15 +263,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
         });
         return;
       }
-      if (isFreePlan && parsedCapacity !== planCapacityCeiling) {
-        res.status(403).json({
-          error: {
-            code: "PREMIUM_REQUIRED",
-            message: "Custom room size requires a Premium plan.",
-          },
-        });
-        return;
-      }
       maxParticipants = parsedCapacity;
     }
 
@@ -298,7 +289,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     const roomKind = isPermanent ? "permanent" : "watch";
     const now = new Date();
     const rawDuration = req.body?.durationHours ?? req.body?.sessionTimeHours;
-    let requestedDurationHours = isFreePlan ? planDurationCeiling : Math.min(3, planDurationCeiling);
+    let requestedDurationHours = Math.min(3, planDurationCeiling);
     if (!isPermanent && rawDuration !== undefined && rawDuration !== null) {
       if (typeof rawDuration === "boolean") {
         res.status(400).json({
@@ -310,15 +301,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > planDurationCeiling) {
         res.status(400).json({
           error: `Room duration must be an integer between 1 and ${planDurationCeiling} hours.`,
-        });
-        return;
-      }
-      if (isFreePlan && parsedDuration !== planDurationCeiling) {
-        res.status(403).json({
-          error: {
-            code: "PREMIUM_REQUIRED",
-            message: "Custom room duration requires a Premium plan.",
-          },
         });
         return;
       }

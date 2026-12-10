@@ -351,10 +351,10 @@ async function runRoomConfigRouterTests() {
       createdMemRoom?.isChatDisabled === true &&
       createdMemRoom?.status === "inactive");
 
-    // Free vs Premium tier gating & manipulated payload rejection
+    // Free (max 4 people, max 4 hours, customizable) vs Premium (max 100 people, max 72 hours)
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
-        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
+        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 4, max_room_duration_hours: 4 }] };
       }
       if (sql.includes("passcode_fingerprint = $1")) {
         return { rows: [] };
@@ -365,32 +365,32 @@ async function runRoomConfigRouterTests() {
       return { rows: [] };
     };
 
-    const freeCustomCap = await makeRequest("POST", "/createRoom", {
-      roomTitle: "Free Custom Cap",
+    const freeOverCap = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Over Cap",
       passcode: "free1111",
-      maxParticipants: 10,
-      durationHours: 24,
+      maxParticipants: 5,
+      durationHours: 4,
     }, { Authorization: "Bearer token-alice" });
-    test("POST /createRoom: 403 PREMIUM_REQUIRED when free user sends custom maxParticipants",
-      freeCustomCap.status === 403 && freeCustomCap.json?.error?.code === "PREMIUM_REQUIRED");
+    test("POST /createRoom: 400 when free user exceeds max 4 participants",
+      freeOverCap.status === 400);
 
-    const freeCustomDuration = await makeRequest("POST", "/createRoom", {
-      roomTitle: "Free Custom Dur",
+    const freeOverDuration = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Over Dur",
       passcode: "free2222",
-      maxParticipants: 25,
-      durationHours: 12,
+      maxParticipants: 4,
+      durationHours: 5,
     }, { Authorization: "Bearer token-alice" });
-    test("POST /createRoom: 403 PREMIUM_REQUIRED when free user sends custom durationHours",
-      freeCustomDuration.status === 403 && freeCustomDuration.json?.error?.code === "PREMIUM_REQUIRED");
+    test("POST /createRoom: 400 when free user exceeds max 4 hours duration",
+      freeOverDuration.status === 400);
 
-    const freeValidFixed = await makeRequest("POST", "/createRoom", {
-      roomTitle: "Free Fixed Room",
+    const freeValidCustom = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Free Custom Room",
       passcode: "free3333",
-      maxParticipants: 25,
-      durationHours: 24,
+      maxParticipants: 3,
+      durationHours: 2,
     }, { Authorization: "Bearer token-alice" });
-    test("POST /createRoom: 200 when free user uses fixed plan limits",
-      freeValidFixed.status === 200 && freeValidFixed.json?.name === "test-room-name");
+    test("POST /createRoom: 200 when free user customizes capacity (3) and duration (2h) within 4/4 limits",
+      freeValidCustom.status === 200 && freeValidCustom.json?.name === "test-room-name");
 
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
@@ -426,7 +426,7 @@ async function runRoomConfigRouterTests() {
     // Forged client plan fields must be ignored; malformed duration rejected; RPC policy errors mapped
     customQueryHandler = async (sql) => {
       if (sql.includes("resolve_account_entitlement")) {
-        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 25, max_room_duration_hours: 24 }] };
+        return { rows: [{ plan_id: "free", has_overrides: false, max_participant_capacity: 4, max_room_duration_hours: 4 }] };
       }
       return { rows: [] };
     };
@@ -436,27 +436,27 @@ async function runRoomConfigRouterTests() {
       passcode: "forged11",
       isPremium: true,
       planId: "premium",
-      maxParticipants: 80,
-      durationHours: 48,
+      maxParticipants: 10,
+      durationHours: 12,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: ignores forged isPremium/planId and rejects > free ceiling",
       forgedPlanCreate.status === 400);
 
-    const forgedFreeCustom = await makeRequest("POST", "/createRoom", {
-      roomTitle: "Forged Plan Custom",
+    const forgedFreeDur = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Forged Plan Dur",
       passcode: "forged22",
       isPremium: true,
       planId: "premium",
-      maxParticipants: 10,
-      durationHours: 24,
+      maxParticipants: 4,
+      durationHours: 12,
     }, { Authorization: "Bearer token-alice" });
-    test("POST /createRoom: ignores forged isPremium/planId and rejects custom capacity with 403 PREMIUM_REQUIRED",
-      forgedFreeCustom.status === 403 && forgedFreeCustom.json?.error?.code === "PREMIUM_REQUIRED");
+    test("POST /createRoom: ignores forged isPremium/planId and rejects duration > 4h",
+      forgedFreeDur.status === 400);
 
     const boolDurationCreate = await makeRequest("POST", "/createRoom", {
       roomTitle: "Malformed Dur",
       passcode: "maldur11",
-      maxParticipants: 25,
+      maxParticipants: 4,
       durationHours: true,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: 400 on boolean durationHours",
@@ -465,7 +465,7 @@ async function runRoomConfigRouterTests() {
     const floatDurationCreate = await makeRequest("POST", "/createRoom", {
       roomTitle: "Float Dur",
       passcode: "maldur22",
-      maxParticipants: 25,
+      maxParticipants: 4,
       durationHours: 2.5,
     }, { Authorization: "Bearer token-alice" });
     test("POST /createRoom: 400 on fractional durationHours",

@@ -66,8 +66,8 @@ interface RoomEntitlement {
 // These match the free plan ceiling so the form remains usable.
 // The server enforces the real limits independently.
 const DOMAIN_CAPACITY_MIN = 2;
-const FALLBACK_CAPACITY_MAX = 25;
-const FALLBACK_DURATION_MAX = 24;
+const FALLBACK_CAPACITY_MAX = 4;
+const FALLBACK_DURATION_MAX = 4;
 
 const COVER_PRESETS: CoverPreset[] = [
   {
@@ -230,20 +230,14 @@ export const Create = () => {
     };
   }, [entitlement, entitlementLoading]);
 
-  // Apply plan limits when entitlement arrives.
-  // Free users receive fixed plan limits; Premium users can customize up to their ceiling.
+  // Clamp form state when entitlement arrives or tightens.
   useEffect(() => {
     if (!entitlement) return;
-    if (entitlement.planId === "free" && !entitlement.hasOverrides) {
+    if (maxParticipants > entitlement.maxParticipantCapacity) {
       setMaxParticipants(entitlement.maxParticipantCapacity);
+    }
+    if (durationHours > entitlement.maxRoomDurationHours) {
       setDurationHours(entitlement.maxRoomDurationHours);
-    } else {
-      if (maxParticipants > entitlement.maxParticipantCapacity) {
-        setMaxParticipants(entitlement.maxParticipantCapacity);
-      }
-      if (durationHours > entitlement.maxRoomDurationHours) {
-        setDurationHours(entitlement.maxRoomDurationHours);
-      }
     }
     if (isPermanent && entitlement.usagePermanentRooms >= entitlement.maxPermanentRooms) {
       setIsPermanent(false);
@@ -886,7 +880,7 @@ export const Create = () => {
                       </div>
                     )}
 
-                    {/* Room Size (Premium-gated for Free plan) */}
+                    {/* Room Size (Free: 2..4, Premium: up to 100) */}
                     <div className={styles.capacityContainer}>
                       <div className={styles.capacityHeader}>
                         <div>
@@ -894,17 +888,9 @@ export const Create = () => {
                             <Text size="sm" fw={500} c="var(--text-primary)">
                               Room size
                             </Text>
-                            {uiConstraints.isFreePlan && (
-                              <span className={styles.proBadge}>
-                                <IconLock size={11} aria-hidden="true" />
-                                <span>PRO</span>
-                              </span>
-                            )}
                           </div>
                           <Text size="xs" c="dimmed">
-                            {uiConstraints.isFreePlan
-                              ? `Free plan includes up to ${uiConstraints.capacityMax} people.`
-                              : `How many people can join at once (${DOMAIN_CAPACITY_MIN} to ${uiConstraints.capacityMax}).`}
+                            How many people can join at once ({DOMAIN_CAPACITY_MIN} to {uiConstraints.capacityMax}).
                           </Text>
                         </div>
                         <span className={styles.capacityValueBadge}>
@@ -927,13 +913,13 @@ export const Create = () => {
                         color="violet"
                         size="md"
                         mb="xs"
-                        disabled={entitlementLoading || uiConstraints.isFreePlan}
+                        disabled={entitlementLoading}
                         aria-label="Room size"
                       />
                       {uiConstraints.isFreePlan && (
                         <div className={styles.premiumGateNote}>
                           <span>
-                            Free plan limit: fixed at {uiConstraints.capacityMax} people. Premium unlocks larger rooms up to 100.
+                            Free plan allows up to {uiConstraints.capacityMax} people. Premium unlocks up to 100.
                           </span>
                           <Link to="/support" className={styles.upgradeLink}>
                             Upgrade to Premium
@@ -977,17 +963,9 @@ export const Create = () => {
                             <div className={styles.settingMeta}>
                               <div className={styles.settingTitleRow}>
                                 <span className={styles.settingLabel}>Room duration</span>
-                                {uiConstraints.isFreePlan && (
-                                  <span className={styles.proBadge}>
-                                    <IconLock size={11} aria-hidden="true" />
-                                    <span>PRO</span>
-                                  </span>
-                                )}
                               </div>
                               <span className={styles.settingDescription}>
-                                {uiConstraints.isFreePlan
-                                  ? `Free plan rooms stay open for ${uiConstraints.durationMax} hours.`
-                                  : `How long this room stays open (1 to ${uiConstraints.durationMax} hours).`}
+                                How long this room stays open (1 to {uiConstraints.durationMax} hours).
                               </span>
                             </div>
                             <NumberInput
@@ -1000,7 +978,7 @@ export const Create = () => {
                               leftSection={<IconClock size={16} />}
                               suffix=" hours"
                               size="sm"
-                              disabled={entitlementLoading || uiConstraints.isFreePlan}
+                              disabled={entitlementLoading}
                               styles={{
                                 root: { minWidth: 160, maxWidth: 200 },
                                 input: { fontWeight: 500 },
@@ -1011,7 +989,7 @@ export const Create = () => {
                           {uiConstraints.isFreePlan && (
                             <div className={styles.premiumGateNote}>
                               <span>
-                                Free plan limit: fixed {uiConstraints.durationMax}-hour duration. Premium unlocks custom durations up to 72 hours.
+                                Free plan allows up to {uiConstraints.durationMax} hours. Premium unlocks up to 72 hours.
                               </span>
                               <Link to="/support" className={styles.upgradeLink}>
                                 Upgrade to Premium
