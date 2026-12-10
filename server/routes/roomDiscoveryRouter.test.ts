@@ -275,6 +275,54 @@ test("roomDiscoveryRouter Suite", async (t) => {
     }
   });
 
+  await t.test("GET /roomInfo/:roomId - does not hydrate non-resident room into memory via getOrCreateRoom", async () => {
+    const rooms = new Map<string, Room>();
+    let getOrCreateCalled = false;
+
+    const mockPostgres = {
+      query: async () => ({
+        rows: [
+          {
+            roomId: "cold-room-uuid",
+            joining_id: "1234567890",
+            roomTitle: "Cold Room",
+            status: "inactive",
+            isPermanent: false,
+            owner_id: "owner-123",
+            participants_locked: false,
+            max_participants: 10,
+            hostName: "Owner",
+          },
+        ],
+      }),
+    } as any;
+
+    const router = createRoomDiscoveryRouter({
+      rooms,
+      postgres: mockPostgres,
+      getOrCreateRoom: async () => {
+        getOrCreateCalled = true;
+        return new Room(mockIo, "cold-room-uuid");
+      },
+    });
+
+    const app = express();
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const res = await request(server, "/roomInfo/1234567890");
+      assert.equal(res.status, 200);
+      assert.equal(getOrCreateCalled, false);
+      assert.equal(rooms.size, 0);
+      assert.equal(res.body.isHostPresent, false);
+      assert.equal(res.body.roomTitle, "Cold Room");
+    } finally {
+      server.close();
+    }
+  });
+
   await t.test("GET /resolveShard/:roomId - returns shard number when enabled, empty string when disabled", async () => {
     const rooms = new Map<string, Room>();
 

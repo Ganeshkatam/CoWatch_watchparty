@@ -96,9 +96,6 @@ export function createRoomDiscoveryRouter(options: RoomDiscoveryRouterOptions): 
   if (!memoryRoom && row.roomId && row.roomId !== cleanRoomId) {
     memoryRoom = rooms.get(row.roomId);
   }
-  if (!memoryRoom) {
-    memoryRoom = (await getOrCreateRoom(cleanRoomId)) || undefined;
-  }
   let isHostPresent = false;
   if (memoryRoom && typeof (memoryRoom as any).isHostPresent === "function") {
     isHostPresent = (memoryRoom as any).isHostPresent();
