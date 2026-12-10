@@ -17,23 +17,17 @@
   }
 }
 
-/* Header Section — Clean, Theme-Aware with Subtle Purple Ambient Accent */
+/* Header Section — Open Editorial Header (no card box) */
 .hero {
   position: relative;
-  background-color: var(--bg-surface);
-  background-image:
-    radial-gradient(circle at 8% 15%, var(--accent-primary-soft), transparent 48%),
-    radial-gradient(circle at 92% 85%, rgba(139, 92, 246, 0.08), transparent 45%);
-  border-radius: 18px;
-  margin-top: 22px;
-  margin-bottom: 22px;
-  overflow: hidden;
+  background: transparent;
+  margin-top: 0;
+  margin-bottom: 20px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 24px 28px 20px;
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
+  padding: 28px 0 18px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .heroContent {
@@ -41,7 +35,7 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .heroHeader {
@@ -100,8 +94,7 @@
 
 @media (max-width: 900px) {
   .hero {
-    padding: 18px 18px 16px;
-    margin-top: 14px;
+    padding: 18px 0 14px;
     margin-bottom: 16px;
   }
 
@@ -119,9 +112,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-subtle);
+  gap: 8px;
 }
 
 .statItemMinimal {
@@ -129,38 +120,28 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  padding: 6px 14px;
-  border: 0;
-  border-right: 1px solid var(--border-subtle);
-  background: transparent;
+  padding: 6px 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
   font-family: inherit;
-  border-radius: 0;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  border-radius: 999px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
   user-select: none;
 }
 
-.statItemMinimal:first-child {
-  padding-left: 4px;
-}
-
-.statItemMinimal:last-child {
-  border-right: 0;
-}
-
 .statItemMinimal:hover {
+  border-color: var(--border-accent);
   background: var(--surface-hover);
 }
 
 .statItemMinimal:focus-visible {
   outline: 2px solid var(--color-violet);
-  outline-offset: -2px;
-  border-radius: 6px;
+  outline-offset: 2px;
 }
 
 .statItemActive {
   background: var(--accent-primary-soft) !important;
-  border-radius: 8px;
-  border-right-color: transparent;
+  border-color: var(--color-violet) !important;
 }
 
 .statItemDimmed {
