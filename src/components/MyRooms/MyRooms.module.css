@@ -263,6 +263,7 @@
 .statItemLoading {
   cursor: default;
   pointer-events: none;
+  opacity: 0.9;
 }
 
 .statLabelMinimal {
@@ -299,31 +300,33 @@
 
 @keyframes statShimmer {
   0% {
-    background-position: -200% 0;
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 0.85;
+    background-position: 200% 0;
   }
   100% {
-    background-position: 200% 0;
-    opacity: 0.4;
+    background-position: -200% 0;
   }
 }
 
 .statValueSkeleton {
-  width: 34px;
-  height: 20px;
-  border-radius: 6px;
+  width: 16px;
+  height: 12px;
+  border-radius: 9999px;
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.30) 50%,
-    rgba(255, 255, 255, 0.10) 100%
+    color-mix(in srgb, var(--color-violet) 12%, var(--border-subtle)) 0%,
+    color-mix(in srgb, var(--color-violet) 32%, var(--bg-surface)) 50%,
+    color-mix(in srgb, var(--color-violet) 12%, var(--border-subtle)) 100%
   );
   background-size: 200% 100%;
-  animation: statShimmer 1.5s infinite ease-in-out;
+  animation: statShimmer 1.4s infinite ease-in-out;
   display: inline-block;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statValueSkeleton {
+    animation: none;
+  }
 }
 
 /* Toolbar */

@@ -67,7 +67,7 @@ export const RoomStats: React.FC<RoomStatsProps> = ({
   ];
 
   return (
-    <div className={styles.statsMinimal} role="tablist" aria-label="Room status filters">
+    <div className={styles.statsMinimal} role="tablist" aria-label="Room status filters" aria-busy={loading}>
       {stats.map((stat) => {
         const isSelected = selectedStatus === stat.id;
         const isClickable = Boolean(onSelectStatus);
