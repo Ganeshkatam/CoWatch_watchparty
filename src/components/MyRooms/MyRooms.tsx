@@ -16,6 +16,7 @@ import { parseMyRoomsParams, getMyRoomsUrl, MyRoomsStatusFilter, MyRoomsViewMode
 export interface RoomSummary {
   roomId: string;
   joiningId?: string;
+  accessPolicy?: "open" | "passcode";
   isPasscodeProtected: boolean;
   currentPasscode?: string | null;
   creationTime: string;

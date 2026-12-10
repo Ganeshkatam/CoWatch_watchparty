@@ -64,6 +64,7 @@ interface LifecycleEvent {
 export interface RoomDetailsData {
   roomId: string;
   joiningId?: string;
+  accessPolicy?: "open" | "passcode";
   isPasscodeProtected: boolean;
   currentPasscode?: string | null;
   creationTime: string;
@@ -625,7 +626,7 @@ export const RoomDetails = () => {
                     >
                       Unavailable (Room Ended)
                     </Badge>
-                  ) : room.isPasscodeProtected ? (
+                  ) : (room.accessPolicy ? room.accessPolicy === "passcode" : room.isPasscodeProtected) ? (
                     currentPasscode ? (
                       <Group gap={6} align="center">
                         <span
@@ -690,7 +691,7 @@ export const RoomDetails = () => {
                       leftSection={<IconLockOpen size={13} />}
                       style={{ fontWeight: 600 }}
                     >
-                      No Password Needed
+                      Open Room
                     </Badge>
                   )}
                 </div>

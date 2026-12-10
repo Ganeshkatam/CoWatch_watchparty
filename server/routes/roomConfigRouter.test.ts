@@ -214,11 +214,11 @@ async function runRoomConfigRouterTests() {
     test("POST /checkPasscodeAvailability: 200 available: true when unused",
       availRes.status === 200 && availRes.json?.available === true);
 
-    // Fingerprint taken
+    // Global passcode uniqueness removed: valid 8-char passcode is always available
     customQueryHandler = async () => ({ rows: [{ roomId: "existing-r1" }] });
     const takenRes = await makeRequest("POST", "/checkPasscodeAvailability", { passcode: "12345678" });
-    test("POST /checkPasscodeAvailability: 200 available: false when taken",
-      takenRes.status === 200 && takenRes.json?.available === false);
+    test("POST /checkPasscodeAvailability: 200 available: true even if another room uses same passcode",
+      takenRes.status === 200 && takenRes.json?.available === true);
 
     // =========================================================================
     // 3. POST /createRoom
@@ -276,23 +276,75 @@ async function runRoomConfigRouterTests() {
     });
     test("POST /createRoom: 400 when maxParticipants exceeds plan capacity ceiling", capExceededCreate.status === 400);
 
-    // Passcode fingerprint already taken
-    customQueryHandler = async (sql) => {
-      if (sql.includes("resolve_account_entitlement")) {
-        return { rows: [{ max_participant_capacity: 10, max_room_duration_hours: 3 }] };
-      }
-      if (sql.includes("passcode_fingerprint = $1")) {
-        return { rows: [{ roomId: "existing" }] };
-      }
-      return { rows: [] };
-    };
-    const dupPassCreate = await makeRequest("POST", "/createRoom", {
-      roomTitle: "Valid Title",
+    // Open vs Protected accessPolicy contract tests
+    const invalidPolicyCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Invalid Policy Room",
+      accessPolicy: "invite_only",
+    }, {
+      Authorization: "Bearer token-alice",
+    });
+    test("POST /createRoom: 400 on invalid accessPolicy", invalidPolicyCreate.status === 400);
+
+    const conflictingOpenCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Conflicting Open Room",
+      accessPolicy: "open",
       passcode: "12345678",
     }, {
       Authorization: "Bearer token-alice",
     });
-    test("POST /createRoom: 409 when passcode fingerprint already taken", dupPassCreate.status === 409);
+    test("POST /createRoom: 400 when accessPolicy='open' includes non-empty passcode", conflictingOpenCreate.status === 400);
+
+    const missingPassProtectedCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Protected Missing Passcode",
+      accessPolicy: "passcode",
+    }, {
+      Authorization: "Bearer token-alice",
+    });
+    test("POST /createRoom: 400 when accessPolicy='passcode' omits passcode", missingPassProtectedCreate.status === 400);
+
+    let capturedOpenRpcParams: any[] = [];
+    customQueryHandler = async (sql, params) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_participant_capacity: 10, max_room_duration_hours: 3 }] };
+      }
+      if (sql.includes("create_room_authoritative")) {
+        capturedOpenRpcParams = params || [];
+        return { rows: [{ result: { roomId: "open-room-1", joiningId: "1234567890", accessPolicy: "open" } }] };
+      }
+      return { rows: [] };
+    };
+    const openCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Open Watch Party",
+      accessPolicy: "open",
+    }, {
+      Authorization: "Bearer token-alice",
+    });
+    test("POST /createRoom: 200 creating Open room without passcode",
+      openCreate.status === 200 &&
+      openCreate.json?.accessPolicy === "open" &&
+      capturedOpenRpcParams[5] === null &&
+      capturedOpenRpcParams[6] === null &&
+      capturedOpenRpcParams[7] === null &&
+      capturedOpenRpcParams[14] === "open");
+
+    // Passcodes are credentials, not unique identifiers: creating with an existing passcode succeeds
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_participant_capacity: 10, max_room_duration_hours: 3 }] };
+      }
+      if (sql.includes("create_room_authoritative")) {
+        return { rows: [{ result: { roomId: "dup-pass-room", joiningId: "9876543210", accessPolicy: "passcode" } }] };
+      }
+      return { rows: [] };
+    };
+    const dupPassCreate = await makeRequest("POST", "/createRoom", {
+      roomTitle: "Shared Passcode Room",
+      accessPolicy: "passcode",
+      passcode: "12345678",
+    }, {
+      Authorization: "Bearer token-alice",
+    });
+    test("POST /createRoom: 200 when another room already uses the same passcode", dupPassCreate.status === 200);
 
     // RPC Error mapping tests (TOTAL_ROOM_LIMIT_EXCEEDED, PERMANENT_ROOM_LIMIT_EXCEEDED, etc.)
     customQueryHandler = async (sql) => {
@@ -599,26 +651,36 @@ async function runRoomConfigRouterTests() {
     });
     test("POST /updateRoomSettings: 403 when row lock fails / room not owned by caller", notOwnerSettings.status === 403);
 
-    // Passcode taken by another room in transaction
-    customClientQueryHandler = async (sql) => {
-      if (sql.includes("FOR UPDATE")) {
-        return { rows: [{ status: "inactive", expiresAt: null, isPermanent: true }], rowCount: 1 };
-      }
-      if (sql.includes("passcode_fingerprint = $1")) {
-        return { rows: [{ roomId: "other-room" }], rowCount: 1 };
-      }
-      return { rows: [], rowCount: 0 };
-    };
-    const dupPassSettings = await makeRequest("POST", "/updateRoomSettings", {
+    // Conflicting accessPolicy='open' with non-empty password -> 400
+    const conflictSettings = await makeRequest("POST", "/updateRoomSettings", {
       roomId: "r1",
       roomTitle: "New Title",
       isPermanent: true,
       isChatDisabled: false,
+      accessPolicy: "open",
       password: "87654321",
     }, {
       Authorization: "Bearer token-alice",
     });
-    test("POST /updateRoomSettings: 409 when passcode fingerprint taken by another room", dupPassSettings.status === 409);
+    test("POST /updateRoomSettings: 400 when accessPolicy='open' has non-empty password", conflictSettings.status === 400);
+
+    // Switching Open room -> Protected without providing passcode -> 400
+    customClientQueryHandler = async (sql) => {
+      if (sql.includes("FOR UPDATE")) {
+        return { rows: [{ status: "inactive", expiresAt: null, isPermanent: true, access_policy: "open", passcode: null }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    };
+    const openToProtectedNoPass = await makeRequest("POST", "/updateRoomSettings", {
+      roomId: "r1",
+      roomTitle: "New Title",
+      isPermanent: true,
+      isChatDisabled: false,
+      accessPolicy: "passcode",
+    }, {
+      Authorization: "Bearer token-alice",
+    });
+    test("POST /updateRoomSettings: 400 when switching Open room to Protected without password", openToProtectedNoPass.status === 400);
 
     // Room active in memory -> rejected
     const activeMemRoom = new Room(mockIo, "active-r1");

@@ -120,15 +120,16 @@ export const Create = () => {
 
   const generatePasscode = () => {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const randomBytes = new Uint32Array(8);
+    window.crypto.getRandomValues(randomBytes);
     let result = "";
     for (let i = 0; i < 8; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+      result += chars.charAt(randomBytes[i] % chars.length);
     }
     return result;
   };
   const [passcode, setPasscode] = useState(generatePasscode());
   const [passcodeError, setPasscodeError] = useState("");
-  const [, setCheckingPasscode] = useState(false);
   const [showPasscode, setShowPasscode] = useState(true);
   const [copiedPasscode, setCopiedPasscode] = useState(false);
 
@@ -245,40 +246,16 @@ export const Create = () => {
   }, [entitlement]);
 
   useEffect(() => {
-
+    if (roomType === "open") {
+      setPasscodeError("");
+      return;
+    }
     if (passcode.length !== 8) {
       setPasscodeError("Passcode must be strictly 8 characters long.");
       return;
     }
     setPasscodeError("");
-    let isCancelled = false;
-    const timer = setTimeout(async () => {
-      setCheckingPasscode(true);
-      try {
-        const resp = await fetch(`${serverPath}/checkPasscodeAvailability`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ passcode }),
-        });
-        if (isCancelled) return;
-        const data = await resp.json();
-        if (data.available === false) {
-          setPasscodeError("This passcode is already taken. Each room passcode must be unique.");
-        } else {
-          setPasscodeError("");
-        }
-      } catch {
-        // network or offline
-      } finally {
-        if (!isCancelled) setCheckingPasscode(false);
-      }
-    }, 200);
-
-    return () => {
-      isCancelled = true;
-      clearTimeout(timer);
-    };
-  }, [passcode]);
+  }, [passcode, roomType]);
 
   const handleSelectPreset = (presetId: string) => {
     if (selectedPreset === presetId) {
@@ -336,13 +313,16 @@ export const Create = () => {
       setTitleError("Room title is required.");
       return;
     }
-    if (passcode.length !== 8) {
-      setPasscodeError("Passcode must be strictly 8 characters long.");
-      return;
-    }
-    if (passcodeError) {
-      setError(passcodeError);
-      return;
+    const isProtected = roomType === "private";
+    if (isProtected) {
+      if (passcode.length !== 8) {
+        setPasscodeError("Passcode must be strictly 8 characters long.");
+        return;
+      }
+      if (passcodeError) {
+        setError(passcodeError);
+        return;
+      }
     }
     setLoading(true);
     setError("");
@@ -361,7 +341,8 @@ export const Create = () => {
           roomTitle: roomTitle.trim(),
           roomDescription: roomDescription || undefined,
           coverPhoto: selectedPresetUrl,
-          passcode: passcode || undefined,
+          accessPolicy: isProtected ? "passcode" : "open",
+          ...(isProtected ? { passcode } : {}),
           isPermanent,
           durationHours: isPermanent ? undefined : durationHours,
           isChatDisabled,
@@ -749,7 +730,7 @@ export const Create = () => {
                     <div className={styles.roomTypeMeta}>
                       <span className={styles.roomTypeTitle}>Open</span>
                       <span className={styles.roomTypeDesc}>
-                        Skip setting up a passcode for now.
+                        No passcode needed to join.
                       </span>
                     </div>
                   </button>
@@ -763,7 +744,7 @@ export const Create = () => {
                     <div className={`${styles.passcodeField} ${styles.passcodeMonospaceInput}`}>
                       <PasswordInput
                         label="Room passcode"
-                        description="8 characters, unique for your room"
+                        description="8 characters required to join"
                         placeholder="8-character passcode"
                         value={passcode}
                         required
@@ -810,7 +791,7 @@ export const Create = () => {
                 </div>
               ) : (
                 <div className={styles.openRoomHint}>
-                  Passcode setup is hidden. A passcode is still created automatically and can be viewed in My Rooms.
+                  Anyone signed in with the room link can join without a passcode.
                 </div>
               )}
 

@@ -120,10 +120,10 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
       }
 
       if (access && access !== "all") {
-        if (access === "protected") {
-          whereClauses.push(`(passcode IS NOT NULL AND passcode <> '')`);
-        } else if (access === "public") {
-          whereClauses.push(`(passcode IS NULL OR passcode = '')`);
+        if (access === "protected" || access === "passcode") {
+          whereClauses.push(`access_policy = 'passcode'`);
+        } else if (access === "public" || access === "open") {
+          whereClauses.push(`access_policy = 'open'`);
         }
       }
 
@@ -179,7 +179,8 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
         totalCount = Number(countRes?.rows?.[0]?.count) || 0;
       }
 
-      let querySql = `SELECT "roomId", joining_id, (passcode IS NOT NULL AND passcode <> '') AS "isPasscodeProtected",
+      let querySql = `SELECT "roomId", joining_id, access_policy AS "accessPolicy",
+    (access_policy = 'passcode') AS "isPasscodeProtected",
     "creationTime", "roomTitle", "roomDescription", "coverPhoto", "isChatDisabled", "isSubRoom",
     status, "startedAt", "expiresAt", "endedAt", "isPermanent", owner_passcode
                       FROM rooms WHERE ${ whereSql } ORDER BY ${ orderBy } `;
@@ -205,11 +206,20 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
           }
         }
         const isEnded = derivedStatus === 'ended' || derivedStatus === 'expired';
-        const currentPasscode = (isEnded || !r.owner_passcode) ? null : decryptPasscode(r.owner_passcode);
+        const accessPolicy: "open" | "passcode" =
+          r.accessPolicy === "open"
+            ? "open"
+            : r.accessPolicy === "passcode"
+              ? "passcode"
+              : (r.isPasscodeProtected || r.owner_passcode ? "passcode" : "open");
+        const isPasscodeProtected = accessPolicy === "passcode";
+        const currentPasscode = (isEnded || !isPasscodeProtected || !r.owner_passcode) ? null : decryptPasscode(r.owner_passcode);
         return {
           roomId: r.roomId,
           joiningId: r.joining_id,
           ...r,
+          accessPolicy,
+          isPasscodeProtected,
           owner_passcode: undefined,
           currentPasscode,
           status: derivedStatus,
@@ -259,7 +269,8 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
 
     try {
       const roomResult = await postgres?.query(
-        `SELECT "roomId", joining_id, (passcode IS NOT NULL AND passcode <> '') AS "isPasscodeProtected",
+        `SELECT "roomId", joining_id, access_policy AS "accessPolicy",
+    (access_policy = 'passcode') AS "isPasscodeProtected",
     "creationTime", "roomTitle", "roomDescription", "coverPhoto", "isChatDisabled", "isSubRoom",
     status, "startedAt", "expiresAt", "endedAt", "isPermanent", owner_passcode, max_participants
          FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2`,
@@ -287,7 +298,14 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
       room.status = derivedStatus;
 
       const isEnded = derivedStatus === 'ended' || derivedStatus === 'expired';
-      const currentPasscode = (isEnded || !room.owner_passcode) ? null : decryptPasscode(room.owner_passcode);
+      const accessPolicy: "open" | "passcode" =
+        room.accessPolicy === "open"
+          ? "open"
+          : room.accessPolicy === "passcode"
+            ? "passcode"
+            : (room.isPasscodeProtected || room.owner_passcode ? "passcode" : "open");
+      const isPasscodeProtected = accessPolicy === "passcode";
+      const currentPasscode = (isEnded || !isPasscodeProtected || !room.owner_passcode) ? null : decryptPasscode(room.owner_passcode);
 
       // Fetch lifecycle events
       const lifecycleResult = await postgres?.query(
@@ -319,6 +337,8 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
         roomId: room.roomId,
         joiningId: room.joining_id,
         ...room,
+        accessPolicy,
+        isPasscodeProtected,
         owner_passcode: undefined,
         currentPasscode,
         lifecycleEvents: lifecycleResult?.rows ?? [],

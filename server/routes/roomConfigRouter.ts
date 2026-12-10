@@ -23,6 +23,8 @@ export function extractBearerToken(req: Request): string | undefined {
   return undefined;
 }
 
+export type AccessPolicy = "open" | "passcode";
+
 export interface RoomEntitlementResponse {
   planId: string;
   planDisplayName: string;
@@ -162,22 +164,8 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
-    if (!postgres) {
-      res.json({ available: true });
-      return;
-    }
-
-    try {
-      const fingerprint = computePasscodeFingerprint(passcode);
-      const existing = await postgres.query(
-        `SELECT "roomId" FROM rooms WHERE passcode_fingerprint = $1 LIMIT 1`,
-        [fingerprint]
-      );
-      res.json({ available: existing.rows.length === 0 });
-    } catch (err: any) {
-      console.error("checkPasscodeAvailability error:", err);
-      res.status(500).json({ error: "Failed to verify passcode availability." });
-    }
+    res.json({ available: true });
+    return;
   });
 
   // ============================================================================
@@ -217,12 +205,40 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
+    const rawPolicy = req.body?.accessPolicy;
     const rawPasscode = req.body?.passcode;
-    if (typeof rawPasscode !== "string" || rawPasscode.length !== 8) {
+    const hasPasscode = typeof rawPasscode === "string" && rawPasscode.length > 0;
+
+    let accessPolicy: AccessPolicy;
+    if (rawPolicy !== undefined && rawPolicy !== null) {
+      if (rawPolicy !== "open" && rawPolicy !== "passcode") {
+        res.status(400).json({ error: "Invalid room access policy." });
+        return;
+      }
+      accessPolicy = rawPolicy;
+    } else if (hasPasscode) {
+      accessPolicy = "passcode";
+    } else {
       res.status(400).json({
-        error: "Passcode is required and must be strictly 8 characters long.",
+        error: "Access policy or a valid 8-character passcode is required.",
       });
       return;
+    }
+
+    if (accessPolicy === "open") {
+      if (rawPasscode !== undefined && rawPasscode !== null && rawPasscode !== "") {
+        res.status(400).json({
+          error: "Open rooms cannot be created with a passcode.",
+        });
+        return;
+      }
+    } else {
+      if (typeof rawPasscode !== "string" || rawPasscode.length !== 8) {
+        res.status(400).json({
+          error: "Passcode is required and must be strictly 8 characters long.",
+        });
+        return;
+      }
     }
 
     if (!postgres) {
@@ -266,20 +282,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       maxParticipants = parsedCapacity;
     }
 
-    const passcodeFingerprint = computePasscodeFingerprint(rawPasscode);
-
-    if (postgres) {
-      const duplicateCheck = await postgres.query(
-        `SELECT "roomId" FROM rooms WHERE passcode_fingerprint = $1 LIMIT 1`,
-        [passcodeFingerprint]
-      );
-      if (duplicateCheck.rows.length > 0) {
-        res.status(409).json({
-          error: "This passcode is already taken. Each room passcode must be unique.",
-        });
-        return;
-      }
-    }
+    const passcodeFingerprint = accessPolicy === "passcode" ? computePasscodeFingerprint(rawPasscode) : null;
 
     const genName = () => makeRoomName(cfg.SHARD);
     let name = sanitizeRoomId(genName());
@@ -313,12 +316,12 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
 
     if (postgres) {
       try {
-        const passcodeHash = await hashRoomPasscode(rawPasscode);
-        const ownerPasscodeEncrypted = encryptPasscodeForOwner(rawPasscode);
+        const passcodeHash = accessPolicy === "passcode" ? await hashRoomPasscode(rawPasscode) : null;
+        const ownerPasscodeEncrypted = accessPolicy === "passcode" ? encryptPasscodeForOwner(rawPasscode) : null;
 
         const createResult = await postgres.query(
           `SELECT public.create_room_authoritative(
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
           ) AS result`,
           [
             decoded.uid,
@@ -333,6 +336,9 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
             Boolean(req.body?.isChatDisabled),
             expiresAt,
             maxParticipants,
+            null,
+            null,
+            accessPolicy,
           ]
         );
         authRow = createResult?.rows?.[0]?.result as any;
@@ -440,6 +446,18 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
           });
           return;
         }
+        if (errMsg.includes("ACCESS_POLICY_INVALID")) {
+          res.status(400).json({ error: "Invalid room access policy." });
+          return;
+        }
+        if (errMsg.includes("OPEN_ROOM_CANNOT_HAVE_PASSCODE")) {
+          res.status(400).json({ error: "Open rooms cannot have a passcode." });
+          return;
+        }
+        if (errMsg.includes("PASSCODE_REQUIRED")) {
+          res.status(400).json({ error: "Passcode is required for protected rooms." });
+          return;
+        }
         if (e?.code === "23505" && e?.constraint === "rooms_passcode_fingerprint_key") {
           res.status(409).json({
             error: "This passcode is already taken. Each room passcode must be unique.",
@@ -489,6 +507,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       name,
       roomId: responseRoomId,
       joiningId: newRoom.joiningId,
+      accessPolicy,
     });
   });
 
@@ -585,7 +604,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
-    const { roomId: rawRoomId, roomTitle, roomDescription, isPermanent, isChatDisabled, password, removePassword } = req.body;
+    const { roomId: rawRoomId, roomTitle, roomDescription, isPermanent, isChatDisabled, password, removePassword, accessPolicy: rawAccessPolicy } = req.body;
 
     if (!rawRoomId || typeof roomTitle !== 'string' || typeof isPermanent !== 'boolean' || typeof isChatDisabled !== 'boolean') {
       res.status(400).json({ error: "Invalid payload" });
@@ -605,10 +624,20 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
+    if (rawAccessPolicy !== undefined && rawAccessPolicy !== null && rawAccessPolicy !== "open" && rawAccessPolicy !== "passcode") {
+      res.status(400).json({ error: "Invalid room access policy." });
+      return;
+    }
+
     let passcodeHash: string | null = null;
     let ownerPasscodeEncrypted: string | null = null;
     let passcodeFingerprint: string | null = null;
-    const isClearingPassword = removePassword === true || password === "";
+    const isClearingPassword = removePassword === true || password === "" || rawAccessPolicy === "open";
+
+    if (rawAccessPolicy === "open" && typeof password === "string" && password.length > 0) {
+      res.status(400).json({ error: "Open rooms cannot have a passcode." });
+      return;
+    }
 
     if (!isClearingPassword && typeof password === 'string' && password.length > 0) {
       if (password.length !== 8) {
@@ -634,7 +663,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       await client.query('BEGIN');
 
       const existingRoom = await client.query(
-        `SELECT "roomId", status, "expiresAt", "isSubRoom", "isPermanent" FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2 FOR UPDATE`,
+        `SELECT "roomId", status, "expiresAt", "isSubRoom", "isPermanent", access_policy, passcode FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2 FOR UPDATE`,
         [roomId, decoded.uid]
       );
 
@@ -646,16 +675,10 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
 
       const room = existingRoom.rows[0];
 
-      if (passcodeFingerprint) {
-        const duplicateCheck = await client.query(
-          `SELECT "roomId" FROM rooms WHERE passcode_fingerprint = $1 AND ("roomId"::text != $2 AND joining_id != $2) LIMIT 1`,
-          [passcodeFingerprint, roomId]
-        );
-        if (duplicateCheck.rows.length > 0) {
-          await client.query('ROLLBACK');
-          res.status(409).json({ error: "This passcode is already taken by another room. Each room passcode must be unique." });
-          return;
-        }
+      if (rawAccessPolicy === "passcode" && !passcodeHash && (!room.passcode || String(room.passcode).trim() === "")) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: "A valid 8-character passcode is required for Protected rooms." });
+        return;
       }
 
       const cleanRoomId = roomId;
@@ -683,9 +706,18 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
         );
       }
 
+      const nextAccessPolicy: AccessPolicy | null =
+        isClearingPassword
+          ? "open"
+          : passcodeHash
+            ? "passcode"
+            : rawAccessPolicy === "passcode"
+              ? "passcode"
+              : null;
+
       await client.query(
         `SELECT public.update_room_metadata_authoritative(
-          $1::uuid, $2::text, $3::text, $4::text, $5::boolean, NULL, $6::text, $7::text, $8::text, $9::boolean
+          $1::uuid, $2::text, $3::text, $4::text, $5::boolean, NULL, $6::text, $7::text, $8::text, $9::boolean, $10::text
         )`,
         [
           decoded.uid,
@@ -697,6 +729,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
           isClearingPassword ? null : ownerPasscodeEncrypted,
           isClearingPassword ? null : passcodeFingerprint,
           isClearingPassword,
+          nextAccessPolicy,
         ]
       );
 

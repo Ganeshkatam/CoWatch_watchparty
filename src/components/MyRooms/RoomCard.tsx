@@ -282,6 +282,11 @@ export const EditRoomModal = ({
       }
 
       const payloadPassword = removeProtection ? "" : (password ? password.trim() : undefined);
+      const nextAccessPolicy = removeProtection
+        ? "open"
+        : payloadPassword
+          ? "passcode"
+          : room.accessPolicy ?? (room.isPasscodeProtected ? "passcode" : "open");
 
       await apiFetch('/updateRoomSettings', {
         method: 'POST',
@@ -293,6 +298,7 @@ export const EditRoomModal = ({
           roomDescription: description,
           isPermanent,
           isChatDisabled,
+          accessPolicy: nextAccessPolicy,
           removePassword: removeProtection,
           password: payloadPassword,
         },
@@ -1227,7 +1233,7 @@ const GridRoomCard = ({
                 <IconLock size={12} />
                 <span>Ended</span>
               </>
-            ) : room.isPasscodeProtected ? (
+            ) : (room.accessPolicy ? room.accessPolicy === "passcode" : room.isPasscodeProtected) ? (
               <>
                 <IconLock size={12} />
                 <span>Protected</span>
@@ -1235,7 +1241,7 @@ const GridRoomCard = ({
             ) : (
               <>
                 <IconLockOpen size={12} />
-                <span>Public</span>
+                <span>Open</span>
               </>
             )}
           </div>
@@ -1426,7 +1432,7 @@ const StackRoomCard = ({
               </Tooltip>
             ) : (
               <div className={styles.metaItemValue}>
-                <IconLockOpen size={14} /> Public
+                <IconLockOpen size={14} /> Open
               </div>
             )}
             <div className={styles.metaItemValue}>

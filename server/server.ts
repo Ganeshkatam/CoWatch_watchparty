@@ -38,6 +38,7 @@ import { registerNotificationNamespace } from "./notifications/notificationSocke
 import { createNotificationRouter } from "./notifications/notificationRouter.ts";
 import { createInvitationRouter } from "./invitations/invitationRouter.ts";
 import { notificationService } from "./notifications/notificationService.ts";
+import { assertPasscodeEncryptionConfigured } from "./utils/roomPasscode.ts";
 
 
 export class ServerLifecycleManager {
@@ -185,6 +186,8 @@ if (config.SSL_KEY_FILE && config.SSL_CRT_FILE) {
 } else {
   server = new http.Server(app);
 }
+assertPasscodeEncryptionConfigured();
+
 const listenPort = Number(process.env.PORT || config.PORT || 8080);
 const listenHost = config.HOST || "0.0.0.0";
 server?.listen(listenPort, listenHost, () => {

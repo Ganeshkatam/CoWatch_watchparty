@@ -767,6 +767,96 @@ test("roomAdmissionRouter Suite", async (t) => {
       server.close();
     }
   });
+
+  await t.test("POST /verifyPasscode - Open room records admission_method='open' and Protected missing passcode fails closed", async () => {
+    const rooms = new Map<string, Room>();
+    const recordedMethods: string[] = [];
+
+    const mockPostgres = {
+      query: async (sql: string, params?: any[]) => {
+        if (sql.includes("FROM rooms")) {
+          if (params?.[0] === "open-room") {
+            return {
+              rows: [
+                {
+                  roomId: "11111111-1111-4111-8111-111111111111",
+                  access_policy: "open",
+                  passcode: null,
+                  status: "active",
+                  owner_id: "owner-1",
+                  participants_locked: false,
+                  max_participants: 10,
+                  isPermanent: true,
+                },
+              ],
+            };
+          }
+          if (params?.[0] === "broken-protected-room") {
+            return {
+              rows: [
+                {
+                  roomId: "22222222-2222-4222-8222-222222222222",
+                  access_policy: "passcode",
+                  passcode: null, // missing credential must fail closed!
+                  status: "active",
+                  owner_id: "owner-1",
+                  participants_locked: false,
+                  max_participants: 10,
+                  isPermanent: true,
+                },
+              ],
+            };
+          }
+        }
+        if (sql.includes("INSERT INTO public.room_admissions")) {
+          recordedMethods.push(String(params?.[2] || ""));
+          return { rows: [], rowCount: 1 };
+        }
+        return { rows: [] };
+      },
+    } as any;
+
+    const router = createRoomAdmissionRouter({
+      rooms,
+      postgres: mockPostgres,
+      getOrCreateRoom: async () => null,
+      validateUserTokenFn: async () => ({ uid: "guest-1" }),
+      checkPasscodeRateLimitsFn: async () => ({ allowed: true }),
+      resetPasscodeLimitsFn: async () => {},
+      isTerminalRoomFn: () => false,
+      issueRoomAdmissionTokenFn: () => ({
+        allowed: true,
+        admissionToken: "open-room-token",
+      } as any),
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const openRes = await request(server, "/verifyPasscode", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+        body: { roomId: "open-room", sessionId: "sess-open-1" },
+      });
+      assert.equal(openRes.status, 200);
+      assert.equal(openRes.body.valid, true);
+      assert.deepEqual(recordedMethods, ["open"]);
+
+      const brokenRes = await request(server, "/verifyPasscode", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+        body: { roomId: "broken-protected-room", passcode: "12345678", sessionId: "sess-broken-1" },
+      });
+      assert.equal(brokenRes.status, 500);
+      assert.equal(brokenRes.body.code, "PASSCODE_CONFIG_INVALID");
+    } finally {
+      server.close();
+    }
+  });
 }).then(() => {
   process.exit(0);
 }).catch((err) => {

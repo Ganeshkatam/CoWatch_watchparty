@@ -116,7 +116,7 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
 
     try {
       const result = await postgres?.query(
-        `SELECT passcode, status, owner_id, participants_locked, max_participants, "isPermanent", "expiresAt", "roomId", joining_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1)`,
+        `SELECT access_policy, passcode, status, owner_id, participants_locked, max_participants, "isPermanent", "expiresAt", "roomId", joining_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1)`,
         [cleanRoomId]
       );
 
@@ -129,6 +129,12 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
 
       const row = result.rows[0];
       const roomPasscode = row.passcode;
+      const accessPolicy: "open" | "passcode" =
+        row.access_policy === "open"
+          ? "open"
+          : row.access_policy === "passcode"
+            ? "passcode"
+            : (roomPasscode ? "passcode" : "open");
 
       // Expired or ended rooms cannot be joined (evaluates dynamic expiresAt on temporary rooms)
       if (isTerminal(row)) {
@@ -137,7 +143,16 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
       }
 
       let isValid = false;
-      if (roomPasscode) {
+      if (accessPolicy === "passcode") {
+        // Fail closed: a passcode-protected room with missing credential data must never become Open
+        if (!roomPasscode || typeof roomPasscode !== "string" || roomPasscode.trim() === "") {
+          res.status(500).json({
+            valid: false,
+            error: "Room passcode configuration is invalid.",
+            code: "PASSCODE_CONFIG_INVALID",
+          });
+          return;
+        }
         const cleanPasscode = typeof passcode === "string" ? passcode.trim() : "";
         if (cleanPasscode.length !== 8) {
           res.status(400).json({ valid: false, error: "Passcode must be strictly 8 characters." });
@@ -149,7 +164,7 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
           isValid = cleanPasscode === roomPasscode;
         }
       } else {
-        // Room without passcode: authenticated admission authorized directly
+        // Open room: passwordless authenticated admission authorized
         isValid = true;
       }
 
@@ -196,12 +211,13 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
             ? row.roomId
             : (isValidCanonicalUuid(cleanRoomId) ? cleanRoomId : (row.roomId || cleanRoomId));
           if (roomUuid) {
+            const admissionMethod = accessPolicy === "open" ? "open" : "passcode";
             await postgres.query(
               `INSERT INTO public.room_admissions ("roomId", user_id, admission_method, admitted_at, revoked_at, revoked_reason)
-               VALUES ($1::uuid, $2::uuid, 'passcode', now(), NULL, NULL)
+               VALUES ($1::uuid, $2::uuid, $3, now(), NULL, NULL)
                ON CONFLICT ("roomId", user_id) DO UPDATE
-               SET admitted_at = now(), revoked_at = NULL, revoked_reason = NULL, admission_method = 'passcode'`,
-              [roomUuid, callerUid]
+               SET admitted_at = now(), revoked_at = NULL, revoked_reason = NULL, admission_method = $3`,
+              [roomUuid, callerUid, admissionMethod]
             );
           }
         } catch (admDbErr) {
@@ -256,7 +272,7 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
 
     try {
       const roomResult = await postgres?.query(
-        `SELECT passcode, status, owner_id, participants_locked, max_participants, "isPermanent", "expiresAt", "roomId", joining_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1)`,
+        `SELECT access_policy, passcode, status, owner_id, participants_locked, max_participants, "isPermanent", "expiresAt", "roomId", joining_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1)`,
         [cleanRoomId]
       );
 

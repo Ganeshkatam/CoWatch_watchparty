@@ -65,7 +65,8 @@ export function createRoomDiscoveryRouter(options: RoomDiscoveryRouterOptions): 
     try {
       const result = await postgres?.query(
         `SELECT r."roomId", r.joining_id, r."roomTitle", r."roomDescription", r."coverPhoto", r.status, r."expiresAt", r."isPermanent",
-        (r.passcode IS NOT NULL AND r.passcode <> '') as "requiresPasscode", r.owner_id, r.participants_locked, r.max_participants,
+        r.access_policy AS "accessPolicy", (r.passcode IS NOT NULL AND r.passcode <> '') AS "hasPasscode",
+        r.owner_id, r.participants_locked, r.max_participants,
         p.display_name as "hostName"
          FROM rooms r
          LEFT JOIN profiles p ON r.owner_id = p.id
@@ -110,6 +111,13 @@ export function createRoomDiscoveryRouter(options: RoomDiscoveryRouterOptions): 
     }
   }
 
+  const accessPolicy: "open" | "passcode" =
+    row.accessPolicy === "open"
+      ? "open"
+      : row.accessPolicy === "passcode"
+        ? "passcode"
+        : (row.requiresPasscode ?? row.hasPasscode ? "passcode" : "open");
+
   // Sanitize response: NEVER leak owner_id, passcode hash, or internal metadata
   res.json({
     roomId: row.roomId,
@@ -118,7 +126,8 @@ export function createRoomDiscoveryRouter(options: RoomDiscoveryRouterOptions): 
     roomDescription: row.roomDescription || "",
     coverPhoto: row.coverPhoto || null,
     status: derivedStatus,
-    requiresPasscode: Boolean(row.requiresPasscode),
+    accessPolicy,
+    requiresPasscode: accessPolicy === "passcode",
     participantsLocked: Boolean(row.participants_locked),
     maxParticipants: typeof row.max_participants === "number" ? row.max_participants : 10,
     isOwner,

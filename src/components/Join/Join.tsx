@@ -55,6 +55,7 @@ interface RoomInfo {
   roomDescription?: string;
   coverPhoto?: string | null;
   status: "active" | "inactive" | "expired" | string;
+  accessPolicy?: "open" | "passcode";
   requiresPasscode: boolean;
   participantsLocked?: boolean;
   maxParticipants?: number;
@@ -475,7 +476,10 @@ export const Join: React.FC = () => {
         }
 
         // Admission control paths:
-        if (data.requiresPasscode) {
+        const needsPasscode = data.accessPolicy
+          ? data.accessPolicy === "passcode"
+          : Boolean(data.requiresPasscode);
+        if (needsPasscode) {
           setStage("passcode");
         } else {
           // Participant (No-passcode): obtain server-issued admission token directly

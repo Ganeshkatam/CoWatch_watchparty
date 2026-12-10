@@ -305,7 +305,7 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
 
       // Check room existence and status
       const roomRes = await postgres.query(
-        `SELECT "roomId", joining_id, "roomTitle", owner_id, status, "isPermanent", participants_locked, passcode
+        `SELECT "roomId", joining_id, "roomTitle", owner_id, status, "isPermanent", participants_locked, access_policy
          FROM public.rooms
          WHERE "roomId"::text = $1 OR joining_id = $1`,
         [cleanRoomId],
@@ -388,18 +388,17 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
       const callerProfile = callerRes.rows?.[0];
       const callerName = callerProfile?.display_name || callerProfile?.username || 'A friend';
       const roomTitle = room.roomTitle || cleanRoomId;
-      const roomPasscode = room.passcode || '';
 
       const origin = req.get('origin') || (req.get('host') ? `${req.protocol}://${req.get('host')}` : '');
       const invitationUrl = origin ? `${origin}/invite/${encodeURIComponent(rawToken)}` : `/invite/${encodeURIComponent(rawToken)}`;
 
       // Dispatch via NotificationService:
-      // Invariant: Do NOT persist raw bearer token in notification metadata.
+      // Invariant: Do NOT persist raw bearer token or passcode hashes in notification metadata.
       await notificationService.notifyUser({
         userId: targetUser.id,
         type: 'ROOM_INVITATION',
         title: `Invite to "${roomTitle}"`,
-        body: `${callerName} invited you to join "${roomTitle}". Room ID: ${cleanRoomId}${roomPasscode ? ` | Passcode: ${roomPasscode}` : ''}`,
+        body: `${callerName} invited you to join "${roomTitle}". Room ID: ${cleanRoomId}`,
         metadata: {
           action: 'join_invitation',
           invitationId: invId,
@@ -413,7 +412,6 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
           roomTitle,
           roomUrl: invitationUrl,
           roomId: cleanRoomId,
-          passcode: roomPasscode,
           inviterName: callerName,
           userName: targetUser.display_name || targetUser.username || 'there',
         },

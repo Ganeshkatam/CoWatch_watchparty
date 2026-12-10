@@ -103,6 +103,7 @@ export interface CreateRoomResponse {
   roomId: string;
   joiningId?: string;
   name?: string;
+  accessPolicy?: "open" | "passcode";
 }
 
 export async function createRoom(
@@ -113,6 +114,7 @@ export async function createRoom(
     roomTitle: string;
     roomDescription?: string;
     coverPhoto?: string;
+    accessPolicy?: "open" | "passcode";
     passcode?: string;
     isPermanent?: boolean;
     durationHours?: number;
@@ -123,13 +125,17 @@ export async function createRoom(
   }
 ) {
   let data: CreateRoomResponse;
+  const sanitizedOptions =
+    options.accessPolicy === "open"
+      ? { ...options, passcode: undefined }
+      : options;
   try {
     data = await apiFetch<CreateRoomResponse>("/createRoom", {
       method: "POST",
       requireAuth: true,
       body: {
         video,
-        ...options,
+        ...sanitizedOptions,
       },
     });
   } catch (err: any) {
