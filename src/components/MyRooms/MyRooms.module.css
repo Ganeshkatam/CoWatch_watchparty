@@ -509,17 +509,17 @@
   margin-bottom: 48px;
 }
 
-/* Grid Layout: 3 desktop, 2 laptop/tablet, 1 mobile */
+/* Grid Layout: compact 345px max-width cards (auto-fill desktop/tablet, 1 mobile) */
 .roomGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 345px));
   gap: 20px;
 }
 
-/* Laptop & Tablet: 2 room cards per row */
+/* Laptop & Tablet: 2+ compact cards per row */
 @media (min-width: 641px) and (max-width: 1199px) {
   .roomGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 345px)) !important;
     gap: 18px !important;
   }
 }

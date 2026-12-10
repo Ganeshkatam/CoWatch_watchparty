@@ -61,6 +61,7 @@ const useRooms = (
   const [totalCount, setTotalCount] = useState<number>(0);
   const [stats, setStats] = useState<RoomStatsData>({ total: 0, active: 0, expiring: 0, finished: 0 });
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isFetchingRef = useRef(false);
@@ -201,7 +202,17 @@ const useRooms = (
     }
   };
 
-  return { rooms, totalCount, stats, loading, error, deleteRoom, updateRoomCover, refresh: () => fetchRooms(true) };
+  const refresh = useCallback(async () => {
+    if (!user || isFetchingRef.current) return;
+    setIsRefreshing(true);
+    try {
+      await fetchRooms(true);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [user, fetchRooms]);
+
+  return { rooms, totalCount, stats, loading, isRefreshing, error, deleteRoom, updateRoomCover, refresh };
 };
 
 export const MyRooms = () => {
@@ -237,6 +248,7 @@ export const MyRooms = () => {
     totalCount,
     stats,
     loading,
+    isRefreshing,
     error,
     deleteRoom,
     updateRoomCover,
@@ -324,6 +336,7 @@ export const MyRooms = () => {
               filterOption={filterOption}
               setFilterOption={setFilterOption}
               onRefresh={refresh}
+              isRefreshing={isRefreshing}
             />
 
             <div className={styles.roomSection} style={{ position: "relative", opacity: loading ? 0.65 : 1, transition: "opacity 0.2s ease" }}>
@@ -395,7 +408,4 @@ export const MyRooms = () => {
     </div>
   );
 };
-function setIsRefreshing(arg0: boolean) {
-  throw new Error("Function not implemented.");
-}
 
