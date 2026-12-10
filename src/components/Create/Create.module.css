@@ -206,6 +206,7 @@
 
 /* Right Column: Single Room Configuration Card */
 .formCard {
+  margin-top: -18px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl, 20px);
@@ -714,6 +715,10 @@
 
   .introColumn {
     position: static;
+  }
+
+  .formCard {
+    margin-top: 0;
   }
 }
 
