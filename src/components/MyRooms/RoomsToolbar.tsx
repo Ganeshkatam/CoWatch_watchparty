@@ -117,23 +117,24 @@ export const RoomsToolbar = ({
               width: '100%',
             },
             wrapper: {
-              height: '36px',
-              minHeight: '36px',
+              height: '40px',
+              minHeight: '40px',
             },
             input: {
-              background: 'var(--bg-surface)',
+              background: 'var(--glass-bg)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
-              height: '36px !important',
-              minHeight: '36px !important',
-              borderRadius: '10px',
-              fontSize: '13px',
-              paddingLeft: '32px !important',
-              paddingRight: searchQuery ? '28px !important' : '12px !important',
+              height: '40px !important',
+              minHeight: '40px !important',
+              borderRadius: '9999px',
+              fontSize: '13.5px',
+              paddingLeft: '36px !important',
+              paddingRight: searchQuery ? '30px !important' : '16px !important',
               boxShadow: 'var(--shadow-sm)',
+              backdropFilter: 'blur(12px)',
             },
             section: {
-              width: '32px',
+              width: '36px',
             },
           }}
         />
@@ -159,15 +160,16 @@ export const RoomsToolbar = ({
               onClick={() => setFilterOpened((o) => !o)}
               styles={{
                 root: {
-                  height: '32px',
-                  borderRadius: '8px',
+                  height: '38px',
+                  borderRadius: '9999px',
                   borderColor: filterOption !== "all" ? 'var(--color-violet)' : 'var(--border-subtle)',
-                  backgroundColor: filterOption !== "all" ? 'var(--accent-primary-soft)' : 'var(--bg-surface)',
+                  backgroundColor: filterOption !== "all" ? 'var(--accent-primary-soft)' : 'var(--glass-bg)',
                   color: filterOption !== "all" ? 'var(--color-violet)' : 'var(--text-primary)',
                   fontWeight: 600,
-                  fontSize: '12px',
-                  padding: '0 8px',
+                  fontSize: '13px',
+                  padding: '0 14px',
                   boxShadow: 'var(--shadow-sm)',
+                  backdropFilter: 'blur(12px)',
                 },
               }}
             >
@@ -257,15 +259,16 @@ export const RoomsToolbar = ({
                 rightSection={<IconChevronDown size={12} style={{ opacity: 0.6 }} />}
                 styles={{
                   root: {
-                    height: '32px',
-                    borderRadius: '8px',
+                    height: '38px',
+                    borderRadius: '9999px',
                     borderColor: 'var(--border-subtle)',
-                    backgroundColor: 'var(--bg-surface)',
+                    backgroundColor: 'var(--glass-bg)',
                     color: 'var(--text-primary)',
                     fontWeight: 600,
-                    fontSize: '12px',
-                    padding: '0 8px',
+                    fontSize: '13px',
+                    padding: '0 14px',
                     boxShadow: 'var(--shadow-sm)',
+                    backdropFilter: 'blur(12px)',
                   },
                 }}
               >
@@ -314,15 +317,16 @@ export const RoomsToolbar = ({
             ]}
             color="violet"
             size="xs"
-            radius="md"
+            radius="xl"
             styles={{
               root: {
-                height: '32px',
-                borderRadius: '8px',
-                backgroundColor: 'var(--bg-surface)',
+                height: '38px',
+                borderRadius: '9999px',
+                backgroundColor: 'var(--glass-bg)',
                 border: '1px solid var(--border-subtle)',
-                padding: '2px',
+                padding: '3px',
                 boxShadow: 'var(--shadow-sm)',
+                backdropFilter: 'blur(12px)',
               },
             }}
           />
@@ -339,13 +343,14 @@ export const RoomsToolbar = ({
               aria-label="Refresh rooms"
               styles={{
                 root: {
-                  height: '32px',
-                  width: '32px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--bg-surface)',
+                  height: '38px',
+                  width: '38px',
+                  borderRadius: '9999px',
+                  backgroundColor: 'var(--glass-bg)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-secondary)',
                   boxShadow: 'var(--shadow-sm)',
+                  backdropFilter: 'blur(12px)',
                 },
               }}
             >

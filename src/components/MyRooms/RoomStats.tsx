@@ -38,77 +38,66 @@ export const RoomStats: React.FC<RoomStatsProps> = ({
   const stats = [
     {
       id: "all",
-      label: "Total Rooms",
-      sublabel: "",
+      label: "All",
       value: total,
       color: "var(--color-violet)",
-      icon: <IconStack2 size={24} stroke={1.8} />,
+      icon: <IconStack2 size={17} stroke={1.9} />,
     },
     {
       id: "active",
       label: "Active",
-      sublabel: "Rooms you can join now",
       value: active,
       color: "var(--color-live)",
-      icon: <IconPlayerPlay size={22} stroke={2} />,
+      icon: <IconPlayerPlay size={16} stroke={2} />,
     },
     {
       id: "expiring",
       label: "Expiring",
-      sublabel: "Ending soon",
       value: expiring,
       color: "var(--color-warning)",
-      icon: <IconClock size={22} stroke={1.8} />,
+      icon: <IconClock size={16} stroke={1.9} />,
     },
     {
       id: "finished",
       label: "Finished",
-      sublabel: "Completed sessions",
       value: finished,
       color: "var(--text-muted)",
-      icon: <IconFlag size={22} stroke={1.8} />,
+      icon: <IconFlag size={16} stroke={1.9} />,
     },
   ];
 
   return (
-    <div className={styles.statsMinimal} role="group" aria-label="Room statistics">
+    <div className={styles.statsMinimal} role="tablist" aria-label="Room status filters">
       {stats.map((stat) => {
         const isSelected = selectedStatus === stat.id;
         const isClickable = Boolean(onSelectStatus);
-        const isDimmed = Boolean(selectedStatus && selectedStatus !== "all" && !isSelected);
 
         return (
           <button
             type="button"
+            role="tab"
             key={stat.id}
             onClick={() => {
               if (onSelectStatus && !loading) {
                 onSelectStatus(isSelected ? "all" : stat.id);
               }
             }}
-            aria-pressed={isSelected}
+            aria-selected={isSelected}
             disabled={loading || !isClickable}
-            className={`${styles.statItemMinimal} ${isSelected ? styles.statItemActive : ""} ${isDimmed ? styles.statItemDimmed : ""} ${loading ? styles.statItemLoading : ""}`}
+            className={`${styles.statItemMinimal} ${isSelected ? styles.statItemActive : ""} ${loading ? styles.statItemLoading : ""}`}
             title={isClickable && !loading ? `Filter by ${stat.label}` : undefined}
           >
             <span className={styles.statIconWrap} style={{ color: stat.color }} aria-hidden="true">
               {stat.icon}
             </span>
-            <span className={styles.statTextWrap}>
-              <span className={styles.statValueMinimal}>
-                {loading ? (
-                  <span className={styles.statValueSkeleton} aria-label="Loading statistic..." />
-                ) : (
-                  stat.value.toString().padStart(2, "0")
-                )}
-              </span>
-              <span className={styles.statLabelMinimal}>
-                {stat.label}
-              </span>
-              {stat.sublabel && (
-                <span className={styles.statSublabelMinimal}>
-                  {stat.sublabel}
-                </span>
+            <span className={styles.statLabelMinimal}>
+              {stat.label}
+            </span>
+            <span className={styles.statValueMinimal}>
+              {loading ? (
+                <span className={styles.statValueSkeleton} aria-label="Loading statistic..." />
+              ) : (
+                stat.value.toString().padStart(2, "0")
               )}
             </span>
           </button>
