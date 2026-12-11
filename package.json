@@ -87,7 +87,7 @@
   },
   "dependencies": {
     "@googleapis/youtube": "^8.0.2",
-    "@mantine/hooks": "^8.3.10",
+    "@mantine/hooks": "^9.9.0",
     "@mantine/notifications": "^8.3.10",
     "@supabase/supabase-js": "^2.112.2",
     "@vercel/analytics": "^2.0.1",
