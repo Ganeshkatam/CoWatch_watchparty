@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { isTerminalRoom } from "./lifecycle/types.ts";
-import { RoomLifecycleManager } from "./lifecycle/roomManager.ts";
+import { RoomLifecycleManager, createRoomAllocator } from "./lifecycle/roomManager.ts";
 import { RoomReconstructor } from "./lifecycle/roomReconstruction.ts";
 import { Room } from "./room.ts";
 import { Server } from "socket.io";
@@ -417,6 +417,187 @@ async function runTests() {
     assert.ok(recResult.room, "Cold room is reconstructed successfully");
     assert.strictEqual(recResult.room.mediaPath, "https://example.com/video.mp4", "Media path restored");
     assert.strictEqual(Math.round(recResult.room.videoTS), 120, "Playback position restored");
+  }
+
+  // Test 7: Capacity reached -> eviction -> allocation recovers (no stale pending Promise<null>)
+  console.log("Test 7: Capacity reached -> eviction -> allocation recovers");
+  {
+    const allocRooms = new Map<string, Room>();
+    const allocDb = {
+      query: async (_sql: string, params?: unknown[]) => {
+        const id = String(params?.[0] || "");
+        return { rows: [{ roomId: id, joining_id: `code-${id}`, status: "inactive" }] };
+      },
+    } as unknown as DatabasePool;
+
+    const allocator = createRoomAllocator({
+      rooms: allocRooms,
+      postgres: allocDb,
+      sanitizeRoomId: (r) => r.trim(),
+      reconstructRoom: async (row) => ({ room: new Room(io, row.roomId) }),
+      maxResidentRooms: 1,
+    });
+
+    const first = await allocator.getOrCreateRoom("cap-room-1");
+    assert.ok(first, "First room allocated within cap=1");
+    const rejected = await allocator.getOrCreateRoom("cap-room-2");
+    assert.strictEqual(rejected, null, "Second room rejected when cap=1 is reached");
+    assert.strictEqual(allocator.getStats().reservedSlots, 0, "Reserved slots must remain 0 after rejection");
+    assert.strictEqual(allocator.getStats().pendingInputCount, 0, "Pending input map must not leak Promise<null>");
+
+    // Evict first room and verify cap-room-2 now allocates cleanly
+    allocRooms.clear();
+    first.destroy();
+    const recovered = await allocator.getOrCreateRoom("cap-room-2");
+    assert.ok(recovered, "Allocation recovers for previously rejected roomId after eviction");
+    recovered.destroy();
+  }
+
+  // Test 8: Concurrent unique-room burst never exceeds capacity
+  console.log("Test 8: Concurrent unique-room burst never exceeds capacity");
+  {
+    const burstRooms = new Map<string, Room>();
+    let reconstructCount = 0;
+    const burstDb = {
+      query: async (_sql: string, params?: unknown[]) => {
+        await new Promise((r) => setTimeout(r, 15));
+        const id = String(params?.[0] || "");
+        return { rows: [{ roomId: id, status: "active" }] };
+      },
+    } as unknown as DatabasePool;
+
+    const allocator = createRoomAllocator({
+      rooms: burstRooms,
+      postgres: burstDb,
+      sanitizeRoomId: (r) => r.trim(),
+      reconstructRoom: async (row) => {
+        reconstructCount += 1;
+        return { room: new Room(io, row.roomId) };
+      },
+      maxResidentRooms: 2,
+    });
+
+    const results = await Promise.all([
+      allocator.getOrCreateRoom("burst-1"),
+      allocator.getOrCreateRoom("burst-2"),
+      allocator.getOrCreateRoom("burst-3"),
+      allocator.getOrCreateRoom("burst-4"),
+      allocator.getOrCreateRoom("burst-5"),
+    ]);
+    const allocated = results.filter(Boolean) as Room[];
+    assert.strictEqual(allocated.length, 2, "Exactly maxResidentRooms=2 allocated during concurrent burst");
+    assert.strictEqual(reconstructCount, 2, "reconstructRoom invoked at most maxResidentRooms=2 times");
+    assert.strictEqual(allocator.getStats().reservedSlots, 0, "All reservations released after burst");
+    allocated.forEach((r) => r.destroy());
+  }
+
+  // Test 9: UUID and joining-code concurrent requests reconstruct only once
+  console.log("Test 9: UUID and joining-code requests reconstruct only once");
+  {
+    const aliasRooms = new Map<string, Room>();
+    let reconstructCount = 0;
+    const uuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const joiningCode = "1234567890";
+    const aliasDb = {
+      query: async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        return { rows: [{ roomId: uuid, joining_id: joiningCode, status: "active" }] };
+      },
+    } as unknown as DatabasePool;
+
+    const allocator = createRoomAllocator({
+      rooms: aliasRooms,
+      postgres: aliasDb,
+      sanitizeRoomId: (r) => r.trim(),
+      reconstructRoom: async (row) => {
+        reconstructCount += 1;
+        await new Promise((r) => setTimeout(r, 10));
+        return { room: new Room(io, row.roomId) };
+      },
+      maxResidentRooms: 10,
+    });
+
+    const [byUuid, byCode] = await Promise.all([
+      allocator.getOrCreateRoom(uuid),
+      allocator.getOrCreateRoom(joiningCode),
+    ]);
+    assert.ok(byUuid && byCode, "Both alias requests resolve to a Room");
+    assert.strictEqual(byUuid, byCode, "Both alias requests return the exact same Room instance");
+    assert.strictEqual(reconstructCount, 1, "Room reconstructed exactly once across UUID and joining-code aliases");
+    assert.strictEqual(allocator.getStats().reservedSlots, 0, "Reservations released after alias coalescing");
+    byUuid.destroy();
+  }
+
+  // Test 10: Failed reconstruction clears pending state and allows retry
+  console.log("Test 10: Failed reconstruction clears pending state");
+  {
+    const failRooms = new Map<string, Room>();
+    let shouldFail = true;
+    const failDb = {
+      query: async (_sql: string, params?: unknown[]) => ({
+        rows: [{ roomId: String(params?.[0] || ""), status: "active" }],
+      }),
+    } as unknown as DatabasePool;
+
+    const allocator = createRoomAllocator({
+      rooms: failRooms,
+      postgres: failDb,
+      sanitizeRoomId: (r) => r.trim(),
+      reconstructRoom: async (row) => {
+        if (shouldFail) throw new Error("Simulated reconstruction failure");
+        return { room: new Room(io, row.roomId) };
+      },
+      maxResidentRooms: 5,
+    });
+
+    const failedResult = await allocator.getOrCreateRoom("retry-room");
+    assert.strictEqual(failedResult, null, "Failed reconstruction returns null");
+    assert.strictEqual(allocator.getStats().reservedSlots, 0, "Failed load releases capacity slot");
+    assert.strictEqual(allocator.getStats().pendingInputCount, 0, "Failed load clears pendingInput");
+    assert.strictEqual(allocator.getStats().pendingCanonicalCount, 0, "Failed load clears pendingCanonical");
+
+    shouldFail = false;
+    const retried = await allocator.getOrCreateRoom("retry-room");
+    assert.ok(retried, "Subsequent retry succeeds after failed reconstruction");
+    retried.destroy();
+  }
+
+  // Test 11: Namespace aliases all unregister before room.destroy() and socket connection racing eviction is rejected
+  console.log("Test 11: Namespace aliases unregister before destroy and racing sockets are rejected");
+  {
+    const evictRooms = new Map<string, Room>();
+    const evictRoom = new Room(io, "evict-uuid-1");
+    evictRoom.joiningId = "5555566666";
+    evictRoom.status = "inactive";
+    evictRoom.lastUpdateTime = new Date(Date.now() - 60 * 60 * 1000);
+    evictRoom.attachNamespace("/watch/evict-uuid-1");
+    evictRoom.attachNamespace("5555566666");
+    evictRooms.set("evict-uuid-1", evictRoom);
+    evictRooms.set("5555566666", evictRoom);
+
+    let capturedAliasesAtUnregister: string[] = [];
+    const evictDb = {
+      query: async () => ({ rows: [{ lifecycle_revision: 1, status: "inactive" }] }),
+    } as unknown as DatabasePool;
+
+    const mgr = new RoomLifecycleManager(evictDb, evictRooms);
+    const evictRes = await mgr.unloadIfIdle("evict-uuid-1", Date.now(), (_id, roomArg) => {
+      assert.ok(roomArg, "Room reference passed to unregisterNamespace");
+      assert.strictEqual(roomArg!.isEvicting, true, "Room marked isEvicting before unregister");
+      capturedAliasesAtUnregister = Array.from(roomArg!.attachedNamespaces);
+    });
+
+    assert.strictEqual(evictRes.evacuated, true, "Idle inactive room evacuated");
+    assert.ok(capturedAliasesAtUnregister.includes("/watch/evict-uuid-1"), "watch/ namespace captured before destroy");
+    assert.ok(capturedAliasesAtUnregister.includes("/5555566666"), "joining_id namespace captured before destroy");
+    assert.strictEqual(evictRooms.size, 0, "All alias keys removed from rooms map");
+
+    // Socket racing eviction must be rejected by socketMiddleware
+    let middlewareErr: Error | undefined;
+    await evictRoom.socketMiddleware({ handshake: { auth: {} } } as any, (err?: Error) => {
+      middlewareErr = err;
+    });
+    assert.strictEqual(middlewareErr?.message, "ROOM_EVICTING", "Socket racing eviction rejected with ROOM_EVICTING");
   }
 
   console.log("All Permanent Room Lifecycle & Reusability Regression Tests Passed Successfully!");

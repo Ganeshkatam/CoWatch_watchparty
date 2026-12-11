@@ -17,7 +17,7 @@ import axios, { isAxiosError } from "axios";
 import crypto from "node:crypto";
 import { resolveShard } from "./utils/resolveShard.ts";
 import { RoomReconstructor } from "./lifecycle/roomReconstruction.ts";
-import { RoomLifecycleManager } from "./lifecycle/roomManager.ts";
+import { RoomLifecycleManager, createRoomAllocator } from "./lifecycle/roomManager.ts";
 import { registerBackgroundMaintenance } from "./lifecycle/backgroundMaintenance.ts";
 import { sanitizeRoomId } from "./strip_slashes.ts";
 import { profileRouter } from "./routes/profile.ts";
@@ -250,73 +250,21 @@ const roomReconstructor = new RoomReconstructor(postgres ?? null);
 const roomLifecycleManager = new RoomLifecycleManager(postgres ?? null, rooms);
 
 const MAX_RESIDENT_ROOMS = Math.max(50, Number(process.env.MAX_RESIDENT_ROOMS) || 1000);
-const pendingRoomLoads = new Map<string, Promise<Room | null>>();
+
+const roomAllocator = createRoomAllocator({
+  rooms,
+  postgres,
+  sanitizeRoomId,
+  shouldHandleRoom: (cleanId) => {
+    const shard = resolveShard(cleanId);
+    return !config.SHARD || shard === Number(config.SHARD);
+  },
+  reconstructRoom: (persistedRoom) => roomReconstructor.reconstructRoom(persistedRoom, io),
+  maxResidentRooms: MAX_RESIDENT_ROOMS,
+});
 
 export async function getOrCreateRoom(rawRoomId: string): Promise<Room | null> {
-  const cleanId = sanitizeRoomId(rawRoomId);
-  if (!cleanId) return null;
-  const existing = rooms.get(cleanId);
-  if (existing) return existing;
-
-  const shard = resolveShard(cleanId);
-  const isCorrectShard = !config.SHARD || shard === Number(config.SHARD);
-  if (!isCorrectShard) return null;
-
-  if (!postgres) return null;
-
-  const inflight = pendingRoomLoads.get(cleanId);
-  if (inflight) return inflight;
-
-  const loadPromise = (async (): Promise<Room | null> => {
-    try {
-      if (new Set(rooms.values()).size >= MAX_RESIDENT_ROOMS) {
-        console.warn(`[Room] Resident room capacity limit (${MAX_RESIDENT_ROOMS}) reached; refusing hydration for ${cleanId}`);
-        return null;
-      }
-
-      const persistedRoom = (
-        await postgres.query<PersistentRoom>(
-          `SELECT * FROM public.rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1`,
-          [cleanId],
-        )
-      )?.rows?.[0];
-
-      if (!persistedRoom) return null;
-
-      const canonicalRoomId = persistedRoom.roomId || cleanId;
-
-      if (rooms.has(cleanId)) return rooms.get(cleanId)!;
-      if (canonicalRoomId && rooms.has(canonicalRoomId)) return rooms.get(canonicalRoomId)!;
-
-      const { room } = await roomReconstructor.reconstructRoom(persistedRoom, io);
-      room.roomId = canonicalRoomId;
-      room.joiningId = persistedRoom.joining_id;
-
-      rooms.set(cleanId, room);
-      if (canonicalRoomId && canonicalRoomId !== cleanId) {
-        rooms.set(canonicalRoomId, room);
-      }
-      if (persistedRoom.joining_id && persistedRoom.joining_id !== cleanId) {
-        rooms.set(persistedRoom.joining_id, room);
-      }
-
-      console.log(
-        "loading room %s (uuid: %s) into memory on shard %s",
-        cleanId,
-        canonicalRoomId,
-        config.SHARD,
-      );
-      return room;
-    } catch (err) {
-      console.error(`[Room] Failed to load room ${cleanId} from database:`, err);
-      return null;
-    } finally {
-      pendingRoomLoads.delete(cleanId);
-    }
-  })();
-
-  pendingRoomLoads.set(cleanId, loadPromise);
-  return loadPromise;
+  return roomAllocator.getOrCreateRoom(rawRoomId);
 }
 
 // Sanitize Engine.IO roomId query param without unauthenticated room hydration
@@ -329,9 +277,9 @@ io.engine.use((req: any, _res: Response, next: () => void) => {
 });
 
 // Helper to cleanly unregister room namespaces regardless of slash prefix
-export function unregisterRoomNamespace(roomId: string) {
+export function unregisterRoomNamespace(roomId: string, memRoomOverride?: Room) {
   if (!roomId) return;
-  const memRoom = rooms.get(roomId);
+  const memRoom = memRoomOverride || rooms.get(roomId);
   const idsToUnregister = new Set<string>([roomId]);
   if (memRoom?.roomId) {
     idsToUnregister.add(memRoom.roomId);
@@ -419,6 +367,9 @@ dynamicRoomNsp.use(async (socket, next) => {
     }
     if (!memoryRoom) {
       return next(new Error("ROOM_NOT_FOUND"));
+    }
+    if (memoryRoom.isEvicting) {
+      return next(new Error("ROOM_EVICTING"));
     }
     if (typeof (memoryRoom as any).attachNamespace === "function") {
       (memoryRoom as any).attachNamespace(socket.nsp.name);

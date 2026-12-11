@@ -60,7 +60,8 @@ export class RoomLifecycleManager {
    */
   public async unloadIfIdle(
     roomId: string,
-    now: number = Date.now()
+    now: number = Date.now(),
+    unregisterNamespace?: (roomId: string, room?: Room) => void
   ): Promise<{ evacuated: boolean; reason?: string; error?: string }> {
     const room = this.inMemoryRooms.get(roomId);
     if (!room) {
@@ -103,12 +104,18 @@ export class RoomLifecycleManager {
       if (currentStatus !== "active") {
         // Non-active rooms (inactive, ended, expired) with 0 connected participants
         // can be safely evacuated from RAM without mutating authoritative DB status.
-        room.destroy();
+        room.isEvicting = true;
+        try {
+          unregisterNamespace?.(roomId, room);
+        } catch (err) {
+          console.warn(`[Lifecycle] Failed unregistering namespaces for ${roomId}:`, err);
+        }
         for (const [key, val] of this.inMemoryRooms.entries()) {
           if (val === room || key === roomId) {
             this.inMemoryRooms.delete(key);
           }
         }
+        room.destroy();
         return { evacuated: true };
       }
 
@@ -143,13 +150,19 @@ export class RoomLifecycleManager {
         return { evacuated: false, reason: "CAS_REVISION_MISMATCH_ABORTED" };
       }
 
-      // Step 6: Evacuate from RAM (remove all alias keys pointing to this Room instance)
-      room.destroy();
+      // Step 6: Prevent new socket admission, unregister namespaces while aliases exist, then destroy
+      room.isEvicting = true;
+      try {
+        unregisterNamespace?.(roomId, room);
+      } catch (err) {
+        console.warn(`[Lifecycle] Failed unregistering namespaces for ${roomId}:`, err);
+      }
       for (const [key, val] of this.inMemoryRooms.entries()) {
         if (val === room || key === roomId) {
           this.inMemoryRooms.delete(key);
         }
       }
+      room.destroy();
 
       return { evacuated: true };
     } catch (err: unknown) {
@@ -216,4 +229,136 @@ export class RoomLifecycleManager {
       return { expiredCount: 0, expiredRoomIds: [] };
     }
   }
+}
+
+export interface RoomAllocatorOptions {
+  rooms: Map<string, Room>;
+  postgres: DatabasePool | null | undefined;
+  sanitizeRoomId: (raw: string) => string;
+  shouldHandleRoom?: (cleanId: string) => boolean;
+  reconstructRoom: (row: any) => Promise<{ room: Room }>;
+  maxResidentRooms?: number;
+}
+
+export function createRoomAllocator(options: RoomAllocatorOptions) {
+  const {
+    rooms,
+    postgres,
+    sanitizeRoomId,
+    shouldHandleRoom,
+    reconstructRoom,
+    maxResidentRooms = 1000,
+  } = options;
+
+  const pendingByInputId = new Map<string, Promise<Room | null>>();
+  const pendingByCanonicalId = new Map<string, Promise<Room | null>>();
+  let reservedSlots = 0;
+
+  async function getOrCreateRoom(rawRoomId: string): Promise<Room | null> {
+    const cleanId = sanitizeRoomId(rawRoomId);
+    if (!cleanId) return null;
+
+    const existing = rooms.get(cleanId);
+    if (existing && !existing.isEvicting) return existing;
+    if (existing && existing.isEvicting) return null;
+
+    if (shouldHandleRoom && !shouldHandleRoom(cleanId)) return null;
+    if (!postgres) return null;
+
+    const inflight = pendingByInputId.get(cleanId) || pendingByCanonicalId.get(cleanId);
+    if (inflight) return inflight;
+
+    // Atomic capacity reservation (synchronous, before any await)
+    const activeUniqueCount = new Set(rooms.values()).size;
+    if (activeUniqueCount + reservedSlots >= maxResidentRooms) {
+      console.warn(
+        `[Room] Resident room capacity limit (${maxResidentRooms}) reached (resident=${activeUniqueCount}, reserved=${reservedSlots}); refusing hydration for ${cleanId}`
+      );
+      return null;
+    }
+    reservedSlots += 1;
+
+    let registeredCanonicalId: string | null = null;
+    let loadPromise!: Promise<Room | null>;
+    loadPromise = (async (): Promise<Room | null> => {
+      // Yield one microtask so pendingByInputId.set(cleanId, loadPromise) is guaranteed to run before finally
+      await Promise.resolve();
+      try {
+        const persistedRoom = (
+          await postgres.query(
+            `SELECT * FROM public.rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1`,
+            [cleanId],
+          )
+        )?.rows?.[0] as { roomId?: string; joining_id?: string } | undefined;
+
+        if (!persistedRoom) return null;
+
+        const canonicalRoomId = persistedRoom.roomId || cleanId;
+
+        const alreadyResident =
+          rooms.get(cleanId) ||
+          (canonicalRoomId ? rooms.get(canonicalRoomId) : undefined);
+        if (alreadyResident && !alreadyResident.isEvicting) {
+          rooms.set(cleanId, alreadyResident);
+          return alreadyResident;
+        }
+        if (alreadyResident && alreadyResident.isEvicting) {
+          return null;
+        }
+
+        const canonicalInflight = canonicalRoomId
+          ? pendingByCanonicalId.get(canonicalRoomId)
+          : undefined;
+        if (canonicalInflight && canonicalInflight !== loadPromise) {
+          const resolved = await canonicalInflight;
+          if (resolved && !resolved.isEvicting) {
+            rooms.set(cleanId, resolved);
+            return resolved;
+          }
+          return null;
+        }
+
+        if (canonicalRoomId) {
+          registeredCanonicalId = canonicalRoomId;
+          pendingByCanonicalId.set(canonicalRoomId, loadPromise);
+        }
+
+        const { room } = await reconstructRoom(persistedRoom);
+        room.roomId = canonicalRoomId;
+        room.joiningId = persistedRoom.joining_id;
+
+        rooms.set(cleanId, room);
+        if (canonicalRoomId && canonicalRoomId !== cleanId) {
+          rooms.set(canonicalRoomId, room);
+        }
+        if (persistedRoom.joining_id && persistedRoom.joining_id !== cleanId) {
+          rooms.set(persistedRoom.joining_id, room);
+        }
+
+        return room;
+      } catch (err) {
+        console.error(`[Room] Failed to load room ${cleanId} from database:`, err);
+        return null;
+      } finally {
+        reservedSlots = Math.max(0, reservedSlots - 1);
+        pendingByInputId.delete(cleanId);
+        if (registeredCanonicalId && pendingByCanonicalId.get(registeredCanonicalId) === loadPromise) {
+          pendingByCanonicalId.delete(registeredCanonicalId);
+        }
+      }
+    })();
+
+    pendingByInputId.set(cleanId, loadPromise);
+    return loadPromise;
+  }
+
+  return {
+    getOrCreateRoom,
+    getStats: () => ({
+      residentCount: new Set(rooms.values()).size,
+      reservedSlots,
+      pendingInputCount: pendingByInputId.size,
+      pendingCanonicalCount: pendingByCanonicalId.size,
+    }),
+  };
 }

@@ -222,6 +222,7 @@ export class Room {
 
   public readonly attachedNamespaces = new Set<string>();
   public readonly activeSockets = new Map<string, Socket>();
+  public isEvicting: boolean = false;
 
   public getRoomUuid = (): string | undefined => {
     return isValidCanonicalUuid(this.roomId) ? this.roomId : undefined;
@@ -634,12 +635,20 @@ export class Room {
   }
 
   public socketMiddleware = async (socket: Socket, next: (err?: any) => void): Promise<void> => {
+    if (this.isEvicting) {
+      next(new Error("ROOM_EVICTING"));
+      return;
+    }
     let isOwner = false;
     if (postgres) {
       const result = await postgres.query(
         `SELECT "roomId", joining_id, passcode, owner_id, "isSubRoom", status, "expiresAt", "isPermanent", "startedAt", participants_locked, max_participants FROM rooms where ("roomId"::text = $1 OR joining_id = $1)`,
         [this.roomId],
       );
+      if (this.isEvicting) {
+        next(new Error("ROOM_EVICTING"));
+        return;
+      }
       const roomRow = result.rows[0];
       if (roomRow?.roomId) {
         const canonicalId: string = roomRow.roomId;
@@ -1341,6 +1350,7 @@ export class Room {
   };
 
   public destroy = (): void => {
+    this.isEvicting = true;
     this.lifecycleCoordinator.destroy();
     this.admissionCoordinator.admittedParticipants.clear();
     this.admissionCoordinator.admittedMembers.clear();

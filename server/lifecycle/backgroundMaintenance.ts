@@ -110,9 +110,8 @@ export function registerBackgroundMaintenance(
     const roomKeys = Array.from(rooms.keys());
     for (const roomId of roomKeys) {
       try {
-        const res = await roomLifecycleManager.unloadIfIdle(roomId);
+        const res = await roomLifecycleManager.unloadIfIdle(roomId, undefined, unregisterRoomNamespace);
         if (res.evacuated) {
-          unregisterRoomNamespace(roomId);
           console.log(`[Lifecycle] Room ${roomId} evacuated to inactive status via CAS`);
         }
       } catch (err) {
