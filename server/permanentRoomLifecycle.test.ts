@@ -600,6 +600,67 @@ async function runTests() {
     assert.strictEqual(middlewareErr?.message, "ROOM_EVICTING", "Socket racing eviction rejected with ROOM_EVICTING");
   }
 
+  // Test 12: unloadIfIdle holds isEvicting barrier during DB CAS and releases it on CAS mismatch
+  console.log("Test 12: unloadIfIdle barrier active during DB CAS and released on CAS mismatch");
+  {
+    const casRooms = new Map<string, Room>();
+    const casRoom = new Room(io, "cas-barrier-room");
+    casRoom.status = "active";
+    casRoom.lastUpdateTime = new Date(Date.now() - 60 * 60 * 1000);
+    casRooms.set("cas-barrier-room", casRoom);
+
+    let barrierObservedDuringCas = false;
+    const casDb = {
+      query: async (sql: string) => {
+        if (sql.includes("SELECT lifecycle_revision")) {
+          return { rows: [{ lifecycle_revision: 1, status: "active" }] };
+        }
+        if (sql.includes("UPDATE rooms")) {
+          barrierObservedDuringCas = casRoom.isEvicting === true;
+          return { rowCount: 0, rows: [] }; // simulate concurrent reconnect CAS mismatch
+        }
+        return { rows: [] };
+      },
+    } as unknown as DatabasePool;
+
+    const mgr = new RoomLifecycleManager(casDb, casRooms);
+    const res = await mgr.unloadIfIdle("cas-barrier-room", Date.now());
+    assert.strictEqual(barrierObservedDuringCas, true, "isEvicting barrier must be active during DB CAS");
+    assert.strictEqual(res.evacuated, false, "CAS mismatch aborts evacuation");
+    assert.strictEqual(res.reason, "CAS_REVISION_MISMATCH_ABORTED");
+    assert.strictEqual(casRoom.isEvicting, false, "isEvicting barrier must be released after CAS abort");
+    assert.strictEqual(casRooms.has("cas-barrier-room"), true, "Room stays resident after CAS abort");
+    casRoom.destroy();
+  }
+
+  // Test 13: expireRoomsBatch atomically expires and cleans up all aliases and namespaces
+  console.log("Test 13: expireRoomsBatch unified teardown with alias & namespace cleanup");
+  {
+    const expRooms = new Map<string, Room>();
+    const expRoom = new Room(io, "exp-uuid-1");
+    expRoom.joiningId = "7777788888";
+    expRoom.status = "active";
+    expRoom.attachNamespace("/watch/exp-uuid-1");
+    expRooms.set("exp-uuid-1", expRoom);
+    expRooms.set("7777788888", expRoom);
+
+    let unregistered = false;
+    const expDb = {
+      query: async () => ({
+        rows: [{ roomId: "exp-uuid-1", joining_id: "7777788888", owner_id: "owner-1", status: "expired" }],
+      }),
+    } as unknown as DatabasePool;
+
+    const mgr = new RoomLifecycleManager(expDb, expRooms);
+    const expRes = await mgr.expireRoomsBatch(50, Date.now(), (_id, roomArg) => {
+      unregistered = Boolean(roomArg && roomArg.isEvicting && roomArg.attachedNamespaces.has("/watch/exp-uuid-1"));
+    });
+
+    assert.strictEqual(expRes.expiredCount, 1);
+    assert.strictEqual(unregistered, true, "expireRoomsBatch unregisters namespaces before destroy");
+    assert.strictEqual(expRooms.size, 0, "expireRoomsBatch removes all alias keys from rooms map");
+  }
+
   console.log("All Permanent Room Lifecycle & Reusability Regression Tests Passed Successfully!");
   process.exit(0);
 }

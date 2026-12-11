@@ -2,10 +2,24 @@ import crypto from "crypto";
 import config from "../config.ts";
 import { isTerminalRoom } from "../lifecycle/types.ts";
 
+const MAX_ADMISSION_TOKEN_LENGTH = 4096;
+const MAX_ADMISSION_TTL_SECONDS = 3600;
+const MAX_CLOCK_SKEW_SECONDS = 60;
+
 const ADMISSION_SECRET =
+  process.env.ADMISSION_TOKEN_SECRET ||
   config.SUPABASE_SECRET_KEY ||
   config.STATS_KEY ||
-  "cowatch-participant-admission-salt-32b";
+  (process.env.NODE_ENV === "production"
+    ? ""
+    : "cowatch-participant-admission-salt-32b");
+
+function getAdmissionSecret(): string {
+  if (!ADMISSION_SECRET) {
+    throw new Error("ADMISSION_TOKEN_SECRET_NOT_CONFIGURED");
+  }
+  return ADMISSION_SECRET;
+}
 
 export interface AdmissionPayload {
   roomId: string;
@@ -86,7 +100,7 @@ export function generateAdmissionToken(params: {
   const payloadBuffer = Buffer.from(JSON.stringify(payload), "utf8");
   const payloadEncoded = toBase64Url(payloadBuffer);
 
-  const hmac = crypto.createHmac("sha256", ADMISSION_SECRET);
+  const hmac = crypto.createHmac("sha256", getAdmissionSecret());
   hmac.update(payloadEncoded);
   const signatureEncoded = toBase64Url(hmac.digest());
 
@@ -103,19 +117,26 @@ export function verifyAdmissionToken(
   callerUid?: string | null,
   clientSessionId?: string | null
 ): AdmissionVerificationResult {
-  if (!token || typeof token !== "string") {
-    return { valid: false, error: "ADMISSION_TOKEN_MISSING" };
+  if (!token || typeof token !== "string" || token.length > MAX_ADMISSION_TOKEN_LENGTH) {
+    return { valid: false, error: !token || typeof token !== "string" ? "ADMISSION_TOKEN_MISSING" : "ADMISSION_TOKEN_MALFORMED" };
   }
 
   const parts = token.split(".");
-  if (parts.length !== 2) {
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return { valid: false, error: "ADMISSION_TOKEN_MALFORMED" };
   }
 
   const [payloadEncoded, signatureEncoded] = parts;
 
+  let secret: string;
+  try {
+    secret = getAdmissionSecret();
+  } catch {
+    return { valid: false, error: "ADMISSION_SECRET_UNCONFIGURED" };
+  }
+
   // Verify HMAC signature in constant time
-  const hmac = crypto.createHmac("sha256", ADMISSION_SECRET);
+  const hmac = crypto.createHmac("sha256", secret);
   hmac.update(payloadEncoded);
   const expectedSignatureBuffer = hmac.digest();
   const actualSignatureBuffer = fromBase64Url(signatureEncoded);
@@ -130,14 +151,36 @@ export function verifyAdmissionToken(
   let payload: AdmissionPayload;
   try {
     const rawJson = fromBase64Url(payloadEncoded).toString("utf8");
-    payload = JSON.parse(rawJson);
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { valid: false, error: "ADMISSION_TOKEN_PAYLOAD_INVALID" };
+    }
+    payload = parsed as AdmissionPayload;
   } catch {
     return { valid: false, error: "ADMISSION_TOKEN_PAYLOAD_INVALID" };
   }
 
+  // Comprehensive schema & temporal validation
+  if (
+    typeof payload.roomId !== "string" || payload.roomId.length === 0 || payload.roomId.length > 128 ||
+    typeof payload.userId !== "string" || payload.userId.length === 0 || payload.userId.length > 128 ||
+    typeof payload.sessionId !== "string" || payload.sessionId.length === 0 || payload.sessionId.length > 128 ||
+    typeof payload.jti !== "string" || payload.jti.length === 0 || payload.jti.length > 128 ||
+    typeof payload.iat !== "number" || !Number.isFinite(payload.iat) ||
+    typeof payload.exp !== "number" || !Number.isFinite(payload.exp)
+  ) {
+    return { valid: false, error: "ADMISSION_TOKEN_PAYLOAD_INVALID" };
+  }
+
   const now = Math.floor(Date.now() / 1000);
-  if (typeof payload.exp !== "number" || payload.exp < now) {
+  if (payload.iat > now + MAX_CLOCK_SKEW_SECONDS) {
+    return { valid: false, error: "ADMISSION_TOKEN_IAT_FUTURE" };
+  }
+  if (payload.exp < now) {
     return { valid: false, error: "ADMISSION_TOKEN_EXPIRED" };
+  }
+  if (payload.exp <= payload.iat || payload.exp - payload.iat > MAX_ADMISSION_TTL_SECONDS) {
+    return { valid: false, error: "ADMISSION_TOKEN_LIFETIME_INVALID" };
   }
 
   const matchesRoom = Array.isArray(expectedRoomId)

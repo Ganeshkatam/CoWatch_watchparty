@@ -58,6 +58,25 @@ export class RoomLifecycleManager {
    * 5. If rows_affected === 0, abort evacuation immediately and preserve resident room state.
    * 6. Evacuate from memory.
    */
+  private teardownResidentRoom(
+    roomId: string,
+    room: Room,
+    unregisterNamespace?: (roomId: string, room?: Room) => void
+  ): void {
+    room.isEvicting = true;
+    try {
+      unregisterNamespace?.(roomId, room);
+    } catch (err) {
+      console.warn(`[Lifecycle] Failed unregistering namespaces for ${roomId}:`, err);
+    }
+    for (const [key, val] of this.inMemoryRooms.entries()) {
+      if (val === room || key === roomId) {
+        this.inMemoryRooms.delete(key);
+      }
+    }
+    room.destroy();
+  }
+
   public async unloadIfIdle(
     roomId: string,
     now: number = Date.now(),
@@ -66,6 +85,9 @@ export class RoomLifecycleManager {
     const room = this.inMemoryRooms.get(roomId);
     if (!room) {
       return { evacuated: false, reason: "NOT_IN_MEMORY" };
+    }
+    if (room.isEvicting) {
+      return { evacuated: false, reason: "EVICTION_IN_PROGRESS" };
     }
 
     if (room.roster.length > 0) {
@@ -86,6 +108,9 @@ export class RoomLifecycleManager {
       return { evacuated: false, reason: "DB_UNAVAILABLE" };
     }
 
+    // Synchronous admission barrier BEFORE DB reads/CAS so no socket can enter mid-eviction
+    room.isEvicting = true;
+
     try {
       // Step 2: Read current revision N and status
       const res = await this.db.query(
@@ -94,6 +119,7 @@ export class RoomLifecycleManager {
       );
 
       if (!res.rows || res.rows.length === 0) {
+        room.isEvicting = false;
         return { evacuated: false, reason: "ROOM_NOT_FOUND" };
       }
 
@@ -104,18 +130,7 @@ export class RoomLifecycleManager {
       if (currentStatus !== "active") {
         // Non-active rooms (inactive, ended, expired) with 0 connected participants
         // can be safely evacuated from RAM without mutating authoritative DB status.
-        room.isEvicting = true;
-        try {
-          unregisterNamespace?.(roomId, room);
-        } catch (err) {
-          console.warn(`[Lifecycle] Failed unregistering namespaces for ${roomId}:`, err);
-        }
-        for (const [key, val] of this.inMemoryRooms.entries()) {
-          if (val === room || key === roomId) {
-            this.inMemoryRooms.delete(key);
-          }
-        }
-        room.destroy();
+        this.teardownResidentRoom(roomId, room, unregisterNamespace);
         return { evacuated: true };
       }
 
@@ -123,8 +138,9 @@ export class RoomLifecycleManager {
       const teardownOpId = `unload_teardown_${roomId}_${Date.now()}`;
 
 
-      // Re-verify in-memory participant barrier before CAS
+      // Re-verify in-memory participant barrier while isEvicting=true before CAS
       if (room.roster.length > 0) {
+        room.isEvicting = false;
         return { evacuated: false, reason: "PARTICIPANT_RACED_DURING_UNLOAD" };
       }
 
@@ -147,26 +163,17 @@ export class RoomLifecycleManager {
 
       if (casRes.rowCount === 0) {
         // CAS failed: concurrent reconnect incremented revision or altered status
+        room.isEvicting = false;
         return { evacuated: false, reason: "CAS_REVISION_MISMATCH_ABORTED" };
       }
 
-      // Step 6: Prevent new socket admission, unregister namespaces while aliases exist, then destroy
-      room.isEvicting = true;
-      try {
-        unregisterNamespace?.(roomId, room);
-      } catch (err) {
-        console.warn(`[Lifecycle] Failed unregistering namespaces for ${roomId}:`, err);
-      }
-      for (const [key, val] of this.inMemoryRooms.entries()) {
-        if (val === room || key === roomId) {
-          this.inMemoryRooms.delete(key);
-        }
-      }
-      room.destroy();
+      // Step 6: Unregister all namespaces/aliases and destroy room
+      this.teardownResidentRoom(roomId, room, unregisterNamespace);
 
       return { evacuated: true };
     } catch (err: unknown) {
-      // Failed DB write halts evacuation, keeping room resident in memory
+      // Failed DB write halts evacuation, releasing barrier and keeping room resident in memory
+      room.isEvicting = false;
       console.error(`Failed to unload room ${roomId}:`, err);
       return { evacuated: false, reason: "DB_WRITE_FAILED", error: err instanceof Error ? err.message : String(err) };
     }
@@ -177,7 +184,8 @@ export class RoomLifecycleManager {
    */
   public async expireRoomsBatch(
     batchSize: number = 50,
-    now: number = Date.now()
+    _now: number = Date.now(),
+    unregisterNamespace?: (roomId: string, room?: Room) => void
   ): Promise<{ expiredCount: number; expiredRoomIds: string[] }> {
     if (!this.db) {
       return { expiredCount: 0, expiredRoomIds: [] };
@@ -185,38 +193,36 @@ export class RoomLifecycleManager {
 
     try {
       const res = await this.db.query(
-        `SELECT "roomId", joining_id, owner_id, status
-         FROM rooms
-         WHERE "isPermanent" = FALSE
-           AND "expiresAt" IS NOT NULL
-           AND "expiresAt" <= NOW()
-           AND status NOT IN ('ended', 'expired')
-         FOR UPDATE SKIP LOCKED
-         LIMIT $1`,
+        `UPDATE rooms
+         SET status = 'expired', "endedAt" = NOW()
+         WHERE "roomId" IN (
+           SELECT "roomId"
+           FROM rooms
+           WHERE "isPermanent" = FALSE
+             AND "expiresAt" IS NOT NULL
+             AND "expiresAt" <= NOW()
+             AND status NOT IN ('ended', 'expired')
+           FOR UPDATE SKIP LOCKED
+           LIMIT $1
+         )
+         RETURNING "roomId", joining_id, owner_id, status`,
         [batchSize]
       );
 
       const expiredRoomIds: string[] = [];
       if (res.rows && res.rows.length > 0) {
-        for (const row of res.rows as Array<{ roomId: string }>) {
+        for (const row of res.rows as Array<{ roomId: string; joining_id?: string | null }>) {
           const roomId: string = row.roomId;
           if (!roomId) continue;
-          await this.db.query(
-            `UPDATE rooms SET status = 'expired', "endedAt" = NOW() WHERE ("roomId"::text = $1 OR joining_id = $1)`,
-            [roomId]
-          );
 
-
-
-
-          // Handle active in-memory instance
-          const inMem = this.inMemoryRooms.get(roomId);
+          const inMem =
+            this.inMemoryRooms.get(roomId) ||
+            (row.joining_id ? this.inMemoryRooms.get(row.joining_id) : undefined);
           if (inMem) {
+            inMem.isEvicting = true;
             inMem.status = "expired";
-
             inMem.disconnectAllSockets();
-            inMem.destroy();
-            this.inMemoryRooms.delete(roomId);
+            this.teardownResidentRoom(roomId, inMem, unregisterNamespace);
           }
 
           expiredRoomIds.push(roomId);
