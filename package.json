@@ -138,7 +138,7 @@
     "react-transition-group": "^4.4.5",
     "recharts": "^3.11.3",
     "socket.io-client": "^4.8.1",
-    "tsx": "^4.23.11",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^7.2.7",
     "webtorrent": "^2.8.5"
