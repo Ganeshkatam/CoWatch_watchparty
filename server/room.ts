@@ -811,14 +811,27 @@ export class Room {
       return;
     }
 
+    if (this.isEvicting) {
+      next(new Error("ROOM_EVICTING"));
+      return;
+    }
+
     next();
   };
 
   public handleSocketConnection = async (socket: Socket): Promise<void> => {
+    if (this.isEvicting) {
+      socket.disconnect(true);
+      return;
+    }
     const clientId = socket.clientId || randomUUID();
     socket.clientId = clientId;
     socket.emit("REC:assignedClientId", clientId);
     const handshakeSessionId = (socket.handshake.auth?.sessionId as string) || "";
+    if (this.isEvicting) {
+      socket.disconnect(true);
+      return;
+    }
     this.recordAdmittedParticipant(clientId, handshakeSessionId, socket.uid);
 
     // -- Start socket state initialization --

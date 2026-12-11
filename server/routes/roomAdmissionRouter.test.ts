@@ -916,6 +916,74 @@ test("roomAdmissionRouter Suite", async (t) => {
       server.close();
     }
   });
+
+  await t.test("POST /verifyPasscode & /room-admission/restore - return 409 ROOM_UNLOADING when resident room is evicting", async () => {
+    const evictingRoom = new Room(mockIo, "11111111-1111-4111-8111-111111111111");
+    evictingRoom.isEvicting = true;
+    const rooms = new Map<string, Room>([
+      ["11111111-1111-4111-8111-111111111111", evictingRoom],
+      ["1234567890", evictingRoom],
+    ]);
+
+    const mockPostgres = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM rooms")) {
+          return {
+            rows: [
+              {
+                roomId: "11111111-1111-4111-8111-111111111111",
+                joining_id: "1234567890",
+                access_policy: "open",
+                passcode: null,
+                status: "active",
+                owner_id: "owner-1",
+                participants_locked: false,
+                max_participants: 10,
+                isPermanent: false,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    } as any;
+
+    const router = createRoomAdmissionRouter({
+      rooms,
+      postgres: mockPostgres,
+      getOrCreateRoom: async () => evictingRoom,
+      validateUserTokenFn: async () => ({ uid: "caller-1" }),
+      checkPasscodeRateLimitsFn: async () => ({ allowed: true }),
+      isTerminalRoomFn: () => false,
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const verifyRes = await request(server, "/verifyPasscode", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+        body: { roomId: "1234567890", sessionId: "sess-1" },
+      });
+      assert.equal(verifyRes.status, 409);
+      assert.equal(verifyRes.body.code, "ROOM_UNLOADING");
+
+      const restoreRes = await request(server, "/room-admission/restore", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+        body: { roomId: "1234567890" },
+      });
+      assert.equal(restoreRes.status, 409);
+      assert.equal(restoreRes.body.code, "ROOM_UNLOADING");
+    } finally {
+      server.close();
+      evictingRoom.destroy();
+    }
+  });
 }).then(() => {
   process.exit(0);
 }).catch((err) => {

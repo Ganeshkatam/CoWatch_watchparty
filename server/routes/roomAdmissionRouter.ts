@@ -177,7 +177,15 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
       // Resolve host authority for participant lock and capacity bypass
       const isOwner = Boolean(row.owner_id && callerUid === row.owner_id);
       let isHost = isOwner;
-      const memoryRoom = rooms.get(cleanRoomId);
+      const memoryRoom = rooms.get(cleanRoomId) || (row.roomId ? rooms.get(row.roomId) : undefined);
+      if (memoryRoom?.isEvicting) {
+        res.status(409).json({
+          valid: false,
+          error: "Room is currently unloading, please try again.",
+          code: "ROOM_UNLOADING",
+        });
+        return;
+      }
       if (memoryRoom && callerUid) {
         if (typeof (memoryRoom as any).isHostUid === "function") {
           isHost = isHost || (memoryRoom as any).isHostUid(callerUid);
@@ -304,8 +312,16 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
         return;
       }
 
-      // 2. Check live memory room ban state if already resident (never hydrate before authorization)
+      // 2. Check live memory room state if already resident (reject if evicting; never hydrate before authorization)
       const memoryRoom = rooms.get(cleanRoomId) || (row.roomId ? rooms.get(row.roomId) : undefined);
+      if (memoryRoom?.isEvicting) {
+        res.status(409).json({
+          valid: false,
+          error: "Room is currently unloading, please try again.",
+          code: "ROOM_UNLOADING",
+        });
+        return;
+      }
       if (memoryRoom && (memoryRoom as any).isBanned?.(undefined, callerUid)) {
         res.status(403).json({ valid: false, error: "You have been removed from this room.", code: "BANNED" });
         return;

@@ -228,6 +228,12 @@ export async function executeInvitationAdmission(
   const isOwner = Boolean(inv.owner_id && callerUid === inv.owner_id);
   let isHost = isOwner;
   const memoryRoom = memoryRooms ? memoryRooms.get(inv.room_id) : (roomLookup ? roomLookup(inv.room_id) : undefined);
+  if ((memoryRoom as any)?.isEvicting) {
+    return {
+      status: 409,
+      body: { valid: false, error: 'Room is currently unloading, please try again.', code: 'ROOM_UNLOADING' },
+    };
+  }
   if (memoryRoom && callerUid) {
     if (typeof memoryRoom.isHostUid === 'function') {
       isHost = isHost || memoryRoom.isHostUid(callerUid);

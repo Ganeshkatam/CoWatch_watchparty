@@ -659,6 +659,21 @@ async function runTests() {
     assert.strictEqual(expRes.expiredCount, 1);
     assert.strictEqual(unregistered, true, "expireRoomsBatch unregisters namespaces before destroy");
     assert.strictEqual(expRooms.size, 0, "expireRoomsBatch removes all alias keys from rooms map");
+
+    // handleSocketConnection must disconnect without mutating state when isEvicting=true
+    let disconnected = false;
+    await expRoom.handleSocketConnection({
+      id: "sock-racing",
+      clientId: "client-racing",
+      handshake: { auth: {} },
+      emit: () => {},
+      on: () => {},
+      disconnect: () => {
+        disconnected = true;
+      },
+    } as any);
+    assert.strictEqual(disconnected, true, "handleSocketConnection disconnects racing socket when isEvicting=true");
+    assert.strictEqual(expRoom.activeSockets.size, 0, "handleSocketConnection does not register socket on evicting room");
   }
 
   console.log("All Permanent Room Lifecycle & Reusability Regression Tests Passed Successfully!");

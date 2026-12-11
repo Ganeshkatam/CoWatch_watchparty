@@ -5,20 +5,25 @@ import { isTerminalRoom } from "../lifecycle/types.ts";
 const MAX_ADMISSION_TOKEN_LENGTH = 4096;
 const MAX_ADMISSION_TTL_SECONDS = 3600;
 const MAX_CLOCK_SKEW_SECONDS = 60;
-
-const ADMISSION_SECRET =
-  process.env.ADMISSION_TOKEN_SECRET ||
-  config.SUPABASE_SECRET_KEY ||
-  config.STATS_KEY ||
-  (process.env.NODE_ENV === "production"
-    ? ""
-    : "cowatch-participant-admission-salt-32b");
+const MIN_SECRET_LENGTH = 32;
 
 function getAdmissionSecret(): string {
-  if (!ADMISSION_SECRET) {
+  const dedicated = process.env.ADMISSION_TOKEN_SECRET?.trim() || "";
+  if (process.env.NODE_ENV === "production") {
+    if (dedicated.length < MIN_SECRET_LENGTH) {
+      throw new Error("ADMISSION_TOKEN_SECRET_NOT_CONFIGURED");
+    }
+    return dedicated;
+  }
+  const fallback =
+    dedicated ||
+    config.SUPABASE_SECRET_KEY ||
+    config.STATS_KEY ||
+    "cowatch-participant-admission-salt-32b";
+  if (!fallback || fallback.length < MIN_SECRET_LENGTH) {
     throw new Error("ADMISSION_TOKEN_SECRET_NOT_CONFIGURED");
   }
-  return ADMISSION_SECRET;
+  return fallback;
 }
 
 export interface AdmissionPayload {
@@ -83,15 +88,32 @@ export function generateAdmissionToken(params: {
   ttlSeconds?: number;
 }): string {
   const { roomId, userId, sessionId, ttlSeconds = 900 } = params;
-  if (!roomId || !userId || !sessionId) {
-    throw new Error("ADMISSION_TOKEN_MISSING_PARAMS");
+  const cleanRoomId = typeof roomId === "string" ? roomId.trim() : "";
+  const cleanUserId = typeof userId === "string" ? userId.trim() : "";
+  const cleanSessionId = typeof sessionId === "string" ? sessionId.trim() : "";
+
+  if (
+    !cleanRoomId || cleanRoomId.length > 128 ||
+    !cleanUserId || cleanUserId.length > 128 ||
+    !cleanSessionId || cleanSessionId.length > 128
+  ) {
+    throw new Error("ADMISSION_TOKEN_INVALID_PARAMS");
+  }
+
+  if (
+    typeof ttlSeconds !== "number" ||
+    !Number.isInteger(ttlSeconds) ||
+    ttlSeconds <= 0 ||
+    ttlSeconds > MAX_ADMISSION_TTL_SECONDS
+  ) {
+    throw new Error("ADMISSION_TOKEN_INVALID_TTL");
   }
 
   const now = Math.floor(Date.now() / 1000);
   const payload: AdmissionPayload = {
-    roomId: roomId.trim(),
-    userId: userId.trim(),
-    sessionId: sessionId.trim(),
+    roomId: cleanRoomId,
+    userId: cleanUserId,
+    sessionId: cleanSessionId,
     iat: now,
     exp: now + ttlSeconds,
     jti: crypto.randomUUID(),

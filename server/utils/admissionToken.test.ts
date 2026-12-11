@@ -1,4 +1,6 @@
 import assert from "assert";
+import crypto from "node:crypto";
+process.env.ADMISSION_TOKEN_SECRET = "test-admission-secret-at-least-32-chars-long";
 import {
   generateAdmissionToken,
   verifyAdmissionToken,
@@ -40,13 +42,30 @@ console.log("Starting Admission Token Cryptographic Invariant Tests...");
 
 // Test 3: Expired token rejection
 {
-  const token = generateAdmissionToken({
-    roomId: "test-room-1",
-    userId: "user-uuid-123",
-    sessionId: "session-uuid-456",
-    ttlSeconds: -10, // already expired
-  });
-  const result = verifyAdmissionToken(token, "test-room-1", "user-uuid-123", "session-uuid-456");
+  const now = Math.floor(Date.now() / 1000);
+  const expiredPayload = Buffer.from(
+    JSON.stringify({
+      roomId: "test-room-1",
+      userId: "user-uuid-123",
+      sessionId: "session-uuid-456",
+      iat: now - 100,
+      exp: now - 10,
+      jti: crypto.randomUUID(),
+    }),
+    "utf8"
+  )
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = crypto
+    .createHmac("sha256", process.env.ADMISSION_TOKEN_SECRET!)
+    .update(expiredPayload)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const result = verifyAdmissionToken(`${expiredPayload}.${sig}`, "test-room-1", "user-uuid-123", "session-uuid-456");
   assert(result.valid === false, "Expired token must be rejected");
   assert(result.error === "ADMISSION_TOKEN_EXPIRED", "Error must indicate expired token");
   console.log("PASS: Test 3 Passed: Expired token is rejected");
@@ -131,6 +150,29 @@ console.log("Starting Admission Token Cryptographic Invariant Tests...");
   assert(emptySessionResult.valid === false, "Caller with empty session ID must be rejected");
   assert(emptySessionResult.error === "ADMISSION_TOKEN_SESSION_MISMATCH", "Error must indicate session mismatch");
   console.log("PASS: Test 9 Passed: Missing and empty session IDs are strictly rejected");
+}
+
+// Test 10: Generation-side TTL & identifier bounds + verifier oversized/iat/lifetime rejection
+{
+  assert.throws(
+    () => generateAdmissionToken({ roomId: "r1", userId: "u1", sessionId: "s1", ttlSeconds: 0 }),
+    /ADMISSION_TOKEN_INVALID_TTL/
+  );
+  assert.throws(
+    () => generateAdmissionToken({ roomId: "r1", userId: "u1", sessionId: "s1", ttlSeconds: 3601 }),
+    /ADMISSION_TOKEN_INVALID_TTL/
+  );
+  assert.throws(
+    () => generateAdmissionToken({ roomId: "r1", userId: "u1", sessionId: "s1", ttlSeconds: 10.5 }),
+    /ADMISSION_TOKEN_INVALID_TTL/
+  );
+  assert.throws(
+    () => generateAdmissionToken({ roomId: "   ", userId: "u1", sessionId: "s1" }),
+    /ADMISSION_TOKEN_INVALID_PARAMS/
+  );
+  const oversized = "a".repeat(4097);
+  assert.strictEqual(verifyAdmissionToken(oversized, "r1", "u1", "s1").valid, false);
+  console.log("PASS: Test 10 Passed: Generation bounds and oversized token rejection enforced");
 }
 
 console.log("All Admission Token Cryptographic Invariant Tests Passed!");

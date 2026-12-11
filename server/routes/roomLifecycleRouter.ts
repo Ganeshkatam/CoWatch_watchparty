@@ -158,6 +158,10 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
       }
 
       let memoryRoom = rooms.get(roomId);
+      if (memoryRoom?.isEvicting) {
+        res.status(409).json({ error: { code: "ROOM_UNLOADING", message: "Room is currently unloading, please try again." } });
+        return;
+      }
 
       if (memoryRoom) {
         if (!memoryRoom.isHostUid(decoded.uid) && memoryRoom.owner_id !== decoded.uid) {
