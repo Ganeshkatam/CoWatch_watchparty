@@ -9,6 +9,7 @@ const config: EmailServiceConfig = {
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
   workerConcurrency: 5, defaultProvider: 'smtp',
   fromAddress: 'noreply@cowatch.example', fromName: 'CoWatch',
+  identities: {},
   profileSenders: {
     transactional_default: 'noreply@cowatch.example',
     transactional_security: 'security@cowatch.example',
@@ -60,4 +61,13 @@ test('room-started template rejects insecure URLs in production', () => {
   assert.throws(() => renderEmailTemplate('ROOM_STARTED', {
     roomTitle: 'Room', roomUrl: 'http://cowatch.example/room/1',
   }, 'production'), /INVALID_TEMPLATE_URL/);
+});
+
+test('template sender policy restricts each template to its authorized profile', async () => {
+  const { isTemplateAllowedForProfile } = await import('./templates.ts');
+  assert.equal(isTemplateAllowedForProfile('ROOM_INVITATION', 'transactional_invitation'), true);
+  assert.equal(isTemplateAllowedForProfile('ROOM_STARTED', 'transactional_invitation'), true);
+  assert.equal(isTemplateAllowedForProfile('ROOM_INVITATION', 'transactional_default'), false);
+  assert.equal(isTemplateAllowedForProfile('SYSTEM_ANNOUNCEMENT', 'transactional_system'), true);
+  assert.equal(isTemplateAllowedForProfile('SYSTEM_ANNOUNCEMENT', 'transactional_security'), false);
 });

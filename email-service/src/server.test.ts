@@ -10,6 +10,7 @@ const config: EmailServiceConfig = {
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
   workerConcurrency: 5, defaultProvider: 'smtp',
   fromAddress: 'noreply@cowatch.example', fromName: 'CoWatch',
+  identities: {},
   profileSenders: {
     transactional_default: 'noreply@cowatch.example',
     transactional_security: 'security@cowatch.example',

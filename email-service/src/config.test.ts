@@ -85,3 +85,33 @@ test('Resend profiles validate per-profile API keys and binding provider names',
     EMAIL_BINDING_ROOMS_PROVIDER: 'resend.',
   }), /EMAIL_BINDING_PROVIDER/);
 });
+
+test('eight identities and shared provider bindings validate cleanly', () => {
+  const sharedAndEight = loadConfig({
+    ...baseEnv,
+    EMAIL_PROVIDER: 'brevo',
+    BREVO_API_KEY: 'shared-default-key',
+    BREVO_API_KEY_SECURITY: 'security-key',
+    BREVO_API_KEY_SYSTEM: 'system-key',
+    // rooms shares the default binding intentionally
+    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+    // four optional/inbound identities
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
+    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
+    RESEND_API_KEY_SUPPORT: 're_support_key',
+    EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@example.com',
+    EMAIL_BINDING_NOREPLY_PROVIDER: 'resend',
+    RESEND_API_KEY_NOREPLY: 're_noreply_key',
+    EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@example.com',
+    EMAIL_BINDING_FEEDBACK_PROVIDER: 'resend',
+    RESEND_API_KEY_FEEDBACK: 're_feedback_key',
+    EMAIL_PROFILE_REPORT_SENDER: 'report@example.com',
+    EMAIL_BINDING_REPORT_PROVIDER: 'resend',
+    RESEND_API_KEY_REPORT: 're_report_key',
+  });
+  assert.equal(sharedAndEight.identities.rooms?.binding, 'default');
+  assert.equal(sharedAndEight.identities.support?.outboundCapable, false);
+  assert.equal(sharedAndEight.identities.support?.inboundCapable, true);
+  assert.equal(sharedAndEight.identities.report?.sender, 'report@example.com');
+  assert.equal(Object.keys(sharedAndEight.identities).length, 8);
+});

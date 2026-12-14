@@ -1,5 +1,11 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import type { DeliveryProfileId, EmailServiceConfig } from './config.ts';
+import {
+  PROFILE_TO_IDENTITY,
+  SENDER_IDENTITIES,
+  type DeliveryProfileId,
+  type EmailServiceConfig,
+  type SenderIdentityId,
+} from './config.ts';
 
 export interface EmailMessage {
   to: string;
@@ -40,6 +46,7 @@ export class EmailProviderError extends Error {
 
 export interface EmailDeliveryProfile {
   id: DeliveryProfileId;
+  identityId: SenderIdentityId;
   fromAddress: string;
   fromName: string;
 }
@@ -48,16 +55,14 @@ export function getDeliveryProfile(
   id: DeliveryProfileId,
   config: EmailServiceConfig,
 ): EmailDeliveryProfile {
-  const suffix: Record<DeliveryProfileId, string> = {
-    transactional_default: '',
-    transactional_security: ' Security',
-    transactional_invitation: ' Invites',
-    transactional_system: ' Updates',
-  };
+  const identityId = PROFILE_TO_IDENTITY[id];
+  const configured = config.identities?.[identityId];
+  const spec = SENDER_IDENTITIES[identityId];
   return {
     id,
-    fromAddress: config.profileSenders[id],
-    fromName: config.fromName + suffix[id],
+    identityId,
+    fromAddress: configured?.sender ?? config.profileSenders[id],
+    fromName: config.fromName + (configured?.displayNameSuffix ?? spec.displayNameSuffix),
   };
 }
 
@@ -349,8 +354,7 @@ export class EmailProviderRegistry {
 
   constructor(private readonly config: EmailServiceConfig, private readonly fetcher: typeof fetch = fetch) {}
 
-  getProviderForProfile(profileId: DeliveryProfileId): EmailProvider {
-    const binding = this.config.profileBindings[profileId];
+  getProviderForBinding(binding: string): EmailProvider {
     const providerName = (this.config.bindingProviders[binding] || this.config.defaultProvider).toLowerCase();
     const key = providerName === 'smtp' ? 'smtp' : providerName + ':' + binding;
     const existing = this.providers.get(key);
@@ -374,6 +378,12 @@ export class EmailProviderRegistry {
     return provider;
   }
 
+  getProviderForProfile(profileId: DeliveryProfileId): EmailProvider {
+    const identityId = PROFILE_TO_IDENTITY[profileId];
+    const binding = this.config.identities?.[identityId]?.binding ?? this.config.profileBindings[profileId];
+    return this.getProviderForBinding(binding);
+  }
+
   async close(): Promise<void> {
     await Promise.allSettled(Array.from(this.providers.values(), (provider) => provider.close()));
     this.providers.clear();
@@ -381,14 +391,21 @@ export class EmailProviderRegistry {
 
   async validateConfiguredProviders(): Promise<void> {
     const unique = new Set<EmailProvider>();
-    const profiles: DeliveryProfileId[] = [
-      'transactional_default',
-      'transactional_security',
-      'transactional_invitation',
-      'transactional_system',
-    ];
+    const activeIdentities = Object.values(this.config.identities || {});
     try {
-      for (const profile of profiles) unique.add(this.getProviderForProfile(profile));
+      if (activeIdentities.length > 0) {
+        for (const identity of activeIdentities) {
+          unique.add(this.getProviderForBinding(identity.binding));
+        }
+      } else {
+        const profiles: DeliveryProfileId[] = [
+          'transactional_default',
+          'transactional_security',
+          'transactional_invitation',
+          'transactional_system',
+        ];
+        for (const profile of profiles) unique.add(this.getProviderForProfile(profile));
+      }
       for (const provider of unique) await provider.verifyConfiguration();
     } catch (error) {
       await this.close();

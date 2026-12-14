@@ -207,3 +207,22 @@ test('ResendEmailProvider sends via Resend API, classifies errors, and supports 
   assert.equal(capturedBody.reply_to, 'reply@cowatch.example');
   await registry.close();
 });
+
+test('shared binding reuses a single cached provider instance across identities', async () => {
+  const config = loadConfig({
+    ...baseEnv,
+    EMAIL_PROVIDER: 'brevo',
+    BREVO_API_KEY: 'shared-brevo-key',
+    BREVO_API_KEY_SECURITY: 'security-brevo-key',
+    BREVO_API_KEY_SYSTEM: 'system-brevo-key',
+    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+  });
+  const registry = new EmailProviderRegistry(config);
+  const defaultProvider = registry.getProviderForProfile('transactional_default');
+  const roomsProvider = registry.getProviderForProfile('transactional_invitation');
+  const securityProvider = registry.getProviderForProfile('transactional_security');
+  assert.equal(defaultProvider, roomsProvider);
+  assert.notEqual(defaultProvider, securityProvider);
+  assert.equal(getDeliveryProfile('transactional_invitation', config).fromAddress, 'rooms@cowatch.example');
+  await registry.close();
+});

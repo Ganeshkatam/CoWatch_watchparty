@@ -1,4 +1,4 @@
-import type { EmailServiceConfig } from './config.ts';
+import type { DeliveryProfileId, EmailServiceConfig } from './config.ts';
 
 export interface RenderedEmail {
   subject: string;
@@ -149,8 +149,19 @@ export function renderDuplicateSignupSecurityAlert(
   return { subject, html, text };
 }
 
-export const REGISTERED_TEMPLATE_KEYS = new Set([
-  'ROOM_INVITATION',
-  'ROOM_STARTED',
-  'SYSTEM_ANNOUNCEMENT',
-]);
+export const TEMPLATE_ALLOWED_PROFILES: Readonly<Record<string, ReadonlySet<DeliveryProfileId>>> = {
+  ROOM_INVITATION: new Set<DeliveryProfileId>(['transactional_invitation']),
+  ROOM_STARTED: new Set<DeliveryProfileId>(['transactional_invitation']),
+  SYSTEM_ANNOUNCEMENT: new Set<DeliveryProfileId>(['transactional_system']),
+};
+
+export function normalizeTemplateKey(key: string): string {
+  return key.toUpperCase().replace(/-/g, '_');
+}
+
+export function isTemplateAllowedForProfile(key: string, profileId: DeliveryProfileId): boolean {
+  const allowed = TEMPLATE_ALLOWED_PROFILES[normalizeTemplateKey(key)];
+  return Boolean(allowed && allowed.has(profileId));
+}
+
+export const REGISTERED_TEMPLATE_KEYS = new Set(Object.keys(TEMPLATE_ALLOWED_PROFILES));

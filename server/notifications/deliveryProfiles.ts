@@ -10,6 +10,17 @@ export type DeliveryProfileId =
   | 'transactional_invitation'
   | 'transactional_system';
 
+export const VALID_DELIVERY_PROFILES: ReadonlySet<DeliveryProfileId> = new Set([
+  'transactional_default',
+  'transactional_security',
+  'transactional_invitation',
+  'transactional_system',
+]);
+
+export function isValidDeliveryProfile(value: string): value is DeliveryProfileId {
+  return VALID_DELIVERY_PROFILES.has(value as DeliveryProfileId);
+}
+
 export function resolveDeliveryProfile(type: NotificationType): DeliveryProfileId {
   switch (type) {
     case NotificationType.ROOM_INVITATION:

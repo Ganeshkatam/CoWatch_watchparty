@@ -8,6 +8,7 @@
  */
 
 import { postgres } from '../utils/postgres.ts';
+import { isValidDeliveryProfile } from './deliveryProfiles.ts';
 import { transaction } from '../db.ts';
 import type {
   Notification,
@@ -124,6 +125,10 @@ export async function insertNotificationWithOutbox(
     }
 
     const notification = notifRows[0];
+    const deliveryProfile = outboxParams.delivery_profile || 'transactional_default';
+    if (!isValidDeliveryProfile(deliveryProfile)) {
+      throw new Error(`INVALID_DELIVERY_PROFILE:${deliveryProfile}`);
+    }
 
     const { rows: outboxRows } = await tx.query<EmailOutboxRow>(
       `INSERT INTO public.email_outbox
@@ -135,7 +140,7 @@ export async function insertNotificationWithOutbox(
         notification.id,
         outboxParams.user_id,
         outboxParams.template_key,
-        outboxParams.delivery_profile || 'transactional_default',
+        deliveryProfile,
         outboxParams.recipient_email,
         JSON.stringify(outboxParams.payload),
         outboxParams.provider_idempotency_key,

@@ -1,14 +1,7 @@
 import { HostApiClient, type EmailJob } from './apiClient.ts';
-import type { EmailServiceConfig, DeliveryProfileId } from './config.ts';
+import { isSupportedDeliveryProfile, type EmailServiceConfig, type DeliveryProfileId } from './config.ts';
 import { EmailProviderError, EmailProviderRegistry, getDeliveryProfile } from './providers.ts';
-import { renderEmailTemplate } from './templates.ts';
-
-const PROFILE_IDS = new Set<string>([
-  'transactional_default',
-  'transactional_security',
-  'transactional_invitation',
-  'transactional_system',
-]);
+import { isTemplateAllowedForProfile, renderEmailTemplate } from './templates.ts';
 
 export interface EmailWorkerDependencies {
   api: Pick<HostApiClient, 'claimJobs' | 'markDispatchStarted' | 'markSent' | 'markFailed' | 'heartbeat'>;
@@ -18,7 +11,7 @@ export interface EmailWorkerDependencies {
 }
 
 async function processJob(job: EmailJob, dependencies: EmailWorkerDependencies): Promise<void> {
-  if (!PROFILE_IDS.has(job.deliveryProfile)) {
+  if (!isSupportedDeliveryProfile(job.deliveryProfile)) {
     await dependencies.api.markFailed(job, 'INVALID_DELIVERY_PROFILE', false);
     return;
   }
@@ -33,6 +26,10 @@ async function processJob(job: EmailJob, dependencies: EmailWorkerDependencies):
   }
   if (!rendered) {
     await dependencies.api.markFailed(job, 'TEMPLATE_NOT_FOUND', false);
+    return;
+  }
+  if (!isTemplateAllowedForProfile(job.templateKey, profileId)) {
+    await dependencies.api.markFailed(job, 'TEMPLATE_PROFILE_MISMATCH', false);
     return;
   }
 

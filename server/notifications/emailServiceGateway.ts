@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import config from '../config.ts';
+import { isValidDeliveryProfile } from './deliveryProfiles.ts';
 import { postgres as defaultPostgres } from '../utils/postgres.ts';
 import {
   claimOutboxJobs,
@@ -68,6 +69,17 @@ export class EmailServiceGateway {
         );
         continue;
       }
+      const deliveryProfile = row.delivery_profile || 'transactional_default';
+      if (!isValidDeliveryProfile(deliveryProfile)) {
+        await markOutboxRetryOrFailed(
+          row.id,
+          Number(config.EMAIL_MAX_ATTEMPTS) || 5,
+          'INVALID_DELIVERY_PROFILE',
+          leaseToken,
+          this.db,
+        );
+        continue;
+      }
       if (suppressedHashes.has(computeEmailHash(row.recipient_email))) {
         suppressedUpdates.push(markOutboxSuppressed(row.id, leaseToken, this.db));
         continue;
@@ -77,7 +89,7 @@ export class EmailServiceGateway {
         recipientEmail: row.recipient_email,
         templateKey: row.template_key,
         payload: row.payload,
-        deliveryProfile: row.delivery_profile || 'transactional_default',
+        deliveryProfile,
         attemptCount: row.attempt_count,
         idempotencyKey: row.provider_idempotency_key || 'notify-email:' + row.id,
         leaseToken,

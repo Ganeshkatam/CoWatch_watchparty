@@ -18,8 +18,10 @@ import {
 } from './notificationTypes.ts';
 import {
   REGISTERED_TEMPLATE_KEYS,
+  isTemplateAllowedForProfile,
   renderEmailTemplate,
 } from '../../email-service/src/templates.ts';
+import { resolveDeliveryProfile } from './deliveryProfiles.ts';
 import { evaluateDelivery } from './notificationPolicy.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -104,6 +106,11 @@ async function runConsistencyTests() {
     assert(
       REGISTERED_TEMPLATE_KEYS.has(type),
       `Template for email-eligible type "${type}" must be registered in EMAIL_TEMPLATES`,
+    );
+    const profile = resolveDeliveryProfile(type);
+    assert(
+      isTemplateAllowedForProfile(type, profile),
+      `Template "${type}" must be allowed on resolved delivery profile "${profile}"`,
     );
   }
   console.log(`  PASSED: All email-eligible types have registered templates`);
