@@ -71,15 +71,9 @@ test('Resend profiles validate per-profile API keys and binding provider names',
     EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
     EMAIL_BINDING_ROOMS_PROVIDER: 'resend',
     RESEND_API_KEY_ROOMS: 're_test_rooms_key',
-    EMAIL_PROFILE_SUPPORT_BINDING: 'support',
-    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
-    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
-    RESEND_API_KEY_SUPPORT: 're_test_support_key',
   });
   assert.equal(resendConfig.bindingProviders.rooms, 'resend');
   assert.equal(resendConfig.resendKeys.rooms, 're_test_rooms_key');
-  assert.equal(resendConfig.bindingProviders.support, 'resend');
-  assert.equal(resendConfig.resendKeys.support, 're_test_support_key');
   assert.throws(() => loadConfig({
     ...baseEnv,
     EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
@@ -87,8 +81,7 @@ test('Resend profiles validate per-profile API keys and binding provider names',
   }), /RESEND_API_KEY_ROOMS/);
   assert.throws(() => loadConfig({
     ...baseEnv,
-    EMAIL_PROFILE_SUPPORT_BINDING: 'support',
-    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
-    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend.',
+    EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
+    EMAIL_BINDING_ROOMS_PROVIDER: 'resend.',
   }), /EMAIL_BINDING_PROVIDER/);
 });

@@ -162,10 +162,6 @@ test('ResendEmailProvider sends via Resend API, classifies errors, and supports 
     EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
     EMAIL_BINDING_ROOMS_PROVIDER: 'resend',
     RESEND_API_KEY_ROOMS: 're_rooms_test_key',
-    EMAIL_PROFILE_SUPPORT_BINDING: 'support',
-    EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.example',
-    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
-    RESEND_API_KEY_SUPPORT: 're_support_test_key',
   });
   const dryRun = new ResendEmailProvider(config, 'resend:support', '');
   const dryResult = await dryRun.send(message);

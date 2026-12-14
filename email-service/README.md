@@ -33,22 +33,21 @@ Set CoWatch's `EMAIL_SERVICE_URL` to this service's HTTPS URL. Do not expose the
 
 Configure all provider credentials and sender identities in this service's deployment environment, never in the CoWatch server environment.
 
-The service supports four core delivery profiles (`transactional_default`, `transactional_invitation`, `transactional_security`, `transactional_system`) plus an optional `transactional_support` profile for help/support. Each profile has its own sender address, binding name, provider selection (`brevo`, `resend`, or `smtp`), and provider credentials.
+The service supports four transactional delivery profiles (`transactional_default`, `transactional_invitation`, `transactional_security`, `transactional_system`). Customer support (`support@cowatch.grkone.in`) is kept as a separate support channel, not a transactional profile. Each transactional profile has its own sender address, binding name, provider selection (`brevo`, `resend`, or `smtp`), and provider credentials.
 
-| Delivery Profile | Purpose | Binding Env Var | Sender Env Var | Brevo Key Env Var | Resend Key Env Var |
+| Delivery Profile | Category & Purpose | Binding Env Var | Sender Env Var | Brevo Key Env Var | Resend Key Env Var |
 | --- | --- | --- | --- | --- | --- |
-| `transactional_default` | Account & general emails | `EMAIL_PROFILE_DEFAULT_BINDING` (`default`) | `EMAIL_FROM_ADDRESS` | `BREVO_API_KEY` | `RESEND_API_KEY` |
-| `transactional_invitation` | Room invites & room-started | `EMAIL_PROFILE_ROOMS_BINDING` (`rooms`) | `EMAIL_PROFILE_ROOMS_SENDER` | `BREVO_API_KEY_ROOMS` | `RESEND_API_KEY_ROOMS` |
-| `transactional_support` | Help & support (optional) | `EMAIL_PROFILE_SUPPORT_BINDING` (`support`) | `EMAIL_PROFILE_SUPPORT_SENDER` | `BREVO_API_KEY_SUPPORT` | `RESEND_API_KEY_SUPPORT` |
-| `transactional_security` | Security & moderation alerts | `EMAIL_PROFILE_SECURITY_BINDING` (`security`) | `EMAIL_PROFILE_SECURITY_SENDER` | `BREVO_API_KEY_SECURITY` | `RESEND_API_KEY_SECURITY` |
-| `transactional_system` | System announcements | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `BREVO_API_KEY_SYSTEM` | `RESEND_API_KEY_SYSTEM` |
+| `transactional_default` | Account & Identity (verification, signup, email change) | `EMAIL_PROFILE_DEFAULT_BINDING` (`default`) | `EMAIL_FROM_ADDRESS` | `BREVO_API_KEY` | `RESEND_API_KEY` |
+| `transactional_invitation` | Room & Collaboration (invites, access/ownership notices) | `EMAIL_PROFILE_ROOMS_BINDING` (`rooms`) | `EMAIL_PROFILE_ROOMS_SENDER` | `BREVO_API_KEY_ROOMS` | `RESEND_API_KEY_ROOMS` |
+| `transactional_security` | Security & Access (password reset, alerts, credential changes) | `EMAIL_PROFILE_SECURITY_BINDING` (`security`) | `EMAIL_PROFILE_SECURITY_SENDER` | `BREVO_API_KEY_SECURITY` | `RESEND_API_KEY_SECURITY` |
+| `transactional_system` | Platform Operations (outages, maintenance, restoration) | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `BREVO_API_KEY_SYSTEM` | `RESEND_API_KEY_SYSTEM` |
 
 - Set `EMAIL_BINDING_<BINDING_UPPER>_PROVIDER` to `brevo`, `resend`, or `smtp` for each profile (falls back to `EMAIL_PROVIDER`).
 - Keep all four profile bindings distinct and all four sender addresses distinct.
 - For **Brevo** profiles: each `BREVO_API_KEY*` must be present and unique; the service fails startup on a missing or reused key.
 - For **Resend** profiles: each `RESEND_API_KEY_*` must be present for any profile routed to `resend` (`POST https://api.resend.com/emails` with `Idempotency-Key`).
 - For **SMTP** profiles: uses the shared `EMAIL_SMTP_*` transport.
-- **Extra/future mailboxes (`noreply@`):** CoWatch's `DeliveryProfileId` can map `transactional_default` to `noreply@` via `EMAIL_FROM_ADDRESS`, or add a dedicated profile to `DeliveryProfileId` in both `email-service/src/config.ts` and `server/notifications/deliveryProfiles.ts`.
+- **Identity boundaries:** `support@cowatch.grkone.in` is reserved for user-initiated customer support outside the transactional outbox, and no separate `noreply@` or `transactional_room` profile is needed.
 
 The service validates credential presence and profile isolation at startup. It does not prove that a key is valid with the provider or that a sender is verified; confirm those in each provider account and send a controlled delivery test before production traffic.
 

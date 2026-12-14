@@ -8,7 +8,6 @@ const PROFILE_IDS = new Set<string>([
   'transactional_security',
   'transactional_invitation',
   'transactional_system',
-  'transactional_support',
 ]);
 
 export interface EmailWorkerDependencies {

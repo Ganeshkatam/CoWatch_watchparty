@@ -15,12 +15,10 @@ const config: EmailServiceConfig = {
     transactional_security: 'security@cowatch.example',
     transactional_invitation: 'invites@cowatch.example',
     transactional_system: 'updates@cowatch.example',
-    transactional_support: 'support@cowatch.example',
   },
   profileBindings: {
     transactional_default: 'default', transactional_security: 'security',
     transactional_invitation: 'invitation', transactional_system: 'system',
-    transactional_support: 'support',
   },
   bindingProviders: {}, brevoKeys: {}, resendKeys: {},
   smtp: { host: '', port: 587, username: '', password: '', secure: false },
