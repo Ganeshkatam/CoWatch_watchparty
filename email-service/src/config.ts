@@ -18,13 +18,14 @@ export interface EmailServiceConfig {
   workerIntervalMs: number;
   workerBatchSize: number;
   workerConcurrency: number;
-  defaultProvider: 'smtp' | 'brevo';
+  defaultProvider: 'smtp' | 'brevo' | 'resend';
   fromAddress: string;
   fromName: string;
   profileSenders: Record<DeliveryProfileId, string>;
   profileBindings: Record<DeliveryProfileId, string>;
   bindingProviders: Record<string, string>;
   brevoKeys: Record<string, string>;
+  resendKeys: Record<string, string>;
   smtp: {
     host: string;
     port: number;
@@ -82,7 +83,7 @@ function appBaseUrl(value: string | undefined, nodeEnv: string): string {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceConfig {
   const nodeEnv = env.NODE_ENV || 'production';
   const provider = (env.EMAIL_PROVIDER || 'smtp').toLowerCase();
-  if (provider !== 'smtp' && provider !== 'brevo') {
+  if (provider !== 'smtp' && provider !== 'brevo' && provider !== 'resend') {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROVIDER');
   }
 
@@ -95,13 +96,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   const profileBindings: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_PROFILE_DEFAULT_BINDING || 'default',
     transactional_security: env.EMAIL_PROFILE_SECURITY_BINDING || 'security',
-    transactional_invitation: env.EMAIL_PROFILE_ROOMS_BINDING || 'rooms',
+    transactional_invitation: env.EMAIL_PROFILE_SUPPORT_BINDING || 'support',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_BINDING || 'system',
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_FROM_ADDRESS || '',
     transactional_security: env.EMAIL_PROFILE_SECURITY_SENDER || '',
-    transactional_invitation: env.EMAIL_PROFILE_ROOMS_SENDER || '',
+    transactional_invitation: env.EMAIL_PROFILE_SUPPORT_SENDER || '',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_SENDER || '',
   };
   const bindings = Object.values(profileBindings);
@@ -110,23 +111,34 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
   const bindingProviders: Record<string, string> = {};
   const brevoKeys: Record<string, string> = {};
+  const resendKeys: Record<string, string> = {};
   const keyEnvByProfile: Record<DeliveryProfileId, string> = {
     transactional_default: 'BREVO_API_KEY',
     transactional_security: 'BREVO_API_KEY_SECURITY',
-    transactional_invitation: 'BREVO_API_KEY_ROOMS',
+    transactional_invitation: 'BREVO_API_KEY_SUPPORT',
     transactional_system: 'BREVO_API_KEY_SYSTEM',
+  };
+  const resendKeyEnvByProfile: Record<DeliveryProfileId, string> = {
+    transactional_default: 'RESEND_API_KEY',
+    transactional_security: 'RESEND_API_KEY_SECURITY',
+    transactional_invitation: 'RESEND_API_KEY_SUPPORT',
+    transactional_system: 'RESEND_API_KEY_SYSTEM',
   };
   for (const id of profileIds) {
     const binding = profileBindings[id];
     const suffix = binding.toUpperCase();
     const providerName = (env['EMAIL_BINDING_' + suffix + '_PROVIDER'] || provider).toLowerCase();
-    if (providerName !== 'smtp' && providerName !== 'brevo') {
+    if (providerName !== 'smtp' && providerName !== 'brevo' && providerName !== 'resend') {
       throw new Error('INVALID_CONFIGURATION:EMAIL_BINDING_PROVIDER');
     }
     bindingProviders[binding] = providerName;
     brevoKeys[binding] = env[keyEnvByProfile[id]]?.trim() || '';
+    resendKeys[binding] = env[resendKeyEnvByProfile[id]]?.trim() || '';
     if (providerName === 'brevo' && !brevoKeys[binding]) {
       throw new Error('INVALID_CONFIGURATION:' + keyEnvByProfile[id]);
+    }
+    if (providerName === 'resend' && !resendKeys[binding]) {
+      throw new Error('INVALID_CONFIGURATION:' + resendKeyEnvByProfile[id]);
     }
   }
 
@@ -172,6 +184,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     profileBindings,
     bindingProviders,
     brevoKeys,
+    resendKeys,
     smtp: {
       host: env.EMAIL_SMTP_HOST || '',
       port: smtpPort,

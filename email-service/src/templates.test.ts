@@ -19,7 +19,7 @@ const config: EmailServiceConfig = {
     transactional_default: 'default', transactional_security: 'security',
     transactional_invitation: 'invitation', transactional_system: 'system',
   },
-  bindingProviders: {}, brevoKeys: {},
+  bindingProviders: {}, brevoKeys: {}, resendKeys: {},
   smtp: { host: '', port: 587, username: '', password: '', secure: false },
 };
 

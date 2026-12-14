@@ -13,13 +13,13 @@ export interface EmailMessage {
 
 export interface EmailSendResult {
   accepted: boolean;
-  provider: 'smtp' | 'brevo';
+  provider: 'smtp' | 'brevo' | 'resend';
   providerMessageId: string;
 }
 
 export interface EmailProvider {
   readonly name: string;
-  readonly providerId: 'smtp' | 'brevo';
+  readonly providerId: 'smtp' | 'brevo' | 'resend';
   verifyConfiguration(): Promise<void>;
   send(message: EmailMessage): Promise<EmailSendResult>;
   classifyError(error: unknown): EmailProviderError;
@@ -253,6 +253,97 @@ export class BrevoEmailProvider implements EmailProvider {
   }
 }
 
+export class ResendEmailProvider implements EmailProvider {
+  readonly name: string;
+  readonly providerId = 'resend' as const;
+
+  constructor(
+    private readonly config: EmailServiceConfig,
+    name: string,
+    private readonly apiKey: string,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    this.name = name;
+  }
+
+  async verifyConfiguration(): Promise<void> {
+    if (!this.apiKey && this.config.nodeEnv === 'production') {
+      throw new EmailProviderError('Resend API key is required in production', 'RESEND_CONFIG_MISSING_API_KEY', false);
+    }
+  }
+
+  async close(): Promise<void> {}
+
+  classifyError(error: unknown): EmailProviderError {
+    if (error instanceof EmailProviderError) return error;
+    const value = typeof error === 'object' && error !== null ? error as Record<string, unknown> : {};
+    const status = Number(value.status) || 0;
+    const code = String(value.code || '');
+    if (status === 408 || status === 425 || status === 429) {
+      return new EmailProviderError('Resend transient response', 'RESEND_TRANSIENT_' + status, true);
+    }
+    if (status === 401 || status === 403) {
+      return new EmailProviderError('Resend authentication failed', 'RESEND_AUTH_' + status, false);
+    }
+    if (status === 400 || status === 422) {
+      return new EmailProviderError('Resend rejected message payload', 'RESEND_PAYLOAD_' + status, false);
+    }
+    if (status >= 500 || status === 0 || code === 'ETIMEDOUT' || code === 'ECONNRESET') {
+      return new EmailProviderError('Resend transient failure', 'RESEND_TRANSIENT_FAILURE', true);
+    }
+    return new EmailProviderError('Resend permanent rejection', 'RESEND_HTTP_' + status, false);
+  }
+
+  async send(message: EmailMessage): Promise<EmailSendResult> {
+    if (!this.apiKey) {
+      if (this.config.nodeEnv === 'production') {
+        throw new EmailProviderError('Resend is not configured', 'RESEND_CONFIG_MISSING_API_KEY', false);
+      }
+      return {
+        accepted: true,
+        provider: this.providerId,
+        providerMessageId: 'dry-run:resend:' + message.idempotencyKey,
+      };
+    }
+
+    const payload = {
+      from: message.from,
+      to: [message.to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+    };
+
+    try {
+      const response = await this.fetcher('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + this.apiKey,
+          'content-type': 'application/json',
+          accept: 'application/json',
+          'idempotency-key': message.idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000),
+      });
+      const responseBody: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) throw Object.assign(new Error('RESEND_REQUEST_FAILED'), { status: response.status });
+      if (typeof responseBody !== 'object' || responseBody === null) {
+        throw new EmailProviderError('Resend returned an invalid response', 'RESEND_INVALID_RESPONSE', false);
+      }
+      const body = responseBody as Record<string, unknown>;
+      const messageId = body.id;
+      if (typeof messageId !== 'string' || !messageId) {
+        throw new EmailProviderError('Resend omitted message ID', 'RESEND_MISSING_MESSAGE_ID', false);
+      }
+      return { accepted: true, provider: this.providerId, providerMessageId: messageId };
+    } catch (error) {
+      throw this.classifyError(error);
+    }
+  }
+}
+
 export class EmailProviderRegistry {
   private readonly providers = new Map<string, EmailProvider>();
 
@@ -272,6 +363,10 @@ export class EmailProviderRegistry {
       const apiKey = this.config.brevoKeys[binding];
       if (!apiKey) throw new EmailProviderError('Brevo account credentials are missing for this delivery profile', 'BREVO_PROFILE_CREDENTIALS_MISSING', false);
       provider = new BrevoEmailProvider(this.config, key, apiKey, this.fetcher);
+    } else if (providerName === 'resend') {
+      const apiKey = this.config.resendKeys[binding];
+      if (!apiKey) throw new EmailProviderError('Resend account credentials are missing for this delivery profile', 'RESEND_PROFILE_CREDENTIALS_MISSING', false);
+      provider = new ResendEmailProvider(this.config, key, apiKey, this.fetcher);
     } else {
       throw new EmailProviderError('Unsupported email provider binding', 'UNSUPPORTED_EMAIL_PROVIDER', false);
     }

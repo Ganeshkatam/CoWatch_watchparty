@@ -33,21 +33,37 @@ Set CoWatch's `EMAIL_SERVICE_URL` to this service's HTTPS URL. Do not expose the
 
 Configure all provider credentials and sender identities in this service's deployment environment, never in the CoWatch server environment.
 
-The service supports four delivery profiles: `transactional_default`, `transactional_invitation`, `transactional_security`, and `transactional_system`. Each profile has its own sender address, binding, provider selection, and provider credentials.
+The service supports four delivery profiles: `transactional_default`, `transactional_invitation`, `transactional_security`, and `transactional_system`. Each profile has its own sender address, binding name, provider selection (`brevo`, `resend`, or `smtp`), and provider credentials.
 
-For four independent Brevo accounts:
+| Delivery Profile | Purpose | Binding Env Var | Sender Env Var | Brevo Key Env Var | Resend Key Env Var |
+| --- | --- | --- | --- | --- | --- |
+| `transactional_default` | Account & general emails | `EMAIL_PROFILE_DEFAULT_BINDING` (`default`) | `EMAIL_FROM_ADDRESS` | `BREVO_API_KEY` | `RESEND_API_KEY` |
+| `transactional_invitation` | Room invites & room-started | `EMAIL_PROFILE_SUPPORT_BINDING` (`support`) | `EMAIL_PROFILE_SUPPORT_SENDER` | `BREVO_API_KEY_SUPPORT` | `RESEND_API_KEY_SUPPORT` |
+| `transactional_security` | Security & moderation alerts | `EMAIL_PROFILE_SECURITY_BINDING` (`security`) | `EMAIL_PROFILE_SECURITY_SENDER` | `BREVO_API_KEY_SECURITY` | `RESEND_API_KEY_SECURITY` |
+| `transactional_system` | System announcements | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `BREVO_API_KEY_SYSTEM` | `RESEND_API_KEY_SYSTEM` |
 
-- `BREVO_API_KEY` belongs only to the default profile.
-- `BREVO_API_KEY_ROOMS` belongs only to the rooms/invitation profile.
-- `BREVO_API_KEY_SECURITY` belongs only to the security profile.
-- `BREVO_API_KEY_SYSTEM` belongs only to the system profile.
-- Set the corresponding four sender variables: `EMAIL_FROM_ADDRESS`, `EMAIL_PROFILE_ROOMS_SENDER`, `EMAIL_PROFILE_SECURITY_SENDER`, and `EMAIL_PROFILE_SYSTEM_SENDER`.
+- Set `EMAIL_BINDING_<BINDING_UPPER>_PROVIDER` to `brevo`, `resend`, or `smtp` for each profile (falls back to `EMAIL_PROVIDER`).
 - Keep all four profile bindings distinct and all four sender addresses distinct.
-- Each Brevo API key must be present and unique. The service fails startup on a missing or reused key; it never falls back to another profile's account.
+- For **Brevo** profiles: each `BREVO_API_KEY*` must be present and unique; the service fails startup on a missing or reused key.
+- For **Resend** profiles: each `RESEND_API_KEY_*` must be present for any profile routed to `resend` (`POST https://api.resend.com/emails` with `Idempotency-Key`).
+- For **SMTP** profiles: uses the shared `EMAIL_SMTP_*` transport.
+- **Extra/future mailboxes (`rooms@`, `noreply@`):** CoWatch's `DeliveryProfileId` currently defines the 4 profiles above. You can reassign `transactional_invitation` to `rooms@` or `transactional_default` to `noreply@` via env vars, or add dedicated profiles to `DeliveryProfileId` in both `email-service/src/config.ts` and `server/notifications/deliveryProfiles.ts` if you want more than 4 active concurrently.
 
-The profile-specific API-key variable is associated with its profile, even if you customize that profile's binding name. Provider routing remains server-side. A profile explicitly configured for SMTP uses the shared SMTP transport; use Brevo for all four profiles when separate Brevo account isolation is required.
+The service validates credential presence and profile isolation at startup. It does not prove that a key is valid with the provider or that a sender is verified; confirm those in each provider account and send a controlled delivery test before production traffic.
 
-The service validates credential presence and profile isolation at startup. It does not prove that a key is valid with Brevo or that a sender is verified; confirm those in each Brevo account and send a controlled delivery test before production traffic.
+## Provider Webhooks (on CoWatch Server)
+
+Provider delivery webhooks are handled by the CoWatch API server (`server/notifications/webhooks/`), which updates `email_outbox` delivery state and auto-suppresses bounced/complained recipients:
+
+### Brevo (`POST /internal/webhooks/email/brevo`)
+- **Auth:** `Token` (Bearer `Authorization` header), `x-brevo-webhook-token`, `x-webhook-token`, or `?token=` query parameter.
+- **Secrets (server env):** Single/comma-separated `BREVO_WEBHOOK_SECRET`, or per-profile `BREVO_WEBHOOK_SECRET_DEFAULT`, `BREVO_WEBHOOK_SECRET_SECURITY`, `BREVO_WEBHOOK_SECRET_SUPPORT`, `BREVO_WEBHOOK_SECRET_ROOMS`, `BREVO_WEBHOOK_SECRET_SYSTEM`.
+- **Events (Transactional email):** `delivered`, `deferred`, `hard_bounce`, `soft_bounce`, `blocked`, `invalid_email`, `spam` (`complaint`).
+
+### Resend (`POST /internal/webhooks/email/resend`)
+- **Auth:** Svix signature verification (`svix-id`, `svix-timestamp`, `svix-signature` with 300s replay tolerance).
+- **Secrets (server env):** Single/comma-separated `RESEND_WEBHOOK_SECRET`, or per-profile `RESEND_WEBHOOK_SECRET_DEFAULT`, `RESEND_WEBHOOK_SECRET_SECURITY`, `RESEND_WEBHOOK_SECRET_SUPPORT`, `RESEND_WEBHOOK_SECRET_ROOMS`, `RESEND_WEBHOOK_SECRET_SYSTEM` (each Resend account generates its own `whsec_...` signing secret).
+- **Events:** `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`.
 
 ## Deployment
 

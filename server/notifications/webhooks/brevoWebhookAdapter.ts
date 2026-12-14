@@ -13,33 +13,62 @@ import type { EmailDeliveryEvent, EmailDeliveryEventType } from '../emailDeliver
 
 export class BrevoWebhookAdapter implements ProviderWebhookAdapter {
   readonly provider = 'brevo';
+  private readonly secretOverride?: string;
 
-  private get configuredSecret(): string {
-    return config.BREVO_WEBHOOK_SECRET || '';
+  constructor(secretOverride?: string) {
+    this.secretOverride = secretOverride;
+  }
+
+  private get configuredSecrets(): string[] {
+    if (this.secretOverride !== undefined) {
+      return this.secretOverride
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    const raw = [
+      ...(config.BREVO_WEBHOOK_SECRET || '').split(','),
+      config.BREVO_WEBHOOK_SECRET_DEFAULT || '',
+      config.BREVO_WEBHOOK_SECRET_SECURITY || '',
+      config.BREVO_WEBHOOK_SECRET_SUPPORT || '',
+      config.BREVO_WEBHOOK_SECRET_ROOMS || '',
+      config.BREVO_WEBHOOK_SECRET_SYSTEM || '',
+    ];
+    return Array.from(new Set(raw.map((s) => s.trim()).filter(Boolean)));
   }
 
   authenticate(req: Request): boolean {
-    const secret = this.configuredSecret;
+    const secrets = this.configuredSecrets;
 
-    // If secret is configured, require match via header or query token
-    if (secret && secret.trim() !== '') {
+    // If secret(s) are configured, require match via header or query token
+    if (secrets.length > 0) {
       const headerToken =
         req.headers['x-brevo-webhook-token'] ||
         req.headers['x-webhook-token'] ||
         req.headers['authorization']?.replace(/^Bearer\s+/i, '');
 
       const queryToken = req.query?.token as string | undefined;
-      const provided = String(headerToken || queryToken || '');
+      const provided = String(headerToken || queryToken || '').trim();
 
-      if (!provided || provided.length !== secret.length) {
+      if (!provided) {
         return false;
       }
 
-      try {
-        return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(secret));
-      } catch {
-        return false;
+      const providedBuf = Buffer.from(provided);
+      for (const secret of secrets) {
+        const secretBuf = Buffer.from(secret);
+        if (providedBuf.length !== secretBuf.length) {
+          continue;
+        }
+        try {
+          if (crypto.timingSafeEqual(providedBuf, secretBuf)) {
+            return true;
+          }
+        } catch {
+          continue;
+        }
       }
+      return false;
     }
 
     // In production without configured secret, reject unauthorized inbound webhooks

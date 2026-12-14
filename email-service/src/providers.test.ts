@@ -5,6 +5,7 @@ import {
   BrevoEmailProvider,
   EmailProviderRegistry,
   EmailProviderError,
+  ResendEmailProvider,
   SMTPEmailProvider,
   getDeliveryProfile,
 } from './providers.ts';
@@ -16,7 +17,7 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
   EMAIL_FROM_ADDRESS: 'accounts@cowatch.example',
-  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.example',
+  EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.example',
   EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.example',
   EMAIL_PROFILE_SYSTEM_SENDER: 'notifications@cowatch.example',
   EMAIL_FROM_NAME: 'CoWatch',
@@ -118,7 +119,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
     ...baseEnv,
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'default-account-key',
-    BREVO_API_KEY_ROOMS: 'rooms-account-key',
+    BREVO_API_KEY_SUPPORT: 'support-account-key',
     BREVO_API_KEY_SECURITY: 'security-account-key',
     BREVO_API_KEY_SYSTEM: 'system-account-key',
   });
@@ -140,7 +141,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   const providers = profiles.map((profile) => registry.getProviderForProfile(profile));
   assert.deepEqual(providers.map((provider) => provider.name), [
     'brevo:default',
-    'brevo:rooms',
+    'brevo:support',
     'brevo:security',
     'brevo:system',
   ]);
@@ -148,9 +149,61 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   for (const provider of providers) await provider.send(message);
   assert.deepEqual(apiKeys, [
     'default-account-key',
-    'rooms-account-key',
+    'support-account-key',
     'security-account-key',
     'system-account-key',
   ]);
+  await registry.close();
+});
+
+test('ResendEmailProvider sends via Resend API, classifies errors, and supports dry-run', async () => {
+  const config = loadConfig({
+    ...baseEnv,
+    EMAIL_PROFILE_SUPPORT_BINDING: 'support',
+    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
+    RESEND_API_KEY_SUPPORT: 're_support_test_key',
+  });
+  const dryRun = new ResendEmailProvider(config, 'resend:support', '');
+  const dryResult = await dryRun.send(message);
+  assert.equal(dryResult.accepted, true);
+  assert.equal(dryResult.provider, 'resend');
+  assert.equal(dryResult.providerMessageId, 'dry-run:resend:contract-test-1');
+
+  assert.equal(dryRun.classifyError({ status: 429 }).code, 'RESEND_TRANSIENT_429');
+  assert.equal(dryRun.classifyError({ status: 429 }).retryable, true);
+  assert.equal(dryRun.classifyError({ status: 401 }).code, 'RESEND_AUTH_401');
+  assert.equal(dryRun.classifyError({ status: 401 }).retryable, false);
+  assert.equal(dryRun.classifyError({ status: 422 }).code, 'RESEND_PAYLOAD_422');
+  assert.equal(dryRun.classifyError({ status: 422 }).retryable, false);
+
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedIdempotency = '';
+  let capturedBody: Record<string, unknown> = {};
+  const fetcher: typeof fetch = async (input, init) => {
+    capturedUrl = String(input);
+    const headers = new Headers(init?.headers);
+    capturedAuth = headers.get('authorization') || '';
+    capturedIdempotency = headers.get('idempotency-key') || '';
+    capturedBody = JSON.parse(String(init?.body || '{}'));
+    return new Response(JSON.stringify({ id: 're_msg_123' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  const registry = new EmailProviderRegistry(config, fetcher);
+  const provider = registry.getProviderForProfile('transactional_invitation');
+  assert.equal(provider.providerId, 'resend');
+  assert.equal(provider.name, 'resend:support');
+
+  const result = await provider.send({ ...message, replyTo: 'reply@cowatch.example' });
+  assert.equal(result.accepted, true);
+  assert.equal(result.provider, 'resend');
+  assert.equal(result.providerMessageId, 're_msg_123');
+  assert.equal(capturedUrl, 'https://api.resend.com/emails');
+  assert.equal(capturedAuth, 'Bearer re_support_test_key');
+  assert.equal(capturedIdempotency, 'contract-test-1');
+  assert.deepEqual(capturedBody.to, ['person@example.com']);
+  assert.equal(capturedBody.reply_to, 'reply@cowatch.example');
   await registry.close();
 });

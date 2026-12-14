@@ -20,7 +20,7 @@ const config: EmailServiceConfig = {
     transactional_default: 'default', transactional_security: 'security',
     transactional_invitation: 'invitation', transactional_system: 'system',
   },
-  bindingProviders: {}, brevoKeys: {},
+  bindingProviders: {}, brevoKeys: {}, resendKeys: {},
   smtp: { host: '', port: 587, username: '', password: '', secure: false },
 };
 
@@ -96,7 +96,7 @@ test('service API rejects unauthenticated and malformed security alert requests'
 });
 
 test('unconfigured service server stays healthy on /healthz and returns 503 for alerts', async () => {
-  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS');
+  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT');
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
@@ -108,7 +108,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.deepEqual(await health.json(), {
       status: 'degraded',
       configured: false,
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
+      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT',
     });
 
     const alert = await fetch(baseUrl + '/internal/send/duplicate-signup-alert', {
@@ -119,7 +119,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.equal(alert.status, 503);
     assert.deepEqual(await alert.json(), {
       error: 'EMAIL_SERVICE_NOT_CONFIGURED',
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
+      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT',
     });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

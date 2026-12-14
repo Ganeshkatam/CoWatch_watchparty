@@ -11,6 +11,7 @@
 import type { Request, Response } from 'express';
 import type { ProviderWebhookAdapter } from './providerWebhookAdapter.ts';
 import { BrevoWebhookAdapter } from './brevoWebhookAdapter.ts';
+import { ResendWebhookAdapter } from './resendWebhookAdapter.ts';
 import { deliveryStateService } from '../deliveryStateService.ts';
 import config from '../../config.ts';
 
@@ -24,6 +25,8 @@ export class ProviderWebhookRouter {
   private registerDefaultAdapters(): void {
     // 1. Brevo adapter
     this.registerAdapter(new BrevoWebhookAdapter());
+    // 2. Resend adapter
+    this.registerAdapter(new ResendWebhookAdapter());
   }
 
   registerAdapter(adapter: ProviderWebhookAdapter): void {
