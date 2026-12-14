@@ -17,7 +17,7 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
   EMAIL_FROM_ADDRESS: 'accounts@cowatch.example',
-  EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.example',
+  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.example',
   EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.example',
   EMAIL_PROFILE_SYSTEM_SENDER: 'notifications@cowatch.example',
   EMAIL_FROM_NAME: 'CoWatch',
@@ -119,7 +119,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
     ...baseEnv,
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'default-account-key',
-    BREVO_API_KEY_SUPPORT: 'support-account-key',
+    BREVO_API_KEY_ROOMS: 'rooms-account-key',
     BREVO_API_KEY_SECURITY: 'security-account-key',
     BREVO_API_KEY_SYSTEM: 'system-account-key',
   });
@@ -141,7 +141,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   const providers = profiles.map((profile) => registry.getProviderForProfile(profile));
   assert.deepEqual(providers.map((provider) => provider.name), [
     'brevo:default',
-    'brevo:support',
+    'brevo:rooms',
     'brevo:security',
     'brevo:system',
   ]);
@@ -149,7 +149,7 @@ test('each Brevo delivery profile uses only its own account credentials', async 
   for (const provider of providers) await provider.send(message);
   assert.deepEqual(apiKeys, [
     'default-account-key',
-    'support-account-key',
+    'rooms-account-key',
     'security-account-key',
     'system-account-key',
   ]);
@@ -159,7 +159,11 @@ test('each Brevo delivery profile uses only its own account credentials', async 
 test('ResendEmailProvider sends via Resend API, classifies errors, and supports dry-run', async () => {
   const config = loadConfig({
     ...baseEnv,
+    EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
+    EMAIL_BINDING_ROOMS_PROVIDER: 'resend',
+    RESEND_API_KEY_ROOMS: 're_rooms_test_key',
     EMAIL_PROFILE_SUPPORT_BINDING: 'support',
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.example',
     EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
     RESEND_API_KEY_SUPPORT: 're_support_test_key',
   });
@@ -194,14 +198,14 @@ test('ResendEmailProvider sends via Resend API, classifies errors, and supports 
   const registry = new EmailProviderRegistry(config, fetcher);
   const provider = registry.getProviderForProfile('transactional_invitation');
   assert.equal(provider.providerId, 'resend');
-  assert.equal(provider.name, 'resend:support');
+  assert.equal(provider.name, 'resend:rooms');
 
   const result = await provider.send({ ...message, replyTo: 'reply@cowatch.example' });
   assert.equal(result.accepted, true);
   assert.equal(result.provider, 'resend');
   assert.equal(result.providerMessageId, 're_msg_123');
   assert.equal(capturedUrl, 'https://api.resend.com/emails');
-  assert.equal(capturedAuth, 'Bearer re_support_test_key');
+  assert.equal(capturedAuth, 'Bearer re_rooms_test_key');
   assert.equal(capturedIdempotency, 'contract-test-1');
   assert.deepEqual(capturedBody.to, ['person@example.com']);
   assert.equal(capturedBody.reply_to, 'reply@cowatch.example');

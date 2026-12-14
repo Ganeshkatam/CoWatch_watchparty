@@ -53,6 +53,7 @@ export function getDeliveryProfile(
     transactional_security: ' Security',
     transactional_invitation: ' Invites',
     transactional_system: ' Updates',
+    transactional_support: ' Support',
   };
   return {
     id,
@@ -386,6 +387,7 @@ export class EmailProviderRegistry {
       'transactional_security',
       'transactional_invitation',
       'transactional_system',
+      ...(this.config.profileSenders.transactional_support ? ['transactional_support' as const] : []),
     ];
     try {
       for (const profile of profiles) unique.add(this.getProviderForProfile(profile));

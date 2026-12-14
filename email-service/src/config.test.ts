@@ -9,7 +9,7 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
   EMAIL_FROM_ADDRESS: 'accounts@example.com',
-  EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
+  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@example.com',
   EMAIL_PROFILE_SECURITY_SENDER: 'security@example.com',
   EMAIL_PROFILE_SYSTEM_SENDER: 'notifications@example.com',
 };
@@ -55,7 +55,7 @@ test('Brevo profiles require independent credentials and unique sender identitie
     ...baseEnv,
     EMAIL_PROVIDER: 'brevo',
     BREVO_API_KEY: 'default-account-key',
-    BREVO_API_KEY_SUPPORT: 'support-account-key',
+    BREVO_API_KEY_ROOMS: 'rooms-account-key',
     BREVO_API_KEY_SECURITY: 'security-account-key',
     BREVO_API_KEY_SYSTEM: 'system-account-key',
   };
@@ -68,20 +68,27 @@ test('Brevo profiles require independent credentials and unique sender identitie
 test('Resend profiles validate per-profile API keys and binding provider names', () => {
   const resendConfig = loadConfig({
     ...baseEnv,
+    EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
+    EMAIL_BINDING_ROOMS_PROVIDER: 'resend',
+    RESEND_API_KEY_ROOMS: 're_test_rooms_key',
     EMAIL_PROFILE_SUPPORT_BINDING: 'support',
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
     EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
     RESEND_API_KEY_SUPPORT: 're_test_support_key',
   });
+  assert.equal(resendConfig.bindingProviders.rooms, 'resend');
+  assert.equal(resendConfig.resendKeys.rooms, 're_test_rooms_key');
   assert.equal(resendConfig.bindingProviders.support, 'resend');
   assert.equal(resendConfig.resendKeys.support, 're_test_support_key');
   assert.throws(() => loadConfig({
     ...baseEnv,
-    EMAIL_PROFILE_SUPPORT_BINDING: 'support',
-    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
-  }), /RESEND_API_KEY_SUPPORT/);
+    EMAIL_PROFILE_ROOMS_BINDING: 'rooms',
+    EMAIL_BINDING_ROOMS_PROVIDER: 'resend',
+  }), /RESEND_API_KEY_ROOMS/);
   assert.throws(() => loadConfig({
     ...baseEnv,
     EMAIL_PROFILE_SUPPORT_BINDING: 'support',
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
     EMAIL_BINDING_SUPPORT_PROVIDER: 'resend.',
   }), /EMAIL_BINDING_PROVIDER/);
 });

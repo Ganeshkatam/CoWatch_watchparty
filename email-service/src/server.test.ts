@@ -15,10 +15,12 @@ const config: EmailServiceConfig = {
     transactional_security: 'security@cowatch.example',
     transactional_invitation: 'invites@cowatch.example',
     transactional_system: 'updates@cowatch.example',
+    transactional_support: 'support@cowatch.example',
   },
   profileBindings: {
     transactional_default: 'default', transactional_security: 'security',
     transactional_invitation: 'invitation', transactional_system: 'system',
+    transactional_support: 'support',
   },
   bindingProviders: {}, brevoKeys: {}, resendKeys: {},
   smtp: { host: '', port: 587, username: '', password: '', secure: false },
@@ -96,7 +98,7 @@ test('service API rejects unauthenticated and malformed security alert requests'
 });
 
 test('unconfigured service server stays healthy on /healthz and returns 503 for alerts', async () => {
-  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT');
+  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS');
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
@@ -108,7 +110,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.deepEqual(await health.json(), {
       status: 'degraded',
       configured: false,
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT',
+      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
     });
 
     const alert = await fetch(baseUrl + '/internal/send/duplicate-signup-alert', {
@@ -119,7 +121,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.equal(alert.status, 503);
     assert.deepEqual(await alert.json(), {
       error: 'EMAIL_SERVICE_NOT_CONFIGURED',
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_SUPPORT',
+      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
     });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

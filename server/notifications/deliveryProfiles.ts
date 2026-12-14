@@ -8,7 +8,8 @@ export type DeliveryProfileId =
   | 'transactional_default'
   | 'transactional_security'
   | 'transactional_invitation'
-  | 'transactional_system';
+  | 'transactional_system'
+  | 'transactional_support';
 
 export function resolveDeliveryProfile(type: NotificationType): DeliveryProfileId {
   switch (type) {

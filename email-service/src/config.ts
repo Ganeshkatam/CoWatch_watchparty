@@ -5,7 +5,8 @@ export type DeliveryProfileId =
   | 'transactional_default'
   | 'transactional_security'
   | 'transactional_invitation'
-  | 'transactional_system';
+  | 'transactional_system'
+  | 'transactional_support';
 
 export interface EmailServiceConfig {
   nodeEnv: string;
@@ -87,26 +88,33 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROVIDER');
   }
 
-  const profileIds: DeliveryProfileId[] = [
+  const requiredProfileIds: DeliveryProfileId[] = [
     'transactional_default',
     'transactional_security',
     'transactional_invitation',
     'transactional_system',
   ];
+  const hasSupportProfile = Boolean(env.EMAIL_PROFILE_SUPPORT_SENDER?.trim());
+  const activeProfileIds: DeliveryProfileId[] = hasSupportProfile
+    ? [...requiredProfileIds, 'transactional_support']
+    : requiredProfileIds;
+
   const profileBindings: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_PROFILE_DEFAULT_BINDING || 'default',
     transactional_security: env.EMAIL_PROFILE_SECURITY_BINDING || 'security',
-    transactional_invitation: env.EMAIL_PROFILE_SUPPORT_BINDING || 'support',
+    transactional_invitation: env.EMAIL_PROFILE_ROOMS_BINDING || 'rooms',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_BINDING || 'system',
+    transactional_support: env.EMAIL_PROFILE_SUPPORT_BINDING || 'support',
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
     transactional_default: env.EMAIL_FROM_ADDRESS || '',
     transactional_security: env.EMAIL_PROFILE_SECURITY_SENDER || '',
-    transactional_invitation: env.EMAIL_PROFILE_SUPPORT_SENDER || '',
+    transactional_invitation: env.EMAIL_PROFILE_ROOMS_SENDER || '',
     transactional_system: env.EMAIL_PROFILE_SYSTEM_SENDER || '',
+    transactional_support: env.EMAIL_PROFILE_SUPPORT_SENDER || '',
   };
-  const bindings = Object.values(profileBindings);
-  if (new Set(bindings.map((binding) => binding.toLowerCase())).size !== profileIds.length) {
+  const bindings = activeProfileIds.map((id) => profileBindings[id]);
+  if (new Set(bindings.map((binding) => binding.toLowerCase())).size !== activeProfileIds.length) {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE');
   }
   const bindingProviders: Record<string, string> = {};
@@ -115,16 +123,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   const keyEnvByProfile: Record<DeliveryProfileId, string> = {
     transactional_default: 'BREVO_API_KEY',
     transactional_security: 'BREVO_API_KEY_SECURITY',
-    transactional_invitation: 'BREVO_API_KEY_SUPPORT',
+    transactional_invitation: 'BREVO_API_KEY_ROOMS',
     transactional_system: 'BREVO_API_KEY_SYSTEM',
+    transactional_support: 'BREVO_API_KEY_SUPPORT',
   };
   const resendKeyEnvByProfile: Record<DeliveryProfileId, string> = {
     transactional_default: 'RESEND_API_KEY',
     transactional_security: 'RESEND_API_KEY_SECURITY',
-    transactional_invitation: 'RESEND_API_KEY_SUPPORT',
+    transactional_invitation: 'RESEND_API_KEY_ROOMS',
     transactional_system: 'RESEND_API_KEY_SYSTEM',
+    transactional_support: 'RESEND_API_KEY_SUPPORT',
   };
-  for (const id of profileIds) {
+  for (const id of activeProfileIds) {
     const binding = profileBindings[id];
     const suffix = binding.toUpperCase();
     const providerName = (env['EMAIL_BINDING_' + suffix + '_PROVIDER'] || provider).toLowerCase();
@@ -142,15 +152,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     }
   }
 
-  for (const id of profileIds) {
+  for (const id of activeProfileIds) {
     if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(profileSenders[id])) {
       throw new Error('INVALID_CONFIGURATION:EMAIL_SENDER_' + id.toUpperCase());
     }
   }
-  if (new Set(profileIds.map((id) => profileSenders[id].toLowerCase())).size !== profileIds.length) {
+  if (new Set(activeProfileIds.map((id) => profileSenders[id].toLowerCase())).size !== activeProfileIds.length) {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE');
   }
-  const brevoAccountKeys = profileIds
+  const brevoAccountKeys = activeProfileIds
     .filter((id) => bindingProviders[profileBindings[id]] === 'brevo')
     .map((id) => brevoKeys[profileBindings[id]]);
   if (new Set(brevoAccountKeys).size !== brevoAccountKeys.length) {
