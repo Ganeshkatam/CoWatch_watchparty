@@ -33,6 +33,9 @@ export class BrevoWebhookAdapter implements ProviderWebhookAdapter {
       config.BREVO_WEBHOOK_SECRET_SUPPORT || '',
       config.BREVO_WEBHOOK_SECRET_ROOMS || '',
       config.BREVO_WEBHOOK_SECRET_SYSTEM || '',
+      config.BREVO_WEBHOOK_SECRET_NOREPLY || '',
+      config.BREVO_WEBHOOK_SECRET_FEEDBACK || '',
+      config.BREVO_WEBHOOK_SECRET_REPORT || '',
     ];
     return Array.from(new Set(raw.map((s) => s.trim()).filter(Boolean)));
   }

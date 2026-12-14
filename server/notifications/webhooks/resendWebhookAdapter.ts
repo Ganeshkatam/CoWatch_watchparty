@@ -35,6 +35,9 @@ export class ResendWebhookAdapter implements ProviderWebhookAdapter {
       config.RESEND_WEBHOOK_SECRET_ROOMS || '',
       config.RESEND_WEBHOOK_SECRET_SECURITY || '',
       config.RESEND_WEBHOOK_SECRET_SYSTEM || '',
+      config.RESEND_WEBHOOK_SECRET_NOREPLY || '',
+      config.RESEND_WEBHOOK_SECRET_FEEDBACK || '',
+      config.RESEND_WEBHOOK_SECRET_REPORT || '',
     ];
     return Array.from(new Set(raw.map((s) => s.trim()).filter(Boolean)));
   }
