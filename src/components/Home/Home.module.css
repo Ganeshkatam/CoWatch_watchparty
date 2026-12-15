@@ -287,20 +287,21 @@
 }
 
 .heroCtaRow {
-  display: flex;
-  align-items: center;
+  width: 100%;
+  max-width: 560px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  flex-wrap: wrap;
   margin-bottom: 18px;
 }
 
 .startPartyButton {
-  flex-shrink: 0;
+  width: 100%;
   height: 48px !important;
   border-radius: 9999px !important;
   font-weight: 700 !important;
   font-size: 15px !important;
-  padding: 0 26px !important;
+  padding: 0 22px !important;
   background: linear-gradient(135deg, #9333ea 0%, #7c3aed 55%, #6366f1 100%) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.24) !important;
@@ -308,12 +309,12 @@
 }
 
 .howItWorksButton {
-  flex-shrink: 0;
+  width: 100%;
   height: 48px !important;
   border-radius: 9999px !important;
   font-weight: 600 !important;
   font-size: 15px !important;
-  padding: 0 24px !important;
+  padding: 0 22px !important;
   background: rgba(15, 23, 62, 0.28) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.34) !important;
@@ -1686,7 +1687,7 @@
     padding: 0 16px !important;
   }
   .heroCtaRow {
-    justify-content: center;
+    max-width: 100%;
   }
   .heroTrustCards {
     max-width: 100%;
@@ -1699,12 +1700,7 @@
     display: none;
   }
   .heroCtaRow {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .startPartyButton,
-  .howItWorksButton {
-    width: 100%;
+    grid-template-columns: 1fr;
   }
 }
 
