@@ -90,6 +90,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     resendKeyEnvVar: 'RESEND_API_KEY_SUPPORT',
     displayNameSuffix: ' Support',
   },
+  // Reserved outbound-capable identity for future automated workflows (not yet mapped to an active outbox profile).
   noreply: {
     id: 'noreply',
     inboundCapable: false,
