@@ -22,10 +22,10 @@
   background:
     linear-gradient(
       168deg,
-      #dbe4ff 0%,
-      #cbd5ff 26%,
-      #dde1ff 54%,
-      color-mix(in srgb, var(--bg-app) 90%, #e0e7ff) 82%,
+      #8eaefc 0%,
+      #a8b5fd 24%,
+      #cbcaff 52%,
+      color-mix(in srgb, var(--bg-app) 88%, #e0e7ff) 82%,
       var(--bg-app) 100%
     );
 }
@@ -34,10 +34,10 @@
   background:
     linear-gradient(
       168deg,
-      #090e2b 0%,
-      #161d56 28%,
-      #34348a 58%,
-      color-mix(in srgb, var(--bg-app) 82%, #6358c4) 86%,
+      #0a1242 0%,
+      #1e2b8f 26%,
+      #4540b8 56%,
+      color-mix(in srgb, var(--bg-app) 76%, #7466e3) 84%,
       var(--bg-app) 100%
     );
 }

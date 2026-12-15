@@ -87,8 +87,8 @@ export const Home: React.FC = () => {
           >
             <defs>
               <linearGradient id="cw-home-arc-tl" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" />
-                <stop offset="60%" stopColor="#3b82f6" stopOpacity="0.14" />
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.48" />
+                <stop offset="60%" stopColor="#3b82f6" stopOpacity="0.22" />
                 <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
               </linearGradient>
               <linearGradient id="cw-home-arc-tl-stroke" x1="0%" y1="100%" x2="100%" y2="0%">
