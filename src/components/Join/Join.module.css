@@ -142,27 +142,46 @@
 .heroHighlights {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 18px 24px;
+  margin-top: 6px;
 }
 
-.highlightChip {
+.highlightItem {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
+  gap: 11px;
 }
 
-.highlightChipIcon {
+.highlightItemIcon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
   color: var(--color-violet);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+}
+
+.highlightItemText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.highlightItemTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.highlightItemSub {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.25;
 }
 
 /* Right-side Join / Admission Panel */
@@ -180,12 +199,15 @@
   box-sizing: border-box;
 }
 
-/* Tabs */
+/* Tabs (Segmented control) */
 .panelTabs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 4px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--bg-app) 76%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
   margin-bottom: 20px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -197,20 +219,22 @@
 
 .panelTab {
   position: relative;
-  flex: none;
+  flex: 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 10px 14px 12px;
-  min-height: 44px;
-  border: 0;
+  padding: 9px 14px;
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .panelTab:hover {
@@ -220,18 +244,14 @@
 .panelTab:focus-visible {
   outline: 2px solid var(--color-violet);
   outline-offset: -2px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .panelTab[aria-selected="true"] {
+  background: var(--accent-primary-soft);
+  border-color: var(--border-accent);
   color: var(--text-primary);
-}
-
-.panelTab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  border-block-end: 3px solid var(--color-violet);
+  box-shadow: var(--shadow-sm);
 }
 
 .panelBody {
@@ -247,9 +267,16 @@
 }
 
 .inputLabel {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text-primary);
+}
+
+.inputHint {
+  margin: -2px 0 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .codeInputWrap {
@@ -272,7 +299,9 @@
 }
 
 .codeInputIcon {
-  padding-inline-start: 14px;
+  padding-inline: 14px;
+  align-self: stretch;
+  border-inline-end: 1px solid var(--border-subtle);
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
@@ -742,6 +771,18 @@
   color: var(--text-primary);
 }
 
+.sectionTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionSubtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
 .viewAllLink {
   display: inline-flex;
   align-items: center;
@@ -864,16 +905,19 @@
 }
 
 .recentPlayBtn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 50%;
-  background: var(--bg-app);
-  border: 1px solid var(--border-subtle);
+  height: 36px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
   color: var(--text-primary);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 

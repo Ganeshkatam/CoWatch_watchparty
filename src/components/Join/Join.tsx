@@ -884,38 +884,47 @@ export const Join: React.FC = () => {
 
             <div className={styles.heroCopy}>
               <div className={styles.heroEyebrow}>
-                <IconPlayerPlay size={13} stroke={2.4} aria-hidden="true" />
-                <span>Join Together</span>
+                <IconUsers size={13} stroke={2.4} aria-hidden="true" />
+                <span>Join a Room</span>
               </div>
 
               <h1 className={styles.heroTitle}>
-                Join a
-                <span className={styles.heroTitleAccent}>Watch Party</span>
+                Watch Together,
+                <span className={styles.heroTitleAccent}>From Anywhere</span>
               </h1>
 
               <p className={styles.heroSubtitle}>
-                Watch, chat, and experience your favorite content together in real time.
+                Join an existing watch party using a room code or an invitation link and enjoy synced playback, live chat, and real-time interaction with friends.
               </p>
 
               <div className={styles.heroHighlights}>
-                <span className={styles.highlightChip}>
-                  <span className={styles.highlightChipIcon} aria-hidden="true">
-                    <IconUsers size={15} stroke={2} />
+                <div className={styles.highlightItem}>
+                  <span className={styles.highlightItemIcon} aria-hidden="true">
+                    <IconPlayerPlay size={16} stroke={2} />
                   </span>
-                  <span>Watch Together</span>
-                </span>
-                <span className={styles.highlightChip}>
-                  <span className={styles.highlightChipIcon} aria-hidden="true">
-                    <IconMessageCircle size={15} stroke={2} />
+                  <div className={styles.highlightItemText}>
+                    <span className={styles.highlightItemTitle}>Watch Together</span>
+                    <span className={styles.highlightItemSub}>Synced playback</span>
+                  </div>
+                </div>
+                <div className={styles.highlightItem}>
+                  <span className={styles.highlightItemIcon} aria-hidden="true">
+                    <IconMessageCircle size={16} stroke={2} />
                   </span>
-                  <span>Live Chat</span>
-                </span>
-                <span className={styles.highlightChip}>
-                  <span className={styles.highlightChipIcon} aria-hidden="true">
-                    <IconRefresh size={15} stroke={2} />
+                  <div className={styles.highlightItemText}>
+                    <span className={styles.highlightItemTitle}>Live Chat</span>
+                    <span className={styles.highlightItemSub}>Talk in real time</span>
+                  </div>
+                </div>
+                <div className={styles.highlightItem}>
+                  <span className={styles.highlightItemIcon} aria-hidden="true">
+                    <IconUsers size={16} stroke={2} />
                   </span>
-                  <span>Sync Playback</span>
-                </span>
+                  <div className={styles.highlightItemText}>
+                    <span className={styles.highlightItemTitle}>Stay in Sync</span>
+                    <span className={styles.highlightItemSub}>Same moment, together</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1324,6 +1333,9 @@ export const Join: React.FC = () => {
                         <label htmlFor="join-room-code-input" className={styles.inputLabel}>
                           Enter Room Code
                         </label>
+                        <p className={styles.inputHint}>
+                          Type the room code shared by the host.
+                        </p>
                         <div
                           className={`${styles.codeInputWrap} ${
                             formError ? styles.codeInputWrapError : ""
@@ -1421,6 +1433,9 @@ export const Join: React.FC = () => {
                         <label htmlFor="join-invite-link-input" className={styles.inputLabel}>
                           Paste Invitation Link or Token
                         </label>
+                        <p className={styles.inputHint}>
+                          Paste the invite link or token shared by the host.
+                        </p>
                         <div
                           className={`${styles.codeInputWrap} ${
                             formError ? styles.codeInputWrapError : ""
@@ -1508,15 +1523,18 @@ export const Join: React.FC = () => {
             </div>
           </section>
 
-          {/* Zone 4: Continue Watching / Rejoin (only when authoritative recent rooms exist) */}
+          {/* Zone 4: Recent Rooms (only when authoritative recent rooms exist) */}
           {recentRooms.length > 0 && (
-            <section className={styles.recentSection} aria-label="Continue Watching or Rejoin">
+            <section className={styles.recentSection} aria-label="Recent Rooms">
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitleWrap}>
                   <span className={styles.sectionTitleIcon} aria-hidden="true">
                     <IconClock size={20} stroke={2} />
                   </span>
-                  <h2 className={styles.sectionTitle}>Continue Watching or Rejoin</h2>
+                  <div className={styles.sectionTitleGroup}>
+                    <h2 className={styles.sectionTitle}>Recent Rooms</h2>
+                    <p className={styles.sectionSubtitle}>Rejoin rooms you&apos;ve recently visited.</p>
+                  </div>
                 </div>
                 <Link to="/myrooms" className={styles.viewAllLink}>
                   <span>View All</span>
@@ -1570,7 +1588,8 @@ export const Join: React.FC = () => {
                       </div>
 
                       <span className={styles.recentPlayBtn} aria-hidden="true">
-                        <IconPlayerPlay size={16} stroke={2} />
+                        <IconPlayerPlay size={14} stroke={2.2} />
+                        <span>Rejoin</span>
                       </span>
                     </Link>
                   );
@@ -1586,16 +1605,16 @@ export const Join: React.FC = () => {
                 <IconVideo size={26} stroke={1.8} />
               </div>
               <div className={styles.createBannerText}>
-                <h2 className={styles.createBannerTitle}>New to CoWatch?</h2>
+                <h2 className={styles.createBannerTitle}>Want to host a watch party?</h2>
                 <p className={styles.createBannerSubtitle}>
-                  Create your own watch party, invite friends, and watch together in sync.
+                  Create a room, share the link, and watch together with your friends.
                 </p>
               </div>
             </div>
 
             <Link to="/create" className={styles.createBannerCta}>
               <IconPlus size={18} stroke={2.4} aria-hidden="true" />
-              <span>Create Room</span>
+              <span>Create a Room</span>
             </Link>
           </section>
         </div>
