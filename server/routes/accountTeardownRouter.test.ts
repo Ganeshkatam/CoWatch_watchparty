@@ -441,6 +441,143 @@ test("accountTeardownRouter Suite", async (t) => {
       server.close();
     }
   });
+
+  await t.test("cleans up avatars, ignores client-supplied uid, and preserves auth on partial failure for safe retry", async () => {
+    let failStorageRemove = true;
+    const events: string[] = [];
+    let avatarFiles = [{ name: "profile_1.png" }];
+    let roomsDeletedInDb = false;
+
+    const mockRoom = {
+      destroy: () => { events.push("room:destroy"); },
+    } as unknown as Room;
+
+    const mockStorage = {
+      from: (bucket: string) => ({
+        list: async (prefix: string) => {
+          events.push(`storage:list:${bucket}:${prefix}`);
+          return { data: avatarFiles, error: null };
+        },
+        remove: async (paths: string[]) => {
+          events.push(`storage:remove:${paths.join(",")}`);
+          if (failStorageRemove) return { error: new Error("storage transient") };
+          avatarFiles = [];
+          return { error: null };
+        },
+      }),
+    };
+
+    const mockPostgres = {
+      query: async (sql: string, params: unknown[]) => {
+        if (sql.includes("purge_account_rooms_authoritative")) {
+          events.push(`db:purge:${params[0]}`);
+          if (!roomsDeletedInDb) {
+            roomsDeletedInDb = true;
+            return { rows: [{ deleted_ids: ["room-1"] }] };
+          }
+          return { rows: [{ deleted_ids: [] }] };
+        }
+        if (sql.includes("DELETE FROM link_account")) {
+          events.push(`db:link:${params[0]}`);
+        }
+        return { rows: [] };
+      },
+    };
+
+    const rooms = new Map<string, Room>([["room-1", mockRoom]]);
+    const app = express();
+    app.use(express.json());
+    app.use(
+      createAccountTeardownRouter({
+        rooms,
+        postgres: mockPostgres as any,
+        unregisterRoomNamespaceFn: (id) => events.push(`ns:unregister:${id}`),
+        validateUserTokenFn: async () => ({ uid: "jwt-user-1", email: "u@example.com", email_verified: true }),
+        storageClient: mockStorage,
+        deleteUserFn: async (uid) => {
+          events.push(`auth:delete:${uid}`);
+          return { error: null };
+        },
+        redisCountFn: (m) => events.push(`metric:${m}`),
+      }),
+    );
+
+    const server = http.createServer(app);
+    await new Promise<void>((r) => server.listen(0, r));
+    try {
+      // Attempt 1: Storage remove fails -> Auth user NOT deleted so JWT remains valid for retry
+      const res1 = await request(server, "/deleteAccount?uid=victim-uid", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+        body: { uid: "victim-uid" },
+      });
+      assert.equal(res1.status, 500);
+      assert.equal(events.some((e) => e.includes("victim-uid")), false);
+      assert.equal(events.some((e) => e.startsWith("auth:delete:")), false);
+
+      // Attempt 2: Retry succeeds idempotently and deletes Auth user last
+      failStorageRemove = false;
+      const res2 = await request(server, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(res2.status, 200);
+      assert.ok(events.includes("auth:delete:jwt-user-1"));
+      assert.ok(events.includes("metric:deleteAccount"));
+      assert.ok(events.indexOf("storage:remove:jwt-user-1/profile_1.png") < events.indexOf("auth:delete:jwt-user-1"));
+
+      // Attempt 3: Repeated call with empty rooms/avatars stays idempotent
+      const res3 = await request(server, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(res3.status, 200);
+    } finally {
+      server.close();
+    }
+  });
+
+  await t.test("room teardown failure aborts before storage and auth deletion, and auth failure aborts before metric", async () => {
+    const events: string[] = [];
+    const mockPostgresFail = {
+      query: async () => { throw new Error("DB down"); },
+    };
+    const { app: appDbFail } = buildApp({
+      postgres: mockPostgresFail,
+      deleteUserFn: async (uid: string) => { events.push(`auth:${uid}`); return { error: null }; },
+      redisCountFn: (m: string) => events.push(`metric:${m}`),
+    });
+    const s1 = http.createServer(appDbFail);
+    await new Promise<void>((r) => s1.listen(0, r));
+    try {
+      const r1 = await request(s1, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(r1.status, 500);
+      assert.equal(events.length, 0);
+    } finally {
+      s1.close();
+    }
+
+    const { app: appAuthFail } = buildApp({
+      postgres: null,
+      deleteUserFn: async () => ({ error: new Error("auth down") }),
+      redisCountFn: (m: string) => events.push(`metric:${m}`),
+    });
+    const s2 = http.createServer(appAuthFail);
+    await new Promise<void>((r) => s2.listen(0, r));
+    try {
+      const r2 = await request(s2, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(r2.status, 500);
+      assert.equal(events.length, 0);
+    } finally {
+      s2.close();
+    }
+  });
 }).then(() => {
   process.exit(0);
 }).catch((err) => {

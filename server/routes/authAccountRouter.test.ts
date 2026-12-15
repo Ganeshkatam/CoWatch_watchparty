@@ -568,6 +568,79 @@ test("authAccountRouter Suite", async (t) => {
         server.close();
       }
     });
+
+    await t.test("executes canonical room purge, memory teardown, link_account cleanup, and ignores body.uid", async () => {
+      const events: string[] = [];
+      const rooms = new Map<string, any>([
+        ["room-abc", { destroy: () => events.push("room:destroy:room-abc") }],
+      ]);
+      const mockPostgres = {
+        query: async (sql: string, params: unknown[]) => {
+          if (sql.includes("purge_account_rooms_authoritative")) {
+            events.push(`db:purge:${params[0]}`);
+            return { rows: [{ deleted_ids: ["room-abc"] }] };
+          }
+          if (sql.includes("DELETE FROM link_account")) {
+            events.push(`db:link:${params[0]}`);
+          }
+          return { rows: [] };
+        },
+      };
+
+      const app = express();
+      app.use(express.json());
+      app.use(createAuthAccountRouter({
+        rooms,
+        postgres: mockPostgres as any,
+        unregisterRoomNamespaceFn: (id) => events.push(`ns:unregister:${id}`),
+        redisCountFn: (m) => events.push(`metric:${m}`),
+        supabaseAdminClient: {
+          auth: {
+            getUser: async () => ({ data: { user: { id: "jwt-uid-real" } }, error: null }),
+          },
+          storage: {
+            from: () => ({
+              list: async (uid: string) => {
+                events.push(`storage:list:${uid}`);
+                return { data: [{ name: "avatar.webp" }], error: null };
+              },
+              remove: async (paths: string[]) => {
+                events.push(`storage:remove:${paths.join(",")}`);
+                return { error: null };
+              },
+            }),
+          },
+        } as any,
+        deleteUserFn: async (uid) => {
+          events.push(`auth:delete:${uid}`);
+          return { error: null };
+        },
+      }));
+      const server = http.createServer(app);
+      await new Promise<void>((r) => server.listen(0, r));
+
+      try {
+        const res = await request(server, "/api/account/delete", {
+          method: "POST",
+          headers: { authorization: "Bearer valid-token" },
+          body: { uid: "victim-uid-should-be-ignored" },
+        });
+        assert.equal(res.status, 204);
+        assert.equal(rooms.has("room-abc"), false);
+        assert.deepEqual(events, [
+          "db:purge:jwt-uid-real",
+          "room:destroy:room-abc",
+          "ns:unregister:room-abc",
+          "db:link:jwt-uid-real",
+          "storage:list:jwt-uid-real",
+          "storage:remove:jwt-uid-real/avatar.webp",
+          "auth:delete:jwt-uid-real",
+          "metric:deleteAccount",
+        ]);
+      } finally {
+        server.close();
+      }
+    });
   });
 }).then(() => {
   process.exit(0);

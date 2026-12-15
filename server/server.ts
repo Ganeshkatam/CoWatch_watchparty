@@ -463,7 +463,7 @@ dynamicRoomNsp.use(async (socket, next) => {
   app.use(createIceServersRouter({ rooms, postgres }));
 
   // AUTH & ACCOUNT SELF-SERVICE: Handled by modular router (routes/authAccountRouter.ts)
-  app.use(createAuthAccountRouter());
+  app.use(createAuthAccountRouter({ rooms, postgres, unregisterRoomNamespaceFn: unregisterRoomNamespace }));
 
   // FEEDBACK & ABUSE REPORTING: Handled by modular router mounted above (routes/feedbackRouter.ts)
 

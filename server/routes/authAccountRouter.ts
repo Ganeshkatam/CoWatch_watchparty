@@ -1,4 +1,6 @@
 import { Router, type Request, type Response } from "express";
+import type { Pool } from "pg";
+import type { Room } from "../room.js";
 import {
   supabaseAdmin as defaultSupabaseAdmin,
   deleteUser as defaultDeleteUser,
@@ -10,6 +12,7 @@ import {
 } from "../utils/rateLimit.js";
 import { sendDuplicateSignupSecurityAlert as defaultSendSecurityAlert } from "../notifications/securityAlerts.js";
 import { isAllowedEmailDomain as defaultIsAllowedEmailDomain } from "../utils/emailDomain.js";
+import { AccountTeardownError, executeAccountTeardown } from "./accountTeardownRouter.js";
 
 export interface AuthAccountRouterOptions {
   supabaseAdminClient?: typeof defaultSupabaseAdmin;
@@ -19,6 +22,10 @@ export interface AuthAccountRouterOptions {
   recordAttemptFn?: typeof defaultRecordAttempt;
   sendSecurityAlertFn?: typeof defaultSendSecurityAlert;
   isAllowedEmailDomainFn?: typeof defaultIsAllowedEmailDomain;
+  rooms?: Map<string, Room>;
+  postgres?: Pool | null;
+  unregisterRoomNamespaceFn?: (roomId: string) => void;
+  redisCountFn?: (metric: string) => void;
 }
 
 export function createAuthAccountRouter(options: AuthAccountRouterOptions = {}): Router {
@@ -108,7 +115,7 @@ export function createAuthAccountRouter(options: AuthAccountRouterOptions = {}):
       }
       const token = authHeader.split(" ")[1];
 
-      // Authenticate and get uid
+      // Authenticate and derive uid strictly from verified JWT (never from req.body)
       const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
       if (error || !user) {
         res.status(401).json({ error: "Invalid token" });
@@ -116,34 +123,21 @@ export function createAuthAccountRouter(options: AuthAccountRouterOptions = {}):
       }
       const uid = user.id;
 
-      // Clean up Storage (avatars bucket)
-      const { data: existingFiles, error: listError } = await supabaseAdmin.storage.from("avatars").list(uid);
-      if (listError) {
-        console.error("Storage list error during account deletion:", listError);
-        res.status(500).json({ error: "Failed to list avatars" });
-        return;
-      }
-
-      if (existingFiles && existingFiles.length > 0) {
-        const filesToRemove = existingFiles.map((f: any) => `${uid}/${f.name}`);
-        const { error: removeError } = await supabaseAdmin.storage.from("avatars").remove(filesToRemove);
-        if (removeError) {
-          console.error("Storage remove error during account deletion:", removeError);
-          res.status(500).json({ error: "Failed to delete avatars" });
-          return;
-        }
-      }
-
-      // Delete Auth User (Postgres handles cascades automatically)
-      const { error: deleteError } = await deleteUser(uid);
-      if (deleteError) {
-        console.error("Auth delete error during account deletion:", deleteError);
-        res.status(500).json({ error: "Failed to delete auth user" });
-        return;
-      }
+      await executeAccountTeardown(uid, {
+        rooms: options.rooms,
+        postgres: options.postgres,
+        unregisterRoomNamespaceFn: options.unregisterRoomNamespaceFn,
+        storageClient: supabaseAdmin?.storage ?? null,
+        deleteUserFn: deleteUser,
+        redisCountFn: options.redisCountFn,
+      });
 
       res.status(204).send();
     } catch (e: any) {
+      if (e instanceof AccountTeardownError) {
+        res.status(e.statusCode).json({ error: e.message });
+        return;
+      }
       console.error("Error during account deletion:", e);
       res.status(500).json({ error: "Internal server error" });
     }
