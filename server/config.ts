@@ -3,7 +3,13 @@ import fs from "node:fs";
 
 if (fs.existsSync(".env")) {
   try {
-    loadEnvFile();
+    loadEnvFile(".env");
+  } catch (e) {
+    // ignore
+  }
+} else if (fs.existsSync("server/.env")) {
+  try {
+    loadEnvFile("server/.env");
   } catch (e) {
     // ignore
   }
