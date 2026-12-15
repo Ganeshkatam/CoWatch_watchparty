@@ -8,29 +8,34 @@ if (!supabaseUrl || !supabaseKey) {
   console.warn("Supabase URL or Publishable Key is missing from configuration.");
 }
 
-// Singleton: survive Vite HMR reloads so only one GoTrueClient exists per browser tab
-const globalForSupabase = globalThis as unknown as { __supabase?: SupabaseClient };
+// Singleton: survive Vite HMR reloads so only one GoTrueClient exists per browser tab.
+// Store ONLY the guarded Proxy under a non-enumerable Symbol (never expose rawSupabase globally).
+// Note: Client-side proxy guards are developer ergonomics only; RLS and backend authorization
+// are the actual security boundary.
+const SUPABASE_HMR_KEY = Symbol.for("cowatch.supabase.client");
+const globalStore = globalThis as unknown as Record<symbol, SupabaseClient | undefined>;
 
-const rawSupabase: SupabaseClient =
-  globalForSupabase.__supabase ??
-  createClient(
+function createGuardedSupabaseClient(): SupabaseClient {
+  const rawClient = createClient(
     supabaseUrl || "https://placeholder.supabase.co",
     supabaseKey || "placeholder-anon-key"
   );
 
-// Runtime guard: strictly prohibit PostgREST database access from the client
-export const supabase: SupabaseClient = new Proxy(rawSupabase, {
-  get(target, prop, receiver) {
-    if (prop === "from" || prop === "rpc" || prop === "schema") {
-      throw new Error(
-        `CLIENT_DATABASE_ACCESS_FORBIDDEN: Direct database method supabase.${String(prop)}() is strictly prohibited on the client. Use CoWatch server APIs instead.`
-      );
-    }
-    return Reflect.get(target, prop, receiver);
-  },
-});
+  return new Proxy(rawClient, {
+    get(target, prop, receiver) {
+      if (prop === "from" || prop === "rpc" || prop === "schema") {
+        throw new Error(
+          `CLIENT_DATABASE_ACCESS_FORBIDDEN: Direct database method supabase.${String(prop)}() is strictly prohibited on the client. Use CoWatch server APIs instead.`
+        );
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
 
-globalForSupabase.__supabase = rawSupabase;
+// Runtime guard: strictly prohibit PostgREST database access from the client
+export const supabase: SupabaseClient =
+  globalStore[SUPABASE_HMR_KEY] ?? (globalStore[SUPABASE_HMR_KEY] = createGuardedSupabaseClient());
 
 export function getCachedSupabaseUser(): User | null {
   if (typeof window === "undefined" || !window.localStorage) return null;
