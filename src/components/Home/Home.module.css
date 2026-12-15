@@ -17,16 +17,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 120px 20px 48px;
+  padding: 120px 20px 72px;
   overflow: hidden;
   background:
     linear-gradient(
       172deg,
       #080e36 0%,
-      #142168 24%,
-      #35429e 46%,
-      #8b91e8 70%,
-      #e2e6ff 88%,
+      #142168 22%,
+      #35429e 44%,
+      #8b91e8 66%,
+      #e2e6ff 82%,
+      var(--bg-app) 92%,
       var(--bg-app) 100%
     );
 }
@@ -36,10 +37,11 @@
     linear-gradient(
       172deg,
       #080e36 0%,
-      #142168 26%,
-      #35429e 50%,
-      #5d5bc4 74%,
-      color-mix(in srgb, var(--bg-app) 84%, #6d64d4) 88%,
+      #142168 24%,
+      #35429e 46%,
+      #5d5bc4 68%,
+      color-mix(in srgb, var(--bg-app) 84%, #6d64d4) 84%,
+      var(--bg-app) 94%,
       var(--bg-app) 100%
     );
 }
@@ -94,6 +96,18 @@
   );
   filter: blur(60px);
   z-index: 0;
+  pointer-events: none;
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+  background: linear-gradient(to bottom, transparent 0%, var(--bg-app) 100%);
+  z-index: 1;
   pointer-events: none;
 }
 
@@ -323,6 +337,18 @@
   );
   filter: blur(60px);
   z-index: 0;
+  pointer-events: none;
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+  background: linear-gradient(to bottom, transparent 0%, var(--bg-app) 100%);
+  z-index: 1;
   pointer-events: none;
 }
 
