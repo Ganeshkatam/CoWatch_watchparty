@@ -192,7 +192,7 @@ test("storageRouter surfaces cleanupWarning without failing upload when avatar c
   const res = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer token" },
-    body: JSON.stringify({ keepPath: "user-1/profile_new.webp" }),
+    body: JSON.stringify({ keepPath: "user-1/profile_12345.webp" }),
   });
   assert.equal(res.status, 200);
   const body = (await res.json()) as Record<string, unknown>;
