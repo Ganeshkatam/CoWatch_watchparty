@@ -78,6 +78,63 @@ export const Home: React.FC = () => {
     <div className={styles.container}>
       {/* 1. Hero Section */}
       <section className={styles.hero} aria-label="Introduction">
+        <div className={styles.heroBackdrop} aria-hidden="true">
+          <div className={styles.heroDots} />
+          <svg
+            className={styles.heroArcs}
+            viewBox="0 0 1440 820"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <defs>
+              <linearGradient id="cw-home-arc-tl" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" />
+                <stop offset="60%" stopColor="#3b82f6" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="cw-home-arc-tl-stroke" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.1" />
+              </linearGradient>
+              <linearGradient id="cw-home-arc-br" x1="100%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
+                <stop offset="55%" stopColor="#a78bfa" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="cw-home-arc-br-stroke" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#e0e7ff" stopOpacity="0.15" />
+                <stop offset="50%" stopColor="#ffffff" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#c4b5fd" stopOpacity="0.12" />
+              </linearGradient>
+            </defs>
+            {/* Top-left layered glass arcs */}
+            <path
+              d="M-60,-40 L330,-40 C265,115 135,205 -60,245 Z"
+              fill="url(#cw-home-arc-tl)"
+              stroke="url(#cw-home-arc-tl-stroke)"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M-60,-40 L455,-40 C355,105 180,185 -60,205 Z"
+              fill="url(#cw-home-arc-tl)"
+              fillOpacity="0.45"
+            />
+            {/* Bottom-right sweeping glass arcs */}
+            <path
+              d="M920,840 C1060,645 1230,540 1500,485 L1500,840 Z"
+              fill="url(#cw-home-arc-br)"
+              stroke="url(#cw-home-arc-br-stroke)"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M1120,840 C1210,695 1335,605 1500,565 L1500,840 Z"
+              fill="url(#cw-home-arc-br)"
+              fillOpacity="0.55"
+              stroke="url(#cw-home-arc-br-stroke)"
+              strokeWidth="1"
+            />
+          </svg>
+        </div>
+
         <div className={styles.heroContent}>
           <div className={styles.heroBadge}>
             <span className={styles.statusDot} aria-hidden="true" />

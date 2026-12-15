@@ -19,8 +19,58 @@
   align-items: center;
   padding: 120px 20px 48px;
   overflow: hidden;
-  background-image: radial-gradient(rgba(139, 92, 246, 0.12) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background:
+    linear-gradient(
+      168deg,
+      #dbe4ff 0%,
+      #cbd5ff 26%,
+      #dde1ff 54%,
+      color-mix(in srgb, var(--bg-app) 90%, #e0e7ff) 82%,
+      var(--bg-app) 100%
+    );
+}
+
+:global(html[data-color-scheme="dark"]) .hero {
+  background:
+    linear-gradient(
+      168deg,
+      #090e2b 0%,
+      #161d56 28%,
+      #34348a 58%,
+      color-mix(in srgb, var(--bg-app) 82%, #6358c4) 86%,
+      var(--bg-app) 100%
+    );
+}
+
+.heroBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.heroDots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.25px, transparent 1.25px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(circle at 8% 45%, rgba(0, 0, 0, 0.7) 0%, transparent 28%),
+    radial-gradient(circle at 92% 24%, rgba(0, 0, 0, 0.7) 0%, transparent 28%);
+  -webkit-mask-image: radial-gradient(circle at 8% 45%, rgba(0, 0, 0, 0.7) 0%, transparent 28%),
+    radial-gradient(circle at 92% 24%, rgba(0, 0, 0, 0.7) 0%, transparent 28%);
+}
+
+:global(html[data-color-scheme="light"]) .heroDots {
+  background-image: radial-gradient(rgba(79, 70, 229, 0.18) 1.25px, transparent 1.25px);
+}
+
+.heroArcs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 /* Ambient dynamic radial glow spotlight */
@@ -35,9 +85,9 @@
   height: 600px;
   background: radial-gradient(
     ellipse at 50% 25%,
-    rgba(139, 92, 246, 0.22) 0%,
+    rgba(139, 92, 246, 0.2) 0%,
     rgba(20, 184, 166, 0.14) 40%,
-    rgba(59, 130, 246, 0.05) 65%,
+    rgba(59, 130, 246, 0.06) 65%,
     transparent 85%
   );
   filter: blur(60px);
