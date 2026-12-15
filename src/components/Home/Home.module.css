@@ -787,6 +787,7 @@
 .section {
   padding: 80px 20px;
   width: 100%;
+  background: var(--bg-app);
 }
 
 .sectionHeadingWrapper {
@@ -1170,6 +1171,7 @@
 .finalCtaSection {
   padding: 48px 20px 88px;
   width: 100%;
+  background: var(--bg-app);
 }
 
 .finalCtaBanner {
