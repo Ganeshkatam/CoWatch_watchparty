@@ -29,8 +29,7 @@ import {
   IconBolt,
   IconCloudOff,
   IconShieldCheck,
-  IconHash,
-  IconLink,
+  IconSparkles,
   IconSearch,
   IconBrowser,
 } from "@tabler/icons-react";
@@ -45,9 +44,18 @@ export const Home: React.FC = () => {
   const history = useHistory();
   const { user } = useContext(MetadataContext);
 
-  const [joinMode, setJoinMode] = useState<"code" | "link" | "find">("code");
   const [quickJoinInput, setQuickJoinInput] = useState("");
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
+
+  const trimmedQuickJoin = quickJoinInput.trim();
+  const detectedRoomId = trimmedQuickJoin ? parseRoomInput(trimmedQuickJoin) : null;
+  const autoDetectLabel = !trimmedQuickJoin
+    ? "Auto-detect"
+    : detectedRoomId
+    ? /^https?:\/\//i.test(trimmedQuickJoin) || trimmedQuickJoin.includes("/")
+      ? "Link detected"
+      : "Code detected"
+    : "Auto-detect";
 
   useDocumentMetadata({
     title: "CoWatch - Watch Together with Friends",
@@ -69,22 +77,11 @@ export const Home: React.FC = () => {
     e.preventDefault();
     setQuickJoinError(null);
 
-    if (joinMode === "find") {
-      const trimmed = quickJoinInput.trim();
-      const roomId = trimmed ? parseRoomInput(trimmed) : null;
-      history.push(roomId ? `/join/${roomId}` : "/join");
-      return;
-    }
-
     const roomId = parseRoomInput(quickJoinInput);
     if (roomId) {
       history.push(`/join/${roomId}`);
     } else {
-      setQuickJoinError(
-        joinMode === "link"
-          ? "Please paste a valid CoWatch room link."
-          : "Please enter a valid room code (e.g. rebel-structure-balance) or room link."
-      );
+      setQuickJoinError("Please enter a valid room code (e.g. rebel-structure-balance) or room link.");
     }
   };
 
@@ -168,82 +165,24 @@ export const Home: React.FC = () => {
             reactions, and flexible ways to bring your media in.
           </p>
 
-          <div className={styles.heroJoinCard}>
-            <div className={styles.heroJoinTabs} role="tablist" aria-label="Room join options">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={joinMode === "code"}
-                className={`${styles.heroJoinTab} ${joinMode === "code" ? styles.heroJoinTabActive : ""}`}
-                onClick={() => {
-                  setJoinMode("code");
-                  setQuickJoinError(null);
-                }}
-              >
-                <IconHash size={15} />
-                <span>Join by Code</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={joinMode === "link"}
-                className={`${styles.heroJoinTab} ${joinMode === "link" ? styles.heroJoinTabActive : ""}`}
-                onClick={() => {
-                  setJoinMode("link");
-                  setQuickJoinError(null);
-                }}
-              >
-                <IconLink size={15} />
-                <span>Join by Link</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={joinMode === "find"}
-                className={`${styles.heroJoinTab} ${joinMode === "find" ? styles.heroJoinTabActive : ""}`}
-                onClick={() => {
-                  setJoinMode("find");
-                  setQuickJoinError(null);
-                }}
-              >
-                <IconSearch size={15} />
-                <span>Find a Room</span>
-              </button>
-            </div>
-
-            <form className={styles.quickJoinPillForm} onSubmit={handleQuickJoinSubmit}>
+          <div className={styles.heroJoinBarWrapper}>
+            <form className={styles.heroJoinBar} onSubmit={handleQuickJoinSubmit}>
               <TextInput
                 size="md"
                 className={styles.quickJoinInput}
-                placeholder={
-                  joinMode === "code"
-                    ? "Enter room code..."
-                    : joinMode === "link"
-                    ? "Paste room link..."
-                    : "Browse or enter room code..."
-                }
+                placeholder="Enter room code or paste room link..."
                 value={quickJoinInput}
                 onChange={(e) => {
                   setQuickJoinInput(e.target.value);
                   if (quickJoinError) setQuickJoinError(null);
                 }}
-                aria-label={
-                  joinMode === "code"
-                    ? "Room code"
-                    : joinMode === "link"
-                    ? "Room link"
-                    : "Find a room"
-                }
-                leftSection={
-                  joinMode === "code" ? (
-                    <IconHash size={18} color="var(--text-muted)" />
-                  ) : joinMode === "link" ? (
-                    <IconLink size={18} color="var(--text-muted)" />
-                  ) : (
-                    <IconSearch size={18} color="var(--text-muted)" />
-                  )
-                }
+                aria-label="Room code or link"
+                leftSection={<IconSearch size={18} color="rgba(255, 255, 255, 0.8)" />}
               />
+              <span className={styles.autoDetectBadge} aria-live="polite">
+                <IconSparkles size={13} />
+                <span>{autoDetectLabel}</span>
+              </span>
               <Button
                 type="submit"
                 size="md"
@@ -251,7 +190,7 @@ export const Home: React.FC = () => {
                 id="hero-quick-join-btn"
                 className={styles.joinPartyButton}
               >
-                {joinMode === "find" ? "Find" : "Join"}
+                Join
               </Button>
             </form>
 
