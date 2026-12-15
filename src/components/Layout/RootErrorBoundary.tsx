@@ -1,7 +1,128 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
-import { Container, Paper, Title, Text, Button, Group, Stack, Alert, Loader } from "@mantine/core";
+import { Container, Paper, Title, Text, Button, Group, Stack, Alert } from "@mantine/core";
 import { IconAlertTriangle, IconRefresh, IconHome } from "@tabler/icons-react";
 import { isChunkLoadError, hasChunkReloadAttempted, triggerChunkReload } from "../../utils/updatePolicy";
+
+export function BrandLoader({
+  message,
+  fullScreen = true,
+}: {
+  message?: string;
+  fullScreen?: boolean;
+}) {
+  return (
+    <div
+      className={fullScreen ? "cw-brand-loader" : "cw-brand-loader cw-brand-loader--inline"}
+      role="status"
+      aria-live="polite"
+      aria-label={message || "Loading CoWatch"}
+    >
+      <svg
+        className="cw-brand-loader__waves"
+        viewBox="0 0 1440 810"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="cw-wave-tl" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#4F46E5" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="cw-wave-br" x1="100%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#4F46E5" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M-60,210 C180,90 360,180 610,0 L-60,0 Z"
+          fill="url(#cw-wave-tl)"
+        />
+        <path
+          d="M-40,225 C170,115 350,190 590,-10"
+          fill="none"
+          stroke="var(--loader-wave-stroke)"
+          strokeWidth="2.2"
+        />
+        <path
+          d="M-40,145 C140,80 280,120 430,-10"
+          fill="none"
+          stroke="var(--loader-wave-stroke)"
+          strokeWidth="1.2"
+          opacity="0.55"
+        />
+        <path
+          d="M1500,560 C1210,700 1010,610 720,810 L1500,810 Z"
+          fill="url(#cw-wave-br)"
+        />
+        <path
+          d="M1480,585 C1210,700 1005,615 735,820"
+          fill="none"
+          stroke="var(--loader-wave-stroke)"
+          strokeWidth="2.2"
+        />
+        <path
+          d="M1480,665 C1260,745 1100,695 920,820"
+          fill="none"
+          stroke="var(--loader-wave-stroke)"
+          strokeWidth="1.2"
+          opacity="0.55"
+        />
+      </svg>
+
+      <div className="cw-brand-loader__content">
+        <svg className="cw-brand-loader__mark" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="cw-play-grad" x1="12" y1="8" x2="68" y2="72" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#F5F3FF" />
+              <stop offset="35%" stopColor="#A78BFA" />
+              <stop offset="100%" stopColor="#6D28D9" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M20 15.5C20 10.6 25.4 7.6 29.6 10.2L64.8 32.7C68.6 35.1 68.6 40.9 64.8 43.3L29.6 65.8C25.4 68.4 20 65.4 20 60.5V15.5Z"
+            stroke="url(#cw-play-grad)"
+            strokeWidth="11"
+            strokeLinejoin="round"
+          />
+        </svg>
+
+        <h1 className="cw-brand-loader__wordmark">
+          <span className="cw-brand-loader__co">Co</span>
+          <span className="cw-brand-loader__watch">Watch</span>
+        </h1>
+
+        <div className="cw-brand-loader__tagline-row">
+          <span className="cw-brand-loader__divider" aria-hidden="true" />
+          <span className="cw-brand-loader__tagline">Watch Together</span>
+          <span className="cw-brand-loader__divider cw-brand-loader__divider--right" aria-hidden="true" />
+        </div>
+
+        <svg className="cw-brand-loader__spinner" viewBox="0 0 50 50" aria-hidden="true">
+          <defs>
+            <linearGradient id="cw-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.1" />
+              <stop offset="65%" stopColor="#A78BFA" />
+              <stop offset="100%" stopColor="#FFFFFF" />
+            </linearGradient>
+          </defs>
+          <circle cx="25" cy="25" r="20" fill="none" stroke="var(--loader-ring-track)" strokeWidth="4" />
+          <circle
+            cx="25"
+            cy="25"
+            r="20"
+            fill="none"
+            stroke="url(#cw-ring-grad)"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray="82 44"
+          />
+        </svg>
+
+        {message ? <p className="cw-brand-loader__message">{message}</p> : null}
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   children: ReactNode;
@@ -45,23 +166,7 @@ export class RootErrorBoundary extends Component<Props, State> {
 
       // State A: Chunk error detected and automatic reload initiated
       if (isChunk && !alreadyAttempted) {
-        return (
-          <div
-            style={{
-              minHeight: "100vh",
-              backgroundColor: "var(--bg-base)",
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <Stack align="center" gap="sm">
-              <Loader color="violet" size="md" />
-              <Text size="sm" c="var(--text-secondary)">
-                Updating to the latest version of CoWatch...
-              </Text>
-            </Stack>
-          </div>
-        );
+        return <BrandLoader message="Updating to the latest version of CoWatch..." />;
       }
 
       // State B: Chunk error detected, automatic reload already attempted

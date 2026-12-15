@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { Redirect, useLocation } from "react-router-dom";
 import { MetadataContext } from "../../MetadataContext";
-import { Loader, Center } from "@mantine/core";
+import { BrandLoader } from "../Layout/RootErrorBoundary";
 
 export const RequireVerifiedEmail = ({ children }: { children: React.ReactNode }) => {
   const { user } = useContext(MetadataContext);
@@ -19,11 +19,7 @@ export const RequireVerifiedEmail = ({ children }: { children: React.ReactNode }
 
   if (user === undefined) {
     if (!timedOut) {
-      return (
-        <Center style={{ minHeight: "100vh", width: "100%" }}>
-          <Loader color="violet" size="lg" />
-        </Center>
-      );
+      return <BrandLoader />;
     }
     return <Redirect to="/login" />;
   }

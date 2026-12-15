@@ -89,7 +89,30 @@
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <style>
+      html[data-color-scheme="dark"] .cw-boot{background:radial-gradient(ellipse 75% 65% at 50% 46%,#1f1042 0%,#0d081d 52%,#05040a 100%);color:#fff}
+      html[data-color-scheme="dark"] .cw-boot-tag{color:rgba(245,243,255,.82)}
+      html[data-color-scheme="dark"] .cw-boot-ring{stroke:rgba(139,92,246,.22)}
+      .cw-boot{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse 80% 70% at 50% 45%,#ede9fe 0%,#f4f6fb 55%,#e8edf7 100%);color:#0f172a;font-family:"Inter",sans-serif;text-align:center}
+      .cw-boot-tag{margin-top:10px;font-size:11px;font-weight:600;letter-spacing:.36em;text-indent:.36em;color:#475569;text-transform:uppercase}
+      .cw-boot-spin{margin:28px auto 0;width:44px;height:44px;animation:cw-boot-rot 1s linear infinite}
+      @keyframes cw-boot-rot{to{transform:rotate(360deg)}}
+    </style>
+    <div class="cw-boot" role="status" aria-label="Loading CoWatch">
+      <div>
+        <svg width="64" height="64" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+          <path d="M20 15.5C20 10.6 25.4 7.6 29.6 10.2L64.8 32.7C68.6 35.1 68.6 40.9 64.8 43.3L29.6 65.8C25.4 68.4 20 65.4 20 60.5V15.5Z" stroke="#7C3AED" stroke-width="11" stroke-linejoin="round"/>
+        </svg>
+        <div style="margin-top:12px;font-size:2.4rem;font-weight:800;letter-spacing:-.03em">Co<span style="color:#7C3AED">Watch</span></div>
+        <div class="cw-boot-tag">Watch Together</div>
+        <svg class="cw-boot-spin" viewBox="0 0 50 50" aria-hidden="true">
+          <circle class="cw-boot-ring" cx="25" cy="25" r="20" fill="none" stroke="rgba(112,72,232,.16)" stroke-width="4"/>
+          <circle cx="25" cy="25" r="20" fill="none" stroke="#8B5CF6" stroke-width="4" stroke-linecap="round" stroke-dasharray="82 44"/>
+        </svg>
+      </div>
+    </div>
+  </div>
   <noscript>
     <main>
       <h1>Watch Together with CoWatch</h1>

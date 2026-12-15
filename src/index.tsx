@@ -24,6 +24,7 @@ import { AuthContext } from "./context/AuthContext";
 import { fetchUserProfile, updateUserProfile } from "./api/profile";
 import { AppShell } from "./components/Layout/AppShell";
 import { RootErrorBoundary } from "./components/Layout/RootErrorBoundary";
+import { BrandLoader } from "./components/Layout/RootErrorBoundary";
 import { ErrorScreen } from "./components/Layout/RootErrorBoundary";
 import { createTheme, MantineProvider, Loader, Center } from "@mantine/core";
 import { Notifications, notifications } from "@mantine/notifications";
@@ -79,11 +80,7 @@ const ChunkRecoveryWatcher: React.FC = () => {
   return null;
 };
 
-const RouteFallback = () => (
-  <Center style={{ minHeight: "60vh", width: "100%" }}>
-    <Loader color="violet" size="md" />
-  </Center>
-);
+const RouteFallback = () => <BrandLoader fullScreen={false} />;
 
 const theme = createTheme({
   /** Your theme override here */
