@@ -31,6 +31,8 @@ import {
   IconAlertCircle,
   IconFlame,
   IconInfoCircle,
+  IconPlayerPlay,
+  IconBolt,
 } from "@tabler/icons-react";
 import styles from "./Home.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -135,6 +137,7 @@ export const Home: React.FC = () => {
           </svg>
         </div>
 
+        <div className={styles.heroGrid}>
         <div className={styles.heroContent}>
           <div className={styles.heroBadge}>
             <span className={styles.statusDot} aria-hidden="true" />
@@ -256,47 +259,173 @@ export const Home: React.FC = () => {
             </div>
           </div>
         </div>
+        </div>
       </section>
 
-      {/* 2. Proof & Capabilities Strip */}
-      <section className={styles.proofStrip} aria-label="Key highlights">
-        <div className={styles.proofGrid}>
-          <div className={styles.proofItem}>
-            <div className={styles.proofIconBox}>
-              <IconVideo size={20} />
-            </div>
-            <div>
-              <div className={styles.proofTitle}>Watch Together</div>
-              <div className={styles.proofText}>
-                Multiple flexible ways to bring movies, shows, videos, and live streams into your room.
+      {/* 2. A Shared Viewing Experience (Editorial Split) */}
+      <section className={styles.quietSection} aria-labelledby="shared-experience-heading">
+        <Container size="xl">
+          <div className={styles.sharedGrid}>
+            <div className={styles.sharedCopy}>
+              <div className={styles.sharedAccentBar} aria-hidden="true" />
+              <div>
+                <Title id="shared-experience-heading" order={2} className={styles.sharedTitle}>
+                  A Shared
+                  <span className={styles.sharedTitleAccent}> Viewing Experience</span>
+                </Title>
+                <Text className={styles.sharedSubtitle}>
+                  Create a room, bring your media, and watch together in perfect sync — with voice, video, and real-time chat.
+                </Text>
               </div>
             </div>
+
+            <div className={styles.sharedMediaFrame}>
+              <img
+                src="/cinema_theater_bg.jpg"
+                alt="Friends watching together in a CoWatch cinema room"
+                loading="lazy"
+                className={styles.sharedMediaImg}
+              />
+              <div className={styles.sharedPlayOverlay} aria-hidden="true">
+                <IconPlayerPlay size={28} stroke={2.2} />
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* 3. How It Works (3-Step Sequence) */}
+      <section className={styles.quietSection} aria-labelledby="how-it-works-heading">
+        <Container size="xl">
+          <div className={styles.howHeadingRow}>
+            <span className={styles.howHeadingRule} aria-hidden="true" />
+            <Title id="how-it-works-heading" order={2} className={styles.howHeading}>
+              How It Works
+            </Title>
+            <span className={styles.howHeadingRule} aria-hidden="true" />
           </div>
 
-          <div className={styles.proofItem}>
-            <div className={styles.proofIconBox}>
-              <IconMessageFilled size={20} />
-            </div>
-            <div>
-              <div className={styles.proofTitle}>Talk & React</div>
-              <div className={styles.proofText}>
-                Voice, video, live chat, and reactions built right alongside the video screen.
+          <div className={styles.howStepsGrid}>
+            <div className={styles.howStep}>
+              <div className={styles.howStepIconWrap}>
+                <span className={styles.howStepNum}>1</span>
+                <IconCirclePlusFilled size={24} />
+              </div>
+              <div className={styles.howStepBody}>
+                <h3 className={styles.howStepTitle}>Create a Room</h3>
+                <p className={styles.howStepText}>
+                  Start a public or private room (with passcode).
+                </p>
               </div>
             </div>
-          </div>
 
-          <div className={styles.proofItem}>
-            <div className={styles.proofIconBox}>
-              <IconBrowser size={20} />
+            <div className={styles.howStepConnector} aria-hidden="true" />
+
+            <div className={styles.howStep}>
+              <div className={styles.howStepIconWrap}>
+                <span className={styles.howStepNum}>2</span>
+                <IconPlayerPlay size={24} />
+              </div>
+              <div className={styles.howStepBody}>
+                <h3 className={styles.howStepTitle}>Bring Your Media</h3>
+                <p className={styles.howStepText}>
+                  Use YouTube, a local video, screen share, or supported link.
+                </p>
+              </div>
             </div>
-            <div>
-              <div className={styles.proofTitle}>Completely Browser-Based</div>
-              <div className={styles.proofText}>
-                No apps to download and no browser extensions to install. Open any room link and start watching immediately.
+
+            <div className={styles.howStepConnector} aria-hidden="true" />
+
+            <div className={styles.howStep}>
+              <div className={styles.howStepIconWrap}>
+                <span className={styles.howStepNum}>3</span>
+                <IconUsers size={24} />
+              </div>
+              <div className={styles.howStepBody}>
+                <h3 className={styles.howStepTitle}>Watch Together</h3>
+                <p className={styles.howStepText}>
+                  Join, chat, talk, react, and stay in sync.
+                </p>
               </div>
             </div>
           </div>
-        </div>
+        </Container>
+      </section>
+
+      {/* 4. Everything You Need to Watch Together */}
+      <section className={styles.quietSection} aria-labelledby="capabilities-heading">
+        <Container size="xl">
+          <div className={styles.capabilitiesLayout}>
+            <div className={styles.capabilitiesLead}>
+              <Title id="capabilities-heading" order={2} className={styles.capabilitiesTitle}>
+                Everything You Need to Watch Together
+              </Title>
+              <span className={styles.capabilitiesUnderline} aria-hidden="true" />
+            </div>
+
+            <div className={styles.capabilitiesGrid}>
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconRefresh size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Synchronized Playback</h3>
+                  <p className={styles.capabilityDesc}>Everyone watches the same moment, in real time.</p>
+                </div>
+              </div>
+
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconVideo size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Voice &amp; Video</h3>
+                  <p className={styles.capabilityDesc}>Talk and see each other while you watch.</p>
+                </div>
+              </div>
+
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconMessageFilled size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Real-Time Chat</h3>
+                  <p className={styles.capabilityDesc}>Share thoughts, reactions, and stay connected.</p>
+                </div>
+              </div>
+
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconScreenShare size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Flexible Media</h3>
+                  <p className={styles.capabilityDesc}>Use YouTube, local files, screen share, or WebTorrent.</p>
+                </div>
+              </div>
+
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconLock size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Private Rooms</h3>
+                  <p className={styles.capabilityDesc}>Keep rooms open or protected with a passcode.</p>
+                </div>
+              </div>
+
+              <div className={styles.capabilityRow}>
+                <span className={styles.capabilityIcon}>
+                  <IconBolt size={19} stroke={2} />
+                </span>
+                <div>
+                  <h3 className={styles.capabilityHeading}>Lightweight &amp; Fast</h3>
+                  <p className={styles.capabilityDesc}>Built for a smooth, browser-based watch party.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Container>
       </section>
 
       {/* 3. Explore Media Sources (Tabs: What It Solves -> Key Capabilities -> Preview) */}
@@ -648,7 +777,7 @@ export const Home: React.FC = () => {
       </section>
 
       {/* 6. Why CoWatch (Comparison Table) */}
-      <section className={styles.section} style={{ background: "var(--bg-elevated)" }} aria-labelledby="comparison-heading">
+      <section className={styles.section} aria-labelledby="comparison-heading">
         <Container size="xl">
           <div className={styles.sectionHeadingWrapper}>
             <div className={styles.sectionBadge}>Comparison</div>
@@ -799,45 +928,39 @@ export const Home: React.FC = () => {
       {/* 8. Bottom Final Call to Action */}
       <section className={styles.finalCtaSection} aria-label="Call to action">
         <div className={styles.finalCtaBanner}>
-          <div className={styles.finalCtaContent}>
-            <h2 className={styles.finalCtaTitle}>Ready for your next watch party?</h2>
-            <p className={styles.finalCtaSubtitle}>
-              Create a room, send the link to your friends, and start streaming together in seconds.
-            </p>
-            <div className={styles.finalCtaButtons}>
-              <Button
-                size="lg"
-                variant="gradient"
-                gradient={{ from: "violet", to: "teal", deg: 135 }}
-                leftSection={<IconCirclePlusFilled size={20} />}
-                onClick={handleStartWatchParty}
-                id="footer-start-party-btn"
-              >
-                Start a Watch Party
-              </Button>
-              <Button
-                component={Link}
-                to="/join"
-                size="lg"
-                variant="default"
-                leftSection={<IconCompass size={18} />}
-                id="footer-join-party-btn"
-                className={styles.finalCtaSecondaryBtn}
-              >
-                Join Existing Room
-              </Button>
-              <Button
-                component={Link}
-                to="/about"
-                size="lg"
-                variant="default"
-                leftSection={<IconInfoCircle size={18} />}
-                id="footer-about-party-btn"
-                className={styles.finalCtaSecondaryBtn}
-              >
-                About CoWatch
-              </Button>
+          <div className={styles.finalCtaLeft}>
+            <div className={styles.finalCtaMark} aria-hidden="true">
+              <IconPlayerPlay size={26} stroke={2.2} />
             </div>
+            <div className={styles.finalCtaText}>
+              <h2 className={styles.finalCtaTitle}>Ready to Start?</h2>
+              <p className={styles.finalCtaSubtitle}>
+                Create a room, invite your friends, and enjoy together.
+              </p>
+            </div>
+          </div>
+
+          <div className={styles.finalCtaButtons}>
+            <Button
+              size="lg"
+              onClick={handleStartWatchParty}
+              id="footer-start-party-btn"
+              leftSection={<IconPlayerPlay size={18} />}
+              className={styles.finalCtaPrimaryBtn}
+            >
+              Start a Watch Party
+            </Button>
+            <Button
+              component={Link}
+              to="/join"
+              size="lg"
+              variant="default"
+              leftSection={<IconCompass size={18} />}
+              id="footer-join-party-btn"
+              className={styles.finalCtaSecondaryBtn}
+            >
+              Join Existing Room
+            </Button>
           </div>
         </div>
       </section>
