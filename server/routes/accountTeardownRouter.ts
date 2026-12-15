@@ -99,7 +99,7 @@ export async function executeAccountTeardown(uid: string, deps: AccountTeardownD
     }
   }
 
-  // 2. Avatar Storage cleanup (missing/empty folder is a clean no-op)
+  // 2. Avatar & Room-Cover Storage cleanup (missing/empty folders are clean no-ops)
   if (storage) {
     const avatarsBucket = storage.from("avatars");
     const { data: existingFiles, error: listError } = await avatarsBucket.list(uid);
@@ -115,6 +115,40 @@ export async function executeAccountTeardown(uid: string, deps: AccountTeardownD
         const { error: removeError } = await avatarsBucket.remove(filesToRemove);
         if (removeError) {
           throw new AccountTeardownError("storage_remove", "Failed to delete avatars");
+        }
+      }
+    }
+
+    const coversBucket = storage.from("room_covers");
+    const { data: coverFolders, error: coverListError } = await coversBucket.list(uid);
+    if (coverListError) {
+      throw new AccountTeardownError("storage_list", "Failed to list room covers");
+    }
+    if (coverFolders && coverFolders.length > 0) {
+      const coverFilesToRemove: string[] = [];
+      for (const folder of coverFolders as Array<{ name?: string }>) {
+        const folderName = folder?.name;
+        if (typeof folderName !== "string" || !folderName || folderName.includes("/") || folderName.includes("..")) {
+          continue;
+        }
+        const folderPrefix = `${uid}/${folderName}`;
+        const { data: nestedFiles, error: nestedListError } = await coversBucket.list(folderPrefix);
+        if (nestedListError) {
+          throw new AccountTeardownError("storage_list", "Failed to list room covers");
+        }
+        if (nestedFiles && nestedFiles.length > 0) {
+          for (const file of nestedFiles as Array<{ name?: string }>) {
+            const fileName = file?.name;
+            if (typeof fileName === "string" && fileName.length > 0 && !fileName.includes("/") && !fileName.includes("..")) {
+              coverFilesToRemove.push(`${folderPrefix}/${fileName}`);
+            }
+          }
+        }
+      }
+      if (coverFilesToRemove.length > 0) {
+        const { error: coverRemoveError } = await coversBucket.remove(coverFilesToRemove);
+        if (coverRemoveError) {
+          throw new AccountTeardownError("storage_remove", "Failed to delete room covers");
         }
       }
     }

@@ -490,6 +490,12 @@ test("authAccountRouter Suite", async (t) => {
           },
           storage: {
             from: (bucket: string) => {
+              if (bucket === "room_covers") {
+                return {
+                  list: async () => ({ data: [], error: null }),
+                  remove: async () => ({ error: null }),
+                };
+              }
               assert.equal(bucket, "avatars");
               return {
                 list: async (folder: string) => {
@@ -599,13 +605,22 @@ test("authAccountRouter Suite", async (t) => {
             getUser: async () => ({ data: { user: { id: "jwt-uid-real" } }, error: null }),
           },
           storage: {
-            from: () => ({
-              list: async (uid: string) => {
-                events.push(`storage:list:${uid}`);
-                return { data: [{ name: "avatar.webp" }], error: null };
+            from: (bucket: string) => ({
+              list: async (prefix: string) => {
+                events.push(`storage:list:${bucket}:${prefix}`);
+                if (bucket === "avatars") {
+                  return { data: [{ name: "avatar.webp" }], error: null };
+                }
+                if (bucket === "room_covers" && prefix === "jwt-uid-real") {
+                  return { data: [{ name: "room-abc" }, { name: "../escape" }], error: null };
+                }
+                if (bucket === "room_covers" && prefix === "jwt-uid-real/room-abc") {
+                  return { data: [{ name: "cover.png" }], error: null };
+                }
+                return { data: [], error: null };
               },
               remove: async (paths: string[]) => {
-                events.push(`storage:remove:${paths.join(",")}`);
+                events.push(`storage:remove:${bucket}:${paths.join(",")}`);
                 return { error: null };
               },
             }),
@@ -632,8 +647,11 @@ test("authAccountRouter Suite", async (t) => {
           "room:destroy:room-abc",
           "ns:unregister:room-abc",
           "db:link:jwt-uid-real",
-          "storage:list:jwt-uid-real",
-          "storage:remove:jwt-uid-real/avatar.webp",
+          "storage:list:avatars:jwt-uid-real",
+          "storage:remove:avatars:jwt-uid-real/avatar.webp",
+          "storage:list:room_covers:jwt-uid-real",
+          "storage:list:room_covers:jwt-uid-real/room-abc",
+          "storage:remove:room_covers:jwt-uid-real/room-abc/cover.png",
           "auth:delete:jwt-uid-real",
           "metric:deleteAccount",
         ]);

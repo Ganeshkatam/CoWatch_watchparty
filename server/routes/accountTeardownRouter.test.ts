@@ -456,10 +456,19 @@ test("accountTeardownRouter Suite", async (t) => {
       from: (bucket: string) => ({
         list: async (prefix: string) => {
           events.push(`storage:list:${bucket}:${prefix}`);
-          return { data: avatarFiles, error: null };
+          if (bucket === "avatars") {
+            return { data: avatarFiles, error: null };
+          }
+          if (bucket === "room_covers" && prefix === "jwt-user-1") {
+            return { data: avatarFiles.length > 0 || !failStorageRemove ? [{ name: "room-1" }] : [], error: null };
+          }
+          if (bucket === "room_covers" && prefix === "jwt-user-1/room-1") {
+            return { data: [{ name: "cover.jpg" }], error: null };
+          }
+          return { data: [], error: null };
         },
         remove: async (paths: string[]) => {
-          events.push(`storage:remove:${paths.join(",")}`);
+          events.push(`storage:remove:${bucket}:${paths.join(",")}`);
           if (failStorageRemove) return { error: new Error("storage transient") };
           avatarFiles = [];
           return { error: null };
@@ -524,7 +533,8 @@ test("accountTeardownRouter Suite", async (t) => {
       assert.equal(res2.status, 200);
       assert.ok(events.includes("auth:delete:jwt-user-1"));
       assert.ok(events.includes("metric:deleteAccount"));
-      assert.ok(events.indexOf("storage:remove:jwt-user-1/profile_1.png") < events.indexOf("auth:delete:jwt-user-1"));
+      assert.ok(events.indexOf("storage:remove:avatars:jwt-user-1/profile_1.png") < events.indexOf("auth:delete:jwt-user-1"));
+      assert.ok(events.indexOf("storage:remove:room_covers:jwt-user-1/room-1/cover.jpg") < events.indexOf("auth:delete:jwt-user-1"));
 
       // Attempt 3: Repeated call with empty rooms/avatars stays idempotent
       const res3 = await request(server, "/deleteAccount", {
