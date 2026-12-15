@@ -90,7 +90,8 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
   /**
    * POST /api/storage/avatar/upload-url
    * Issues a short-lived signed upload URL scoped strictly to `<uid>/profile_<ts>.<ext>`
-   * in the `avatars` bucket, optionally cleaning up previous avatar files for the caller.
+   * in the `avatars` bucket. Previous avatars are cleaned up only after upload succeeds
+   * via POST /api/storage/avatar/cleanup.
    */
   router.post("/storage/avatar/upload-url", async (req: Request, res: Response) => {
     const caller = await authenticateCaller(req, res);
@@ -109,27 +110,6 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
     }
 
     const avatarsBucket = storage.from("avatars");
-    let cleanupWarning = false;
-    if (req.body?.cleanupPrevious === true) {
-      try {
-        const { data: existingFiles, error: listError } = await avatarsBucket.list(caller.uid);
-        if (listError) {
-          cleanupWarning = true;
-        } else if (existingFiles && existingFiles.length > 0) {
-          const filesToRemove = existingFiles
-            .map((entry: { name?: string }) => entry?.name)
-            .filter((name: unknown): name is string => typeof name === "string" && name.length > 0 && !name.includes("/") && !name.includes(".."))
-            .map((name: string) => `${caller.uid}/${name}`);
-          if (filesToRemove.length > 0) {
-            const { error: removeError } = await avatarsBucket.remove(filesToRemove);
-            if (removeError) cleanupWarning = true;
-          }
-        }
-      } catch {
-        cleanupWarning = true;
-      }
-    }
-
     const objectPath = `${caller.uid}/profile_${Date.now()}.${validation.ext}`;
     const { data: signedData, error: signError } = await avatarsBucket.createSignedUploadUrl(objectPath, { upsert: true });
     if (signError || !signedData?.signedUrl) {
@@ -144,8 +124,59 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
       path: objectPath,
       publicUrl: pubData.publicUrl,
       contentType: validation.normalizedMime,
-      cleanupWarning,
     });
+  });
+
+  /**
+   * POST /api/storage/avatar/cleanup
+   * Removes previous avatar files under `<uid>/` after a new upload succeeds,
+   * preserving `keepPath` (which must belong to `<uid>/`).
+   */
+  router.post("/storage/avatar/cleanup", async (req: Request, res: Response) => {
+    const caller = await authenticateCaller(req, res);
+    if (!caller) return;
+
+    const keepPath = req.body?.keepPath;
+    if (
+      typeof keepPath !== "string" ||
+      !keepPath.startsWith(`${caller.uid}/`) ||
+      keepPath.includes("..")
+    ) {
+      res.status(400).json({ error: { code: "INVALID_KEEP_PATH", message: "Invalid keepPath." } });
+      return;
+    }
+
+    const storage = getStorage();
+    if (!storage) {
+      res.status(503).json({ error: { code: "STORAGE_UNAVAILABLE", message: "Storage service is not configured." } });
+      return;
+    }
+
+    const avatarsBucket = storage.from("avatars");
+    let cleanupWarning = false;
+    try {
+      const { data: existingFiles, error: listError } = await avatarsBucket.list(caller.uid);
+      if (listError) {
+        cleanupWarning = true;
+      } else if (existingFiles && existingFiles.length > 0) {
+        const filesToRemove = existingFiles
+          .map((entry: { name?: string }) => entry?.name)
+          .filter(
+            (name: unknown): name is string =>
+              typeof name === "string" && name.length > 0 && !name.includes("/") && !name.includes(".."),
+          )
+          .map((name: string) => `${caller.uid}/${name}`)
+          .filter((fullPath: string) => fullPath !== keepPath);
+        if (filesToRemove.length > 0) {
+          const { error: removeError } = await avatarsBucket.remove(filesToRemove);
+          if (removeError) cleanupWarning = true;
+        }
+      }
+    } catch {
+      cleanupWarning = true;
+    }
+
+    res.status(200).json({ success: !cleanupWarning, cleanupWarning });
   });
 
   /**

@@ -385,7 +385,7 @@ export const Create = () => {
               console.error("Failed to update room cover", err)
             );
           } else {
-            console.error("Cover upload failed", uploadError);
+            console.error("Cover upload failed: missing publicUrl");
           }
         }
       }

@@ -1246,22 +1246,35 @@ export async function uploadAvatarViaServer(
   }
   const authRes = await apiFetch<{
     signedUrl: string;
+    path: string;
     publicUrl: string;
     contentType: string;
-    cleanupWarning?: boolean;
   }>("/api/storage/avatar/upload-url", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: {
       contentType,
       fileSize: file.size,
-      cleanupPrevious: Boolean(options?.cleanupPrevious),
     },
   });
   await putSignedStorageUpload(authRes.signedUrl, file, authRes.contentType || contentType);
+
+  let cleanupWarning = false;
+  if (options?.cleanupPrevious && authRes.path) {
+    try {
+      const cleanupRes = await apiFetch<{ cleanupWarning?: boolean }>("/api/storage/avatar/cleanup", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: { keepPath: authRes.path },
+      });
+      cleanupWarning = Boolean(cleanupRes.cleanupWarning);
+    } catch {
+      cleanupWarning = true;
+    }
+  }
   return {
     publicUrl: authRes.publicUrl,
-    cleanupWarning: Boolean(authRes.cleanupWarning),
+    cleanupWarning,
   };
 }
 

@@ -128,16 +128,31 @@ test("storageRouter enforces auth, ownership, MIME, size, path safety, and clean
   });
   assert.equal(traversalRes.status, 400);
 
-  // 7. Avatar upload with cleanup skips traversal entries and removes caller's old avatar
+  // 7. Avatar upload-url does NOT delete existing avatars before upload succeeds
   const avatarOk = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ contentType: "image/jpeg", fileSize: 5000, cleanupPrevious: true }),
+    body: JSON.stringify({ contentType: "image/jpeg", fileSize: 5000 }),
   });
   assert.equal(avatarOk.status, 200);
   const avatarJson = (await avatarOk.json()) as Record<string, unknown>;
   assert.match(String(avatarJson.path), /^user-1\/profile_\d+\.jpg$/);
-  assert.equal(avatarJson.cleanupWarning, false);
+  assert.equal(storage.calls.some((c) => c.op === "remove"), false);
+
+  // 7b. Post-upload cleanup removes older avatars, skips traversal entries, and preserves keepPath
+  const cleanupCrossUser = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
+    body: JSON.stringify({ keepPath: "user-2/profile_1.jpg" }),
+  });
+  assert.equal(cleanupCrossUser.status, 400);
+
+  const cleanupOk = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
+    body: JSON.stringify({ keepPath: avatarJson.path }),
+  });
+  assert.equal(cleanupOk.status, 200);
   const removeCall = storage.calls.find((c) => c.op === "remove");
   assert.deepEqual(removeCall?.arg, ["user-1/old_avatar.png"]);
 
@@ -167,13 +182,13 @@ test("storageRouter surfaces cleanupWarning without failing upload when avatar c
   const { server, baseUrl } = await startServer(app);
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-  const res = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
+  const res = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer token" },
-    body: JSON.stringify({ contentType: "image/webp", fileSize: 1024, cleanupPrevious: true }),
+    body: JSON.stringify({ keepPath: "user-1/profile_new.webp" }),
   });
   assert.equal(res.status, 200);
   const body = (await res.json()) as Record<string, unknown>;
   assert.equal(body.cleanupWarning, true);
-  assert.match(String(body.publicUrl), /^https:\/\/storage\.example\/object\/public\/avatars\/user-1\/profile_\d+\.webp$/);
+  assert.equal(body.success, false);
 });
