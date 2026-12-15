@@ -147,6 +147,13 @@ test("storageRouter enforces auth, ownership, MIME, size, path safety, and clean
   });
   assert.equal(cleanupCrossUser.status, 400);
 
+  const cleanupInvalidName = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
+    body: JSON.stringify({ keepPath: "user-1/arbitrary/nested.png" }),
+  });
+  assert.equal(cleanupInvalidName.status, 400);
+
   const cleanupOk = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },

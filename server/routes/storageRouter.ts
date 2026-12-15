@@ -137,11 +137,11 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
     if (!caller) return;
 
     const keepPath = req.body?.keepPath;
-    if (
-      typeof keepPath !== "string" ||
-      !keepPath.startsWith(`${caller.uid}/`) ||
-      keepPath.includes("..")
-    ) {
+    const expectedPrefix = `${caller.uid}/`;
+    const keepFileName = typeof keepPath === "string" && keepPath.startsWith(expectedPrefix)
+      ? keepPath.slice(expectedPrefix.length)
+      : "";
+    if (!/^profile_\d+\.(jpg|png|webp)$/.test(keepFileName)) {
       res.status(400).json({ error: { code: "INVALID_KEEP_PATH", message: "Invalid keepPath." } });
       return;
     }
