@@ -29,6 +29,10 @@ import {
   IconBolt,
   IconCloudOff,
   IconShieldCheck,
+  IconHash,
+  IconLink,
+  IconSearch,
+  IconBrowser,
 } from "@tabler/icons-react";
 import styles from "./Home.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -41,6 +45,7 @@ export const Home: React.FC = () => {
   const history = useHistory();
   const { user } = useContext(MetadataContext);
 
+  const [joinMode, setJoinMode] = useState<"code" | "link" | "find">("code");
   const [quickJoinInput, setQuickJoinInput] = useState("");
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
 
@@ -64,11 +69,29 @@ export const Home: React.FC = () => {
     e.preventDefault();
     setQuickJoinError(null);
 
+    if (joinMode === "find") {
+      const trimmed = quickJoinInput.trim();
+      const roomId = trimmed ? parseRoomInput(trimmed) : null;
+      history.push(roomId ? `/join/${roomId}` : "/join");
+      return;
+    }
+
     const roomId = parseRoomInput(quickJoinInput);
     if (roomId) {
       history.push(`/join/${roomId}`);
     } else {
-      setQuickJoinError("Please enter a valid room code (e.g. rebel-structure-balance) or room link.");
+      setQuickJoinError(
+        joinMode === "link"
+          ? "Please paste a valid CoWatch room link."
+          : "Please enter a valid room code (e.g. rebel-structure-balance) or room link."
+      );
+    }
+  };
+
+  const handleScrollToHowItWorks = () => {
+    const el = document.getElementById("how-it-works-heading");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
 
@@ -145,50 +168,92 @@ export const Home: React.FC = () => {
             reactions, and flexible ways to bring your media in.
           </p>
 
-          <div className={styles.actionDockWrapper}>
-            <div className={styles.actionDock}>
-              <Button
-                size="lg"
-                variant="gradient"
-                gradient={{ from: "violet", to: "teal", deg: 135 }}
-                leftSection={<IconCirclePlusFilled size={20} />}
-                onClick={handleStartWatchParty}
-                id="hero-start-party-btn"
-                className={styles.startPartyButton}
+          <div className={styles.heroJoinCard}>
+            <div className={styles.heroJoinTabs} role="tablist" aria-label="Room join options">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={joinMode === "code"}
+                className={`${styles.heroJoinTab} ${joinMode === "code" ? styles.heroJoinTabActive : ""}`}
+                onClick={() => {
+                  setJoinMode("code");
+                  setQuickJoinError(null);
+                }}
               >
-                Start a Watch Party
-              </Button>
-
-              <div className={styles.actionDockDivider} aria-hidden="true" />
-              <div className={styles.mobileOrDivider} aria-hidden="true">
-                <span>or join with code</span>
-              </div>
-
-              <form className={styles.quickJoinForm} onSubmit={handleQuickJoinSubmit}>
-                <TextInput
-                  size="md"
-                  className={styles.quickJoinInput}
-                  placeholder="Paste room link or code..."
-                  value={quickJoinInput}
-                  onChange={(e) => {
-                    setQuickJoinInput(e.target.value);
-                    if (quickJoinError) setQuickJoinError(null);
-                  }}
-                  aria-label="Room code or link"
-                  leftSection={<IconCompass size={18} color="var(--text-muted)" />}
-                />
-                <Button
-                  type="submit"
-                  size="md"
-                  variant="default"
-                  rightSection={<IconArrowRight size={16} />}
-                  id="hero-quick-join-btn"
-                  className={styles.joinPartyButton}
-                >
-                  Join
-                </Button>
-              </form>
+                <IconHash size={15} />
+                <span>Join by Code</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={joinMode === "link"}
+                className={`${styles.heroJoinTab} ${joinMode === "link" ? styles.heroJoinTabActive : ""}`}
+                onClick={() => {
+                  setJoinMode("link");
+                  setQuickJoinError(null);
+                }}
+              >
+                <IconLink size={15} />
+                <span>Join by Link</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={joinMode === "find"}
+                className={`${styles.heroJoinTab} ${joinMode === "find" ? styles.heroJoinTabActive : ""}`}
+                onClick={() => {
+                  setJoinMode("find");
+                  setQuickJoinError(null);
+                }}
+              >
+                <IconSearch size={15} />
+                <span>Find a Room</span>
+              </button>
             </div>
+
+            <form className={styles.quickJoinPillForm} onSubmit={handleQuickJoinSubmit}>
+              <TextInput
+                size="md"
+                className={styles.quickJoinInput}
+                placeholder={
+                  joinMode === "code"
+                    ? "Enter room code..."
+                    : joinMode === "link"
+                    ? "Paste room link..."
+                    : "Browse or enter room code..."
+                }
+                value={quickJoinInput}
+                onChange={(e) => {
+                  setQuickJoinInput(e.target.value);
+                  if (quickJoinError) setQuickJoinError(null);
+                }}
+                aria-label={
+                  joinMode === "code"
+                    ? "Room code"
+                    : joinMode === "link"
+                    ? "Room link"
+                    : "Find a room"
+                }
+                leftSection={
+                  joinMode === "code" ? (
+                    <IconHash size={18} color="var(--text-muted)" />
+                  ) : joinMode === "link" ? (
+                    <IconLink size={18} color="var(--text-muted)" />
+                  ) : (
+                    <IconSearch size={18} color="var(--text-muted)" />
+                  )
+                }
+              />
+              <Button
+                type="submit"
+                size="md"
+                rightSection={<IconArrowRight size={16} />}
+                id="hero-quick-join-btn"
+                className={styles.joinPartyButton}
+              >
+                {joinMode === "find" ? "Find" : "Join"}
+              </Button>
+            </form>
 
             {quickJoinError && (
               <div className={styles.quickJoinError} role="alert">
@@ -196,13 +261,59 @@ export const Home: React.FC = () => {
                 {quickJoinError}
               </div>
             )}
+          </div>
 
-            <div className={styles.heroTrustLine}>
-              <span>Completely browser-based</span>
-              <span className={styles.trustDot}>•</span>
-              <span>Zero downloads or extensions</span>
-              <span className={styles.trustDot}>•</span>
-              <span>Free account to start</span>
+          <div className={styles.heroCtaRow}>
+            <Button
+              size="lg"
+              leftSection={<IconCirclePlusFilled size={20} />}
+              onClick={handleStartWatchParty}
+              id="hero-start-party-btn"
+              className={styles.startPartyButton}
+            >
+              Start a Watch Party
+            </Button>
+
+            <Button
+              size="lg"
+              variant="default"
+              leftSection={<IconPlayerPlay size={18} />}
+              onClick={handleScrollToHowItWorks}
+              className={styles.howItWorksButton}
+            >
+              How It Works
+            </Button>
+          </div>
+
+          <div className={styles.heroTrustCards}>
+            <div className={styles.heroTrustCard}>
+              <div className={styles.heroTrustIcon}>
+                <IconBrowser size={18} />
+              </div>
+              <div className={styles.heroTrustMeta}>
+                <span className={styles.heroTrustTitle}>Browser-Based</span>
+                <span className={styles.heroTrustDesc}>No installation</span>
+              </div>
+            </div>
+
+            <div className={styles.heroTrustCard}>
+              <div className={styles.heroTrustIcon}>
+                <IconBolt size={18} />
+              </div>
+              <div className={styles.heroTrustMeta}>
+                <span className={styles.heroTrustTitle}>Zero Downloads</span>
+                <span className={styles.heroTrustDesc}>Just a link to join</span>
+              </div>
+            </div>
+
+            <div className={styles.heroTrustCard}>
+              <div className={styles.heroTrustIcon}>
+                <IconShieldCheck size={18} />
+              </div>
+              <div className={styles.heroTrustMeta}>
+                <span className={styles.heroTrustTitle}>Free to Start</span>
+                <span className={styles.heroTrustDesc}>Create and join instantly</span>
+              </div>
             </div>
           </div>
         </div>
