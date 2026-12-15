@@ -177,7 +177,7 @@ export const Home: React.FC = () => {
                   if (quickJoinError) setQuickJoinError(null);
                 }}
                 aria-label="Room code or link"
-                leftSection={<IconSearch size={18} color="rgba(255, 255, 255, 0.8)" />}
+                leftSection={<IconSearch size={18} className={styles.heroJoinSearchIcon} />}
               />
               <span className={styles.autoDetectBadge} aria-live="polite">
                 <IconSparkles size={13} />

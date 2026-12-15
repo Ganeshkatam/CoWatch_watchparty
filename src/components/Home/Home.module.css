@@ -167,10 +167,10 @@
 }
 
 .heroHeadline {
-  font-size: clamp(38px, 6vw, 68px);
+  font-size: clamp(32px, 3.6vw, 52px);
   font-weight: 850;
-  line-height: 1.08;
-  letter-spacing: -0.04em;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
   color: #ffffff;
   margin: 0 0 18px 0;
 }
@@ -326,9 +326,62 @@
   border-color: rgba(255, 255, 255, 0.52) !important;
 }
 
+.heroJoinSearchIcon {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+:global(html[data-color-scheme="light"]) .heroJoinBar {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(124, 58, 237, 0.28);
+  box-shadow:
+    0 12px 32px -8px rgba(15, 23, 42, 0.16),
+    0 0 24px rgba(139, 92, 246, 0.16);
+}
+
+:global(html[data-color-scheme="light"]) .heroJoinBar:focus-within {
+  border-color: var(--color-violet);
+  box-shadow:
+    0 14px 36px -8px rgba(15, 23, 42, 0.2),
+    0 0 0 3px rgba(124, 58, 237, 0.16);
+}
+
+:global(html[data-color-scheme="light"]) .heroJoinSearchIcon {
+  color: #64748b;
+}
+
+:global(html[data-color-scheme="light"]) .quickJoinInput input {
+  color: #0f172a !important;
+}
+
+:global(html[data-color-scheme="light"]) .quickJoinInput input::placeholder {
+  color: #64748b !important;
+}
+
+:global(html[data-color-scheme="light"]) .autoDetectBadge {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.22);
+  color: #5b21b6;
+}
+
+:global(html[data-color-scheme="light"]) .quickJoinError {
+  color: #dc2626;
+}
+
+:global(html[data-color-scheme="light"]) .howItWorksButton {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+:global(html[data-color-scheme="light"]) .howItWorksButton:hover {
+  background: #ffffff !important;
+  border-color: rgba(124, 58, 237, 0.35) !important;
+}
+
 .heroTrustCards {
   width: 100%;
-  max-width: 540px;
+  max-width: 560px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
@@ -336,9 +389,9 @@
 
 .heroTrustCard {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  padding: 11px 12px;
+  padding: 12px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -363,6 +416,7 @@
 .heroTrustMeta {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -371,18 +425,32 @@
   font-weight: 700;
   color: #ffffff;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .heroTrustDesc {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.78);
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+:global(html[data-color-scheme="light"]) .heroTrustCard {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.1);
+}
+
+:global(html[data-color-scheme="light"]) .heroTrustIcon {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.2);
+  color: #6d28d9;
+}
+
+:global(html[data-color-scheme="light"]) .heroTrustTitle {
+  color: #0f172a;
+}
+
+:global(html[data-color-scheme="light"]) .heroTrustDesc {
+  color: #475569;
 }
 
 /* ==========================================================================
