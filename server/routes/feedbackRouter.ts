@@ -5,6 +5,7 @@ import { checkDurableAbuseReportRateLimit } from "../utils/durableRateLimit.ts";
 import { recordAbuseReportAttempt } from "../utils/abuseReportRateLimit.ts";
 import { checkFeedbackRateLimit, recordFeedbackAttempt } from "../utils/feedbackRateLimit.ts";
 import { feedbackTelemetry as defaultFeedbackTelemetry } from "../utils/feedbackTelemetry.ts";
+import { getClientIp } from "../utils/rateLimit.ts";
 
 export interface FeedbackRouterOptions {
   postgres?: typeof defaultPostgres;
@@ -22,7 +23,7 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
 
   const handleAbuseReport = async (req: Request, res: Response): Promise<void> => {
     try {
-      const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || req.socket.remoteAddress || "unknown";
+      const ip = getClientIp(req);
 
       // 1. Authentication check: Bearer token is strictly required
       const authHeader = req.headers.authorization;
@@ -178,7 +179,7 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
     telemetry.recordSubmissionAttempt();
 
     try {
-      const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || req.socket.remoteAddress || "unknown";
+      const ip = getClientIp(req);
 
       // 1. Strict Payload & Schema Guard: Reject malformed JSON, non-objects, or arrays
       if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {

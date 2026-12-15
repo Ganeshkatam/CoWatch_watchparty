@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import type { Room } from "../room.ts";
 import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
 import { verifyAdmissionToken as defaultVerifyAdmissionToken } from "../utils/admissionToken.ts";
-import { checkRateLimit as defaultCheckRateLimit } from "../utils/rateLimit.ts";
+import { checkRateLimit as defaultCheckRateLimit, getClientIp } from "../utils/rateLimit.ts";
 import { CoturnHmacProvider, type TurnProvider } from "../services/turnProvider.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
@@ -39,9 +39,7 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
 
   router.get(["/api/media/ice-servers", "/media/ice-servers"], async (req: Request, res: Response) => {
     // 1. Abuse Protection & Rate Limiting
-    const rawForwarded = req.headers["x-forwarded-for"];
-    const forwardedIp = Array.isArray(rawForwarded) ? rawForwarded[0] : (rawForwarded ? String(rawForwarded).split(",")[0].trim() : "");
-    const ip = forwardedIp || req.ip || req.socket?.remoteAddress || "unknown_ip";
+    const ip = getClientIp(req);
     const rateLimit = await checkRateLimit(`ice_servers:${ip}`, 10, 60);
     if (!rateLimit.allowed) {
       res.setHeader("Retry-After", String(rateLimit.retryAfterSeconds));

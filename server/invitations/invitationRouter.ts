@@ -5,6 +5,7 @@ import { postgres } from '../utils/postgres.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
 import { generateAdmissionToken, issueRoomAdmissionToken } from '../utils/admissionToken.ts';
 import { isValidCanonicalUuid } from '../utils/roomIdentifier.ts';
+import { checkRateLimit, recordAttempt, clearInMemoryRateLimitsForTesting } from '../utils/rateLimit.ts';
 import config from '../config.ts';
 
 export function hashInvitationToken(token: string): string {
@@ -16,29 +17,33 @@ export function generateRawInvitationToken(): string {
 }
 
 export const getCanonicalInvitationUrl = (token: string, baseOrigin?: string): string => {
-  const appBaseUrl = (baseOrigin || config.APP_URL || '').replace(/\/+$/, '');
+  let validatedOrigin = '';
+  if (baseOrigin && typeof baseOrigin === 'string') {
+    const normalized = baseOrigin.trim().replace(/\/+$/, '');
+    const allowedOrigins = new Set<string>(
+      [config.APP_URL, ...(Array.isArray(config.ALLOWED_ORIGINS) ? config.ALLOWED_ORIGINS : [])]
+        .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
+        .map((o) => o.trim().replace(/\/+$/, '')),
+    );
+    if (allowedOrigins.has(normalized)) {
+      validatedOrigin = normalized;
+    }
+  }
+  const appBaseUrl = (validatedOrigin || config.APP_URL || '').replace(/\/+$/, '');
   return appBaseUrl ? `${appBaseUrl}/invite/${encodeURIComponent(token)}` : `/invite/${encodeURIComponent(token)}`;
 };
 
-// Rate limiting for invitation creation (per user)
-const creationRateLimits = new Map<string, { count: number; windowStart: number }>();
-
-function checkCreationRateLimit(callerUid: string): boolean {
-  const now = Date.now();
-  const entry = creationRateLimits.get(callerUid);
-  if (!entry || now - entry.windowStart > 60000) {
-    creationRateLimits.set(callerUid, { count: 1, windowStart: now });
-    return true;
-  }
-  if (entry.count >= 15) {
-    return false;
-  }
-  entry.count += 1;
+// Rate limiting for invitation creation (per user, Redis-backed when available)
+async function checkCreationRateLimit(callerUid: string): Promise<boolean> {
+  const key = `invite_create:${callerUid}`;
+  const res = await checkRateLimit(key, 15, 60);
+  if (!res.allowed) return false;
+  await recordAttempt(key, 60);
   return true;
 }
 
 export function resetInvitationRateLimitsForTesting(): void {
-  creationRateLimits.clear();
+  clearInMemoryRateLimitsForTesting();
 }
 
 async function extractVerifiedCaller(req: Request): Promise<{ uid: string; email?: string } | 'EMAIL_NOT_VERIFIED' | null> {
@@ -450,7 +455,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
         return;
       }
 
-      if (!checkCreationRateLimit(callerUid)) {
+      if (!(await checkCreationRateLimit(callerUid))) {
         res.status(429).json({ error: 'Too many invitations created. Please wait a minute.' });
         return;
       }
@@ -524,8 +529,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
       );
 
       const invitation = insertRes.rows[0];
-      const origin = req.get('origin') || (req.get('host') ? `${req.protocol}://${req.get('host')}` : '');
-      const invitationUrl = getCanonicalInvitationUrl(rawToken, origin);
+      const invitationUrl = getCanonicalInvitationUrl(rawToken, req.get('origin'));
 
       res.status(201).json({
         invitationId: invitation.id,

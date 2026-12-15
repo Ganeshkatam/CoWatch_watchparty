@@ -38,33 +38,48 @@ export function createOperatorRouter(options?: OperatorRouterOptions): Router {
   // ============================================================================
 
   router.get("/stats", async (req: Request, res: Response) => {
-    const auth = await authenticate(req);
-    if (!auth.authorized) {
-      res.status(403).json({ error: "Access Denied" });
-      return;
+    try {
+      const auth = await authenticate(req);
+      if (!auth.authorized) {
+        res.status(403).json({ error: "Access Denied" });
+        return;
+      }
+      const stats = await getStatsFn();
+      res.json(stats);
+    } catch (err) {
+      console.error("[OPERATOR] Failed to load /stats:", err);
+      res.status(500).json({ error: "Failed to load operator stats" });
     }
-    const stats = await getStatsFn();
-    res.json(stats);
   });
 
   router.get("/stats/redis", async (req: Request, res: Response) => {
-    const auth = await authenticate(req);
-    if (!auth.authorized) {
-      res.status(403).json({ error: "Access Denied" });
-      return;
+    try {
+      const auth = await authenticate(req);
+      if (!auth.authorized) {
+        res.status(403).json({ error: "Access Denied" });
+        return;
+      }
+      res.json(redisMetrics.getSnapshot());
+    } catch (err) {
+      console.error("[OPERATOR] Failed to load /stats/redis:", err);
+      res.status(500).json({ error: "Failed to load Redis metrics" });
     }
-    res.json(redisMetrics.getSnapshot());
   });
 
   router.get("/timeSeries", async (req: Request, res: Response) => {
-    const auth = await authenticate(req);
-    if (!auth.authorized || !metricsRedisClient?.client) {
-      res.status(403).json({ error: "Access Denied" });
-      return;
+    try {
+      const auth = await authenticate(req);
+      if (!auth.authorized || !metricsRedisClient?.client) {
+        res.status(403).json({ error: "Access Denied" });
+        return;
+      }
+      const timeSeriesData = await metricsRedisClient.execute("analytics", "lrange", (c) => c.lrange("timeSeries", 0, -1));
+      const timeSeries = timeSeriesData?.map((entry: string) => JSON.parse(entry)) || [];
+      res.json(timeSeries);
+    } catch (err) {
+      console.error("[OPERATOR] Failed to load /timeSeries:", err);
+      res.status(500).json({ error: "Failed to load time series" });
     }
-    const timeSeriesData = await metricsRedisClient.execute("analytics", "lrange", (c) => c.lrange("timeSeries", 0, -1));
-    const timeSeries = timeSeriesData?.map((entry: string) => JSON.parse(entry)) || [];
-    res.json(timeSeries);
   });
 
   // ============================================================================

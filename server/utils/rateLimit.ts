@@ -217,3 +217,20 @@ export async function resetPasscodeLimits(
       : Promise.resolve(),
   ]);
 }
+
+/**
+ * Extracts the client IP from Express's proxy-aware `req.ip` or the raw socket address.
+ * Never parses untrusted `X-Forwarded-For` headers directly.
+ */
+export function getClientIp(req: {
+  ip?: string;
+  socket?: { remoteAddress?: string | undefined };
+}): string {
+  const candidate = req.ip || req.socket?.remoteAddress || "unknown";
+  const trimmed = String(candidate).trim();
+  return trimmed || "unknown";
+}
+
+export function clearInMemoryRateLimitsForTesting(): void {
+  inMemoryStore.clear();
+}

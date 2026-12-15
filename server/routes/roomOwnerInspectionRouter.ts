@@ -33,36 +33,41 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
   const decryptPasscode = options.decryptPasscodeForOwnerFn || decryptPasscodeForOwner;
 
   router.get("/roomData/:roomId", async (req: Request, res: Response) => {
-    const cleanRoomId = sanitizeId(req.params.roomId);
-    const token = extractToken(req);
+    try {
+      const cleanRoomId = sanitizeId(req.params.roomId);
+      const token = extractToken(req);
 
-    if (!token) {
-      res.status(401).json({ error: "Authentication required" });
-      return;
+      if (!token) {
+        res.status(401).json({ error: "Authentication required" });
+        return;
+      }
+
+      const decoded = await validateToken("", token);
+      if (!decoded || decoded === "EMAIL_NOT_VERIFIED") {
+        res.status(403).json({ error: "Unauthorized or unverified email" });
+        return;
+      }
+
+      if (!postgres) {
+        res.status(500).json({ error: "Database not available" });
+        return;
+      }
+
+      const result = await postgres.query(
+        `SELECT data FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2`,
+        [cleanRoomId, decoded.uid],
+      );
+
+      if (!result || result.rows.length === 0) {
+        res.status(404).json({ error: "Room not found or unauthorized" });
+        return;
+      }
+
+      res.json(result.rows[0].data);
+    } catch (err) {
+      console.error("[ROOM_INSPECTION] Failed to load /roomData:", err);
+      res.status(500).json({ error: "Failed to load room data" });
     }
-
-    const decoded = await validateToken("", token);
-    if (!decoded || decoded === "EMAIL_NOT_VERIFIED") {
-      res.status(403).json({ error: "Unauthorized or unverified email" });
-      return;
-    }
-
-    if (!postgres) {
-      res.status(500).json({ error: "Database not available" });
-      return;
-    }
-
-    const result = await postgres.query(
-      `SELECT data FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2`,
-      [cleanRoomId, decoded.uid],
-    );
-
-    if (!result || result.rows.length === 0) {
-      res.status(404).json({ error: "Room not found or unauthorized" });
-      return;
-    }
-
-    res.json(result.rows[0].data);
   });
 
   router.get("/listRooms", async (req: Request, res: Response) => {

@@ -75,6 +75,7 @@ test("authAccountRouter Suite", async (t) => {
   await t.test("POST /api/auth/validate-email validation contracts", async (t) => {
     await t.test("missing or non-string email returns 400 Email is required", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter());
       const server = http.createServer(app);
@@ -101,6 +102,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("disallowed domain returns 400 Email provider is not supported.", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => false,
@@ -122,6 +124,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("allowed domain returns 200 { valid: true }", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: (e) => e === "alice@gmail.com",
@@ -146,6 +149,7 @@ test("authAccountRouter Suite", async (t) => {
     await t.test("missing or invalid email returns 200 { success: true } without side effects", async () => {
       let rateLimitChecked = false;
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         checkRateLimitFn: async () => {
@@ -180,6 +184,7 @@ test("authAccountRouter Suite", async (t) => {
     await t.test("disallowed domain returns 200 { success: true } without rate limiting or dispatch", async () => {
       let rateLimitChecked = false;
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => false,
@@ -207,6 +212,7 @@ test("authAccountRouter Suite", async (t) => {
     await t.test("rate limit rejection returns 200 { success: true } without recording attempt", async () => {
       let recorded = false;
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => true,
@@ -241,6 +247,7 @@ test("authAccountRouter Suite", async (t) => {
       let alertDispatched = false;
 
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => true,
@@ -274,6 +281,7 @@ test("authAccountRouter Suite", async (t) => {
       let alertPayload: any = null;
 
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => true,
@@ -313,6 +321,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("handler exception still safely returns 200 { success: true }", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         isAllowedEmailDomainFn: () => true,
@@ -339,6 +348,7 @@ test("authAccountRouter Suite", async (t) => {
   await t.test("POST /api/account/delete self-service deletion contracts", async (t) => {
     await t.test("missing or invalid authorization header returns 401", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter());
       const server = http.createServer(app);
@@ -362,6 +372,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("invalid or expired token returns 401 Invalid token", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -387,6 +398,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("storage list error returns 500 Failed to list avatars", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -417,6 +429,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("storage remove error returns 500 Failed to delete avatars", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -448,6 +461,7 @@ test("authAccountRouter Suite", async (t) => {
 
     await t.test("deleteUser error returns 500 Failed to delete auth user", async () => {
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -482,6 +496,7 @@ test("authAccountRouter Suite", async (t) => {
       let deletedUid = "";
 
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -537,6 +552,7 @@ test("authAccountRouter Suite", async (t) => {
       let deletedUid = "";
 
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         supabaseAdminClient: {
@@ -594,6 +610,7 @@ test("authAccountRouter Suite", async (t) => {
       };
 
       const app = express();
+      app.set("trust proxy", 2);
       app.use(express.json());
       app.use(createAuthAccountRouter({
         rooms,

@@ -8,6 +8,7 @@ import {
   checkPasscodeRateLimits,
   recordPasscodeFailure,
   resetPasscodeLimits,
+  getClientIp,
 } from "../utils/rateLimit.js";
 import { isTerminalRoom } from "../lifecycle/types.js";
 import { isBcryptHash, verifyRoomPasscode } from "../utils/roomPasscode.js";
@@ -68,10 +69,7 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
     const cleanRoomId = sanitizeId(roomId);
 
     // Extract client IP and user identity for rate limiting & token binding
-    const ip =
-      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-      req.socket.remoteAddress ||
-      "unknown";
+    const ip = getClientIp(req);
 
     // Authenticate caller strictly from Supabase token
     let callerUid: string | undefined;

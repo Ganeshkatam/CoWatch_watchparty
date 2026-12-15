@@ -1186,6 +1186,27 @@ async function runInvitationSystemTests() {
     });
     assert.strictEqual(bannedAdmission.status, 403);
     assert.strictEqual((bannedAdmission.body as any).code, 'BANNED');
+
+    // Untrusted Origin/Host headers must NOT be reflected into invitationUrl
+    const untrustedOriginRes = await fetch(`${baseUrl}/api/invitations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer test-user-${HOST_UID}`,
+        Origin: 'https://evil-phishing.example.com',
+      },
+      body: JSON.stringify({
+        roomId: 'perm-active-room',
+        isReusable: true,
+      }),
+    });
+    assert.strictEqual(untrustedOriginRes.status, 201);
+    const untrustedOriginData = await untrustedOriginRes.json();
+    assert.ok(
+      typeof untrustedOriginData.invitationUrl === 'string' &&
+      !untrustedOriginData.invitationUrl.includes('evil-phishing.example.com'),
+      'Untrusted Origin header must not be reflected in invitationUrl',
+    );
     console.log('Passed Test 14.');
 
     console.log('\nAll Unified CoWatch Invitation System tests passed successfully!');
@@ -1194,7 +1215,9 @@ async function runInvitationSystemTests() {
   }
 }
 
-runInvitationSystemTests().catch((err) => {
+runInvitationSystemTests().then(() => {
+  process.exit(0);
+}).catch((err) => {
   console.error('Test failure:', err);
   process.exit(1);
 });

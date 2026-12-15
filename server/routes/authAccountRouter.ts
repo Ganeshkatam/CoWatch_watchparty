@@ -9,6 +9,7 @@ import {
 import {
   checkRateLimit as defaultCheckRateLimit,
   recordAttempt as defaultRecordAttempt,
+  getClientIp,
 } from "../utils/rateLimit.js";
 import { sendDuplicateSignupSecurityAlert as defaultSendSecurityAlert } from "../notifications/securityAlerts.js";
 import { isAllowedEmailDomain as defaultIsAllowedEmailDomain } from "../utils/emailDomain.js";
@@ -66,7 +67,7 @@ export function createAuthAccountRouter(options: AuthAccountRouterOptions = {}):
         return;
       }
 
-      const clientIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+      const clientIp = getClientIp(req);
       const userAgent = String(req.headers["user-agent"] || "");
 
       // Rate limit per email (max 3 in 15 min) and per IP (max 10 in 10 min) to prevent abuse

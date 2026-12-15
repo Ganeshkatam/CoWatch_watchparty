@@ -180,6 +180,7 @@ if (process.env.NODE_ENV === "development") {
 }
 
 const app = express();
+app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 let server = null as https.Server | http.Server | null;
 if (config.SSL_KEY_FILE && config.SSL_CRT_FILE) {
   const key = fs.readFileSync(config.SSL_KEY_FILE);

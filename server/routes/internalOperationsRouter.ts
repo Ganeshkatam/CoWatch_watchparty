@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import type { Pool } from "pg";
 import config from "../config.js";
+import { timingSafeEqualStrings } from "../utils/operatorAuth.js";
 import { createEmailServiceRouter } from "./emailServiceRouter.js";
 import { EmailServiceGateway } from "../notifications/emailServiceGateway.js";
 import { postgres as defaultPostgres } from "../utils/postgres.js";
@@ -21,7 +22,7 @@ export function defaultRequireInternalAuth(req: Request, res: Response, next: Ne
 
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : req.headers["x-internal-secret"];
-  if (token !== secret) {
+  if (!timingSafeEqualStrings(token, secret)) {
     res.status(401).json({ error: "UNAUTHORIZED: Valid INTERNAL_API_SECRET required" });
     return;
   }

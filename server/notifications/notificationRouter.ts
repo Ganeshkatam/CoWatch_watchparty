@@ -20,7 +20,9 @@ import { postgres } from '../utils/postgres.ts';
 import config from '../config.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
 import { notificationService } from './notificationService.ts';
-import { hashInvitationToken, generateRawInvitationToken } from '../invitations/invitationRouter.ts';
+import { hashInvitationToken, generateRawInvitationToken, getCanonicalInvitationUrl } from '../invitations/invitationRouter.ts';
+import { checkRateLimit, recordAttempt, clearInMemoryRateLimitsForTesting } from '../utils/rateLimit.ts';
+import { isValidCanonicalUuid } from '../utils/roomIdentifier.ts';
 
 export const getCanonicalJoinUrl = (roomId: string, baseOrigin?: string): string => {
   const appBaseUrl = (baseOrigin || config.APP_URL || '').replace(/\/+$/, '');
@@ -48,24 +50,16 @@ import type { Server } from 'socket.io';
 // Invitation rate limiter (per caller UID)
 // ---------------------------------------------------------------------------
 
-const inviteRateLimits = new Map<string, { count: number; windowStart: number }>();
-
-function checkInviteRateLimit(callerUid: string): boolean {
-  const now = Date.now();
-  const entry = inviteRateLimits.get(callerUid);
-  if (!entry || now - entry.windowStart > 60000) {
-    inviteRateLimits.set(callerUid, { count: 1, windowStart: now });
-    return true;
-  }
-  if (entry.count >= 10) {
-    return false;
-  }
-  entry.count += 1;
+async function checkInviteRateLimit(callerUid: string): Promise<boolean> {
+  const key = `invite_notif:${callerUid}`;
+  const res = await checkRateLimit(key, 10, 60);
+  if (!res.allowed) return false;
+  await recordAttempt(key, 60);
   return true;
 }
 
 export function resetInviteRateLimitsForTesting(): void {
-  inviteRateLimits.clear();
+  clearInMemoryRateLimitsForTesting();
 }
 
 // ---------------------------------------------------------------------------
@@ -288,12 +282,17 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
         return;
       }
 
+      if (invitationId !== undefined && (typeof invitationId !== 'string' || !isValidCanonicalUuid(invitationId.trim()))) {
+        res.status(400).json({ error: 'Valid UUID invitationId is required' });
+        return;
+      }
+
       const invId = typeof invitationId === 'string' && invitationId.trim() ? invitationId.trim() : randomUUID();
       const cleanRoomId = roomId.trim();
       const cleanUsername = targetUsername.trim();
 
-      // Check caller rate limit
-      if (!checkInviteRateLimit(callerUid)) {
+      // Check caller rate limit (Redis-backed when available)
+      if (!(await checkInviteRateLimit(callerUid))) {
         res.status(429).json({ error: 'Invitation rate limit exceeded. Please wait a moment.' });
         return;
       }
@@ -389,8 +388,7 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
       const callerName = callerProfile?.display_name || callerProfile?.username || 'A friend';
       const roomTitle = room.roomTitle || cleanRoomId;
 
-      const origin = req.get('origin') || (req.get('host') ? `${req.protocol}://${req.get('host')}` : '');
-      const invitationUrl = origin ? `${origin}/invite/${encodeURIComponent(rawToken)}` : `/invite/${encodeURIComponent(rawToken)}`;
+      const invitationUrl = getCanonicalInvitationUrl(rawToken, req.get('origin'));
 
       // Dispatch via NotificationService:
       // Invariant: Do NOT persist raw bearer token or passcode hashes in notification metadata.
