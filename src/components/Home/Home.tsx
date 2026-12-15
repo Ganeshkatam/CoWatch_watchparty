@@ -6,7 +6,6 @@ import {
   Text,
   Button,
   TextInput,
-  Tabs,
 } from "@mantine/core";
 import {
   IconCirclePlusFilled,
@@ -22,6 +21,7 @@ import {
   IconLock,
   IconCheck,
   IconX,
+  IconMinus,
   IconCompass,
   IconAlertCircle,
   IconFlame,
@@ -31,6 +31,13 @@ import {
   IconShieldCheck,
   IconSearch,
   IconBrowser,
+  IconList,
+  IconVolume,
+  IconScale,
+  IconDeviceMobile,
+  IconBrandDiscord,
+  IconPuzzle,
+  IconSparkles,
 } from "@tabler/icons-react";
 import styles from "./Home.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -43,6 +50,7 @@ export const Home: React.FC = () => {
   const history = useHistory();
   const { user } = useContext(MetadataContext);
 
+  const [activeSource, setActiveSource] = useState<"youtube" | "screenshare" | "videofile" | "torrent">("youtube");
   const [quickJoinInput, setQuickJoinInput] = useState("");
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
 
@@ -454,189 +462,315 @@ export const Home: React.FC = () => {
         </Container>
       </section>
 
-      {/* 3. Explore Media Sources (Tabs: What It Solves -> Key Capabilities -> Preview) */}
+      {/* 3. Explore Media Sources */}
       <section className={styles.section} aria-labelledby="sources-heading">
         <Container size="xl">
           <div className={styles.sectionHeadingWrapper}>
-            <div className={styles.sectionBadge}>Media Sources</div>
+            <div className={styles.sectionBadge}>
+              <IconPlayerPlay size={13} />
+              <span>Media Sources</span>
+            </div>
             <Title id="sources-heading" order={2} className={styles.sectionTitle}>
-              Four ways to bring something to the party.
+              Four ways to bring something <span className={styles.sectionAccent}>to the party.</span>
             </Title>
             <Text className={styles.sectionSubtitle}>
-              Whether it is YouTube, a streaming service via cloud browser, a local video file, or your own screen, CoWatch makes it easy to share what you love.
+              CoWatch brings together YouTube, screen and tab sharing, local video files or direct URLs, and WebTorrent streams.
             </Text>
           </div>
 
           <div className={styles.sourcesCard}>
-            <Tabs defaultValue="youtube" color="violet" variant="outline">
-              <Tabs.List grow>
+            <div className={styles.sourcesLayout}>
+              <div className={styles.sourceTabsList} role="tablist" aria-label="Media source options">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSource === "youtube"}
+                  className={`${styles.sourceTabButton} ${activeSource === "youtube" ? styles.sourceTabButtonActive : ""}`}
+                  onClick={() => setActiveSource("youtube")}
+                >
+                  <span className={`${styles.sourceTabIcon} ${styles.sourceIconYoutube}`}>
+                    <IconBrandYoutubeFilled size={18} />
+                  </span>
+                  <span>YouTube</span>
+                </button>
 
-                <Tabs.Tab value="youtube" leftSection={<IconBrandYoutubeFilled size={16} />}>
-                  YouTube
-                </Tabs.Tab>
-                <Tabs.Tab value="screenshare" leftSection={<IconScreenShare size={16} />}>
-                  Screen & Tab
-                </Tabs.Tab>
-                <Tabs.Tab value="videofile" leftSection={<IconFile size={16} />}>
-                  Video Files & URLs
-                </Tabs.Tab>
-                <Tabs.Tab value="torrent" leftSection={<IconMagnet size={16} />}>
-                  WebTorrent
-                </Tabs.Tab>
-              </Tabs.List>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSource === "screenshare"}
+                  className={`${styles.sourceTabButton} ${activeSource === "screenshare" ? styles.sourceTabButtonActive : ""}`}
+                  onClick={() => setActiveSource("screenshare")}
+                >
+                  <span className={styles.sourceTabIcon}>
+                    <IconScreenShare size={18} />
+                  </span>
+                  <span>Screen &amp; Tab</span>
+                </button>
 
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSource === "videofile"}
+                  className={`${styles.sourceTabButton} ${activeSource === "videofile" ? styles.sourceTabButtonActive : ""}`}
+                  onClick={() => setActiveSource("videofile")}
+                >
+                  <span className={styles.sourceTabIcon}>
+                    <IconFile size={18} />
+                  </span>
+                  <span>Video Files &amp; URLs</span>
+                </button>
 
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSource === "torrent"}
+                  className={`${styles.sourceTabButton} ${activeSource === "torrent" ? styles.sourceTabButtonActive : ""}`}
+                  onClick={() => setActiveSource("torrent")}
+                >
+                  <span className={styles.sourceTabIcon}>
+                    <IconMagnet size={18} />
+                  </span>
+                  <span>WebTorrent</span>
+                </button>
+              </div>
 
-              {/* Tab 2: YouTube */}
-              <Tabs.Panel value="youtube">
-                <div className={styles.sourceTabContent}>
-                  <div className={styles.sourceDetails}>
-                    <div className={styles.sourceTitle}>YouTube Watch Party</div>
-                    <div className={styles.sourceWhatItSolves}>
-                      Search, queue, and enjoy YouTube videos in high quality with shared playback controls.
-                    </div>
-                    <div className={styles.capabilityList}>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Integrated video search directly inside your watch party room</span>
+              {activeSource === "youtube" && (
+                <>
+                  <div className={styles.sourceDetails} role="tabpanel">
+                    <h3 className={styles.sourceTitle}>YouTube</h3>
+                    <p className={styles.sourceWhatItSolves}>
+                      Watch YouTube videos together with integrated search, a collaborative playlist queue, and independent local volume.
+                    </p>
+                    <div className={styles.sourceFeatureChips}>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconSearch size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Search &amp; Play</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Collaborative playlist queue for continuous viewing</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconList size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Shared Queue</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Independent local audio volume control for each listener</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconVolume size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Local Volume</span>
                       </div>
                     </div>
                   </div>
-                  <div className={styles.sourcePreviewVisual}>
-                    <div className={styles.sourcePreviewBadge}>Native Player Integration</div>
-                    <img
-                      src="/previews/youtube.jpg"
-                      alt="YouTube streaming interface"
-                      className={styles.sourcePreviewImage}
-                    />
+                  <div className={styles.sourceBrowserFrame}>
+                    <div className={styles.sourceBrowserBar} aria-hidden="true">
+                      <span className={`${styles.browserDot} ${styles.browserDotClose}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMin}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMax}`} />
+                    </div>
+                    <div className={styles.sourceBrowserBody}>
+                      <div className={styles.sourcePreviewVisual}>
+                        <img
+                          src="/previews/youtube.jpg"
+                          alt="YouTube streaming interface"
+                          className={styles.sourcePreviewImage}
+                        />
+                      </div>
+                      <div className={styles.sourcePlaylistRail} aria-hidden="true">
+                        <div className={`${styles.sourcePlaylistItem} ${styles.sourcePlaylistItemActive}`}>
+                          <span className={styles.sourcePlaylistThumb}><IconPlayerPlay size={12} /></span>
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </Tabs.Panel>
+                </>
+              )}
 
-              {/* Tab 3: Screen & Tab */}
-              <Tabs.Panel value="screenshare">
-                <div className={styles.sourceTabContent}>
-                  <div className={styles.sourceDetails}>
-                    <div className={styles.sourceTitle}>Screen & Tab Sharing</div>
-                    <div className={styles.sourceWhatItSolves}>
-                      Share presentations, gameplay, design reviews, or browser tabs with room members.
-                    </div>
-                    <div className={styles.capabilityList}>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Share any active application window, desktop, or specific browser tab</span>
+              {activeSource === "screenshare" && (
+                <>
+                  <div className={styles.sourceDetails} role="tabpanel">
+                    <h3 className={styles.sourceTitle}>Screen &amp; Tab</h3>
+                    <p className={styles.sourceWhatItSolves}>
+                      Share presentations, gameplay, design reviews, or browser tabs with system audio directly to connected guests.
+                    </p>
+                    <div className={styles.sourceFeatureChips}>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconBrowser size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Window or Tab</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Integrated system audio forwarding directly to connected guests</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconVolume size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>System Audio</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>No auxiliary drivers or virtual audio cables required</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconBolt size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Zero Drivers</span>
                       </div>
                     </div>
                   </div>
-                  <div className={styles.sourcePreviewVisual}>
-                    <div className={styles.sourcePreviewBadge}>Browser Screen Capture</div>
-                    <img
-                      src="/previews/spring.jpg"
-                      alt="Screen sharing showcase"
-                      className={styles.sourcePreviewImage}
-                    />
+                  <div className={styles.sourceBrowserFrame}>
+                    <div className={styles.sourceBrowserBar} aria-hidden="true">
+                      <span className={`${styles.browserDot} ${styles.browserDotClose}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMin}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMax}`} />
+                    </div>
+                    <div className={styles.sourceBrowserBody}>
+                      <div className={styles.sourcePreviewVisual}>
+                        <img
+                          src="/previews/spring.jpg"
+                          alt="Screen sharing showcase"
+                          className={styles.sourcePreviewImage}
+                        />
+                      </div>
+                      <div className={styles.sourcePlaylistRail} aria-hidden="true">
+                        <div className={`${styles.sourcePlaylistItem} ${styles.sourcePlaylistItemActive}`}>
+                          <span className={styles.sourcePlaylistThumb}><IconScreenShare size={12} /></span>
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </Tabs.Panel>
+                </>
+              )}
 
-              {/* Tab 4: Video Files & URLs */}
-              <Tabs.Panel value="videofile">
-                <div className={styles.sourceTabContent}>
-                  <div className={styles.sourceDetails}>
-                    <div className={styles.sourceTitle}>Video Files & Direct URLs</div>
-                    <div className={styles.sourceWhatItSolves}>
-                      Stream self-hosted videos, cloud files, or direct MP4/HLS links with synchronized seeking.
-                    </div>
-                    <div className={styles.capabilityList}>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Direct support for MP4, WebM, and HLS (.m3u8) video streams</span>
+              {activeSource === "videofile" && (
+                <>
+                  <div className={styles.sourceDetails} role="tabpanel">
+                    <h3 className={styles.sourceTitle}>Video Files &amp; URLs</h3>
+                    <p className={styles.sourceWhatItSolves}>
+                      Stream self-hosted videos, local MP4/WebM files, or direct HLS (.m3u8) links with synchronized timeline seeking.
+                    </p>
+                    <div className={styles.sourceFeatureChips}>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconFile size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>MP4 &amp; HLS</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Drag and drop local video files directly into your room player</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconPlayerPlay size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Drag &amp; Drop</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Synchronized playback and timeline seeking across all viewers</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconRefresh size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Synced Seek</span>
                       </div>
                     </div>
                   </div>
-                  <div className={styles.sourcePreviewVisual}>
-                    <div className={styles.sourcePreviewBadge}>Direct Stream Player</div>
-                    <img
-                      src="/previews/sintel.jpg"
-                      alt="Direct video file playback"
-                      className={styles.sourcePreviewImage}
-                    />
+                  <div className={styles.sourceBrowserFrame}>
+                    <div className={styles.sourceBrowserBar} aria-hidden="true">
+                      <span className={`${styles.browserDot} ${styles.browserDotClose}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMin}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMax}`} />
+                    </div>
+                    <div className={styles.sourceBrowserBody}>
+                      <div className={styles.sourcePreviewVisual}>
+                        <img
+                          src="/previews/sintel.jpg"
+                          alt="Direct video file playback"
+                          className={styles.sourcePreviewImage}
+                        />
+                      </div>
+                      <div className={styles.sourcePlaylistRail} aria-hidden="true">
+                        <div className={`${styles.sourcePlaylistItem} ${styles.sourcePlaylistItemActive}`}>
+                          <span className={styles.sourcePlaylistThumb}><IconFile size={12} /></span>
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </Tabs.Panel>
+                </>
+              )}
 
-              {/* Tab 5: WebTorrent */}
-              <Tabs.Panel value="torrent">
-                <div className={styles.sourceTabContent}>
-                  <div className={styles.sourceDetails}>
-                    <div className={styles.sourceTitle}>WebTorrent Streams</div>
-                    <div className={styles.sourceWhatItSolves}>
-                      Stream video content directly from torrent magnet links using peer-to-peer web technology.
-                    </div>
-                    <div className={styles.capabilityList}>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Stream video on the fly without waiting for complete downloads</span>
+              {activeSource === "torrent" && (
+                <>
+                  <div className={styles.sourceDetails} role="tabpanel">
+                    <h3 className={styles.sourceTitle}>WebTorrent</h3>
+                    <p className={styles.sourceWhatItSolves}>
+                      Stream video content directly from magnet links using peer-to-peer web technology without waiting for full downloads.
+                    </p>
+                    <div className={styles.sourceFeatureChips}>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconBolt size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Instant Stream</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Peer-to-peer mesh transfers directly inside modern web browsers</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconMagnet size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Peer-to-Peer</span>
                       </div>
-                      <div className={styles.capabilityItem}>
-                        <IconCheck size={18} className={styles.capabilityCheck} />
-                        <span>Fully synchronized playback state across all connected room viewers</span>
+                      <div className={styles.sourceFeatureChip}>
+                        <IconRefresh size={18} className={styles.sourceFeatureChipIcon} />
+                        <span>Synced State</span>
                       </div>
                     </div>
                   </div>
-                  <div className={styles.sourcePreviewVisual}>
-                    <div className={styles.sourcePreviewBadge}>Peer-to-Peer Streaming</div>
-                    <img
-                      src="/previews/bunny.jpg"
-                      alt="WebTorrent streaming player"
-                      className={styles.sourcePreviewImage}
-                    />
+                  <div className={styles.sourceBrowserFrame}>
+                    <div className={styles.sourceBrowserBar} aria-hidden="true">
+                      <span className={`${styles.browserDot} ${styles.browserDotClose}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMin}`} />
+                      <span className={`${styles.browserDot} ${styles.browserDotMax}`} />
+                    </div>
+                    <div className={styles.sourceBrowserBody}>
+                      <div className={styles.sourcePreviewVisual}>
+                        <img
+                          src="/previews/bunny.jpg"
+                          alt="WebTorrent streaming player"
+                          className={styles.sourcePreviewImage}
+                        />
+                      </div>
+                      <div className={styles.sourcePlaylistRail} aria-hidden="true">
+                        <div className={`${styles.sourcePlaylistItem} ${styles.sourcePlaylistItemActive}`}>
+                          <span className={styles.sourcePlaylistThumb}><IconMagnet size={12} /></span>
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                        <div className={styles.sourcePlaylistItem}>
+                          <span className={styles.sourcePlaylistThumb} />
+                          <span className={styles.sourcePlaylistLine} />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </Tabs.Panel>
-            </Tabs>
+                </>
+              )}
+            </div>
           </div>
         </Container>
       </section>
 
-      {/* 6. Why CoWatch (Comparison Table) */}
+      {/* 4. Why CoWatch (Comparison Table) */}
       <section className={styles.section} aria-labelledby="comparison-heading">
         <Container size="xl">
           <div className={styles.sectionHeadingWrapper}>
-            <div className={styles.sectionBadge}>Comparison</div>
+            <div className={styles.sectionBadge}>
+              <IconScale size={13} />
+              <span>Why CoWatch</span>
+            </div>
             <Title id="comparison-heading" order={2} className={styles.sectionTitle}>
-              Why friends choose CoWatch.
+              Why friends choose <span className={styles.sectionAccent}>CoWatch.</span>
             </Title>
             <Text className={styles.sectionSubtitle}>
-              A dedicated social watch room designed for hanging out together without the friction of screen-sharing tools or browser extensions.
+              Dedicated social watch rooms without the friction of screen-sharing tools or browser extensions.
             </Text>
           </div>
 
@@ -645,58 +779,153 @@ export const Home: React.FC = () => {
               <thead>
                 <tr>
                   <th>Capability</th>
-                  <th className={styles.highlightColumn}>CoWatch</th>
-                  <th>Discord Screen Share</th>
-                  <th>Browser Extensions</th>
+                  <th className={styles.cowatchHeader}>
+                    <span className={styles.tableColHeading}>
+                      <IconSparkles size={16} />
+                      <span>CoWatch</span>
+                    </span>
+                  </th>
+                  <th>
+                    <span className={styles.tableColHeading}>
+                      <IconBrandDiscord size={17} />
+                      <span>Discord Screen Share</span>
+                    </span>
+                  </th>
+                  <th>
+                    <span className={styles.tableColHeading}>
+                      <IconPuzzle size={17} />
+                      <span>Browser Extensions</span>
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td>Completely Browser-Based (No Downloads)</td>
-                  <td className={styles.highlightColumn}>
-                    <IconCheck size={18} className={styles.checkIcon} /> 100% in browser
+                  <td>
+                    <span className={styles.capabilityCell}>
+                      <IconBrowser size={17} className={styles.capabilityCellIcon} />
+                      <span>Browser-based, no downloads</span>
+                    </span>
+                  </td>
+                  <td className={styles.cowatchCell}>
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusSuccess}`}>
+                        <IconCheck size={13} stroke={3} />
+                      </span>
+                      <span>100% in browser</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> App recommended
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>App recommended</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> Extension required
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Extension required</span>
+                    </span>
                   </td>
                 </tr>
                 <tr>
-                  <td>Mobile Web Browser Support</td>
-                  <td className={styles.highlightColumn}>
-                    <IconCheck size={18} className={styles.checkIcon} /> Yes (Direct in browser)
+                  <td>
+                    <span className={styles.capabilityCell}>
+                      <IconDeviceMobile size={17} className={styles.capabilityCellIcon} />
+                      <span>Mobile web support</span>
+                    </span>
+                  </td>
+                  <td className={styles.cowatchCell}>
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusSuccess}`}>
+                        <IconCheck size={13} stroke={3} />
+                      </span>
+                      <span>Direct in browser</span>
+                    </span>
                   </td>
                   <td>
-                    <IconCheck size={18} className={styles.checkIcon} /> Requires mobile app
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Requires mobile app</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> Desktop only
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusDanger}`}>
+                        <IconX size={13} stroke={3} />
+                      </span>
+                      <span>Desktop only</span>
+                    </span>
                   </td>
                 </tr>
                 <tr>
-                  <td>Shared Playback Across Clients</td>
-                  <td className={styles.highlightColumn}>
-                    <IconCheck size={18} className={styles.checkIcon} /> Shared room sync
+                  <td>
+                    <span className={styles.capabilityCell}>
+                      <IconRefresh size={17} className={styles.capabilityCellIcon} />
+                      <span>Shared playback</span>
+                    </span>
+                  </td>
+                  <td className={styles.cowatchCell}>
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusSuccess}`}>
+                        <IconCheck size={13} stroke={3} />
+                      </span>
+                      <span>Shared room sync</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> Stream broadcast only
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Stream broadcast only</span>
+                    </span>
                   </td>
                   <td>
-                    <IconCheck size={18} className={styles.checkIcon} /> Variable
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Variable</span>
+                    </span>
                   </td>
                 </tr>
                 <tr>
-                  <td>Integrated Voice, Video & Chat in One Window</td>
-                  <td className={styles.highlightColumn}>
-                    <IconCheck size={18} className={styles.checkIcon} /> All-in-one
+                  <td>
+                    <span className={styles.capabilityCell}>
+                      <IconUsers size={17} className={styles.capabilityCellIcon} />
+                      <span>Voice, video &amp; chat</span>
+                    </span>
+                  </td>
+                  <td className={`${styles.cowatchCell} ${styles.cowatchCellLast}`}>
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusSuccess}`}>
+                        <IconCheck size={13} stroke={3} />
+                      </span>
+                      <span>All-in-one</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> Separate channel
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Separate channel</span>
+                    </span>
                   </td>
                   <td>
-                    <IconX size={18} className={styles.crossIcon} /> Chat only
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDotIcon} ${styles.statusWarn}`}>
+                        <IconMinus size={13} stroke={3} />
+                      </span>
+                      <span>Chat only</span>
+                    </span>
                   </td>
                 </tr>
               </tbody>
