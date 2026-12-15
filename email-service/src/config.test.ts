@@ -93,25 +93,55 @@ test('eight identities and shared provider bindings validate cleanly', () => {
     BREVO_API_KEY: 'shared-default-key',
     BREVO_API_KEY_SECURITY: 'security-key',
     BREVO_API_KEY_SYSTEM: 'system-key',
-    // rooms shares the default binding intentionally
+    // rooms shares the default binding intentionally (no conflicting BREVO_API_KEY_ROOMS)
     EMAIL_PROFILE_ROOMS_BINDING: 'default',
-    // four optional/inbound identities
-    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
-    EMAIL_BINDING_SUPPORT_PROVIDER: 'resend',
-    RESEND_API_KEY_SUPPORT: 're_support_key',
+    // outbound noreply requires its own provider credentials
     EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@example.com',
     EMAIL_BINDING_NOREPLY_PROVIDER: 'resend',
     RESEND_API_KEY_NOREPLY: 're_noreply_key',
+    // inbound-only identities require NO outbound API keys or provider bindings
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@example.com',
     EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@example.com',
-    EMAIL_BINDING_FEEDBACK_PROVIDER: 'resend',
-    RESEND_API_KEY_FEEDBACK: 're_feedback_key',
     EMAIL_PROFILE_REPORT_SENDER: 'report@example.com',
-    EMAIL_BINDING_REPORT_PROVIDER: 'resend',
-    RESEND_API_KEY_REPORT: 're_report_key',
   });
   assert.equal(sharedAndEight.identities.rooms?.binding, 'default');
+  assert.equal(sharedAndEight.identities.noreply?.outboundCapable, true);
+  assert.equal(sharedAndEight.identities.noreply?.inboundCapable, false);
   assert.equal(sharedAndEight.identities.support?.outboundCapable, false);
   assert.equal(sharedAndEight.identities.support?.inboundCapable, true);
   assert.equal(sharedAndEight.identities.report?.sender, 'report@example.com');
   assert.equal(Object.keys(sharedAndEight.identities).length, 8);
+});
+
+test('shared binding rejects conflicting credentials and accepts matching credentials', () => {
+  assert.throws(() => loadConfig({
+    ...baseEnv,
+    EMAIL_PROVIDER: 'brevo',
+    BREVO_API_KEY: 'key-a',
+    BREVO_API_KEY_ROOMS: 'key-b',
+    BREVO_API_KEY_SECURITY: 'security-key',
+    BREVO_API_KEY_SYSTEM: 'system-key',
+    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+  }), /BREVO_API_KEY_CONFLICT:default/);
+
+  assert.throws(() => loadConfig({
+    ...baseEnv,
+    EMAIL_PROVIDER: 'resend',
+    RESEND_API_KEY: 're_a',
+    RESEND_API_KEY_ROOMS: 're_b',
+    RESEND_API_KEY_SECURITY: 're_sec',
+    RESEND_API_KEY_SYSTEM: 're_sys',
+    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+  }), /RESEND_API_KEY_CONFLICT:default/);
+
+  const matching = loadConfig({
+    ...baseEnv,
+    EMAIL_PROVIDER: 'brevo',
+    BREVO_API_KEY: 'same-shared-key',
+    BREVO_API_KEY_ROOMS: 'same-shared-key',
+    BREVO_API_KEY_SECURITY: 'security-key',
+    BREVO_API_KEY_SYSTEM: 'system-key',
+    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+  });
+  assert.equal(matching.brevoKeys.default, 'same-shared-key');
 });

@@ -46,10 +46,11 @@ The service supports four transactional delivery profiles (`transactional_defaul
 - Keep all four profile bindings distinct and all four sender addresses distinct.
 - For **Brevo** profiles: each `BREVO_API_KEY*` must be present and unique; the service fails startup on a missing or reused key.
 - For **Resend** profiles: each `RESEND_API_KEY_*` must be present for any profile routed to `resend` (`POST https://api.resend.com/emails` with `Idempotency-Key`).
-- For **SMTP** profiles: uses the shared `EMAIL_SMTP_*` transport.
+- For **SMTP** profiles: **SMTP is a single global pooled transport** (`EMAIL_SMTP_*`) shared across all bindings configured for `smtp` (unlike Brevo and Resend, SMTP does not provide per-binding credential isolation).
 - **Identity boundaries:** CoWatch defines eight functional email identities on `cowatch.grkone.in` (using aliases/routing where appropriate rather than separate mailboxes for every address):
-  - **Transactional outbox profiles (4):** `accounts@cowatch.grkone.in` (`transactional_default`), `rooms@cowatch.grkone.in` (`transactional_invitation`), `security@cowatch.grkone.in` (`transactional_security`), and `system@cowatch.grkone.in` (`transactional_system`).
-  - **Non-outbox / operational & inbound identities (4):** `support@cowatch.grkone.in` (customer support), `noreply@cowatch.grkone.in` (unmonitored automated messages), `feedback@cowatch.grkone.in` (product suggestions & user feedback), and `report@cowatch.grkone.in` (abuse reports & conduct complaints).
+  - **Outbound transactional profiles (4):** `accounts@cowatch.grkone.in` (`transactional_default`), `rooms@cowatch.grkone.in` (`transactional_invitation`), `security@cowatch.grkone.in` (`transactional_security`), and `system@cowatch.grkone.in` (`transactional_system`).
+  - **Outbound automated identity (1):** `noreply@cowatch.grkone.in` (`outboundCapable: true`, `inboundCapable: false`) for automated workflows that do not accept replies.
+  - **Inbound-only identities (3):** `support@cowatch.grkone.in`, `feedback@cowatch.grkone.in`, and `report@cowatch.grkone.in` (`outboundCapable: false`, `inboundCapable: true`)—these do not require outbound provider credentials.
 
 The service validates credential presence and profile isolation at startup. It does not prove that a key is valid with the provider or that a sender is verified; confirm those in each provider account and send a controlled delivery test before production traffic.
 

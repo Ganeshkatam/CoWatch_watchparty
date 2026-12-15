@@ -356,6 +356,7 @@ export class EmailProviderRegistry {
 
   getProviderForBinding(binding: string): EmailProvider {
     const providerName = (this.config.bindingProviders[binding] || this.config.defaultProvider).toLowerCase();
+    // SMTP is deliberately a single global pooled transport (EMAIL_SMTP_*), not per-binding isolated.
     const key = providerName === 'smtp' ? 'smtp' : providerName + ':' + binding;
     const existing = this.providers.get(key);
     if (existing) return existing;
@@ -384,6 +385,21 @@ export class EmailProviderRegistry {
     return this.getProviderForBinding(binding);
   }
 
+  getProviderForIdentity(identityId: SenderIdentityId): EmailProvider {
+    const configured = this.config.identities?.[identityId];
+    const spec = SENDER_IDENTITIES[identityId];
+    const outboundCapable = configured ? configured.outboundCapable : spec.outboundCapable;
+    if (!outboundCapable) {
+      throw new EmailProviderError(
+        `Identity "${identityId}" is inbound-only and cannot be used for outbound dispatch`,
+        'INBOUND_ONLY_IDENTITY',
+        false,
+      );
+    }
+    const binding = configured?.binding ?? spec.defaultBinding;
+    return this.getProviderForBinding(binding);
+  }
+
   async close(): Promise<void> {
     await Promise.allSettled(Array.from(this.providers.values(), (provider) => provider.close()));
     this.providers.clear();
@@ -395,6 +411,7 @@ export class EmailProviderRegistry {
     try {
       if (activeIdentities.length > 0) {
         for (const identity of activeIdentities) {
+          if (!identity.outboundCapable) continue;
           unique.add(this.getProviderForBinding(identity.binding));
         }
       } else {

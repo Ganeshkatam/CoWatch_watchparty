@@ -226,3 +226,23 @@ test('shared binding reuses a single cached provider instance across identities'
   assert.equal(getDeliveryProfile('transactional_invitation', config).fromAddress, 'rooms@cowatch.example');
   await registry.close();
 });
+
+test('inbound-only identities cannot be used for outbound dispatch while noreply can', async () => {
+  const config = loadConfig({
+    ...baseEnv,
+    EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.example',
+    EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.example',
+    EMAIL_BINDING_NOREPLY_PROVIDER: 'resend',
+    RESEND_API_KEY_NOREPLY: 're_noreply_key',
+  });
+  const registry = new EmailProviderRegistry(config);
+  assert.throws(
+    () => registry.getProviderForIdentity('support'),
+    { code: 'INBOUND_ONLY_IDENTITY' },
+  );
+  const noreplyProvider = registry.getProviderForIdentity('noreply');
+  assert.equal(noreplyProvider.providerId, 'resend');
+  assert.equal(noreplyProvider.name, 'resend:noreply');
+  await registry.validateConfiguredProviders();
+  await registry.close();
+});

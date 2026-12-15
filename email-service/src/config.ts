@@ -93,7 +93,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
   noreply: {
     id: 'noreply',
     inboundCapable: false,
-    outboundCapable: false,
+    outboundCapable: true,
     defaultBinding: 'noreply',
     bindingEnvVar: 'EMAIL_PROFILE_NOREPLY_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_NOREPLY_SENDER',
@@ -244,10 +244,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   const seenSenders = new Set<string>();
 
   for (const spec of activeIdentities) {
-    const binding = (env[spec.bindingEnvVar] || spec.defaultBinding).trim();
-    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(binding)) {
-      throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_BINDING');
-    }
     const sender = (env[spec.senderEnvVar] || '').trim();
     if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)) {
       const errKey = spec.outboundProfile
@@ -260,6 +256,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     }
     seenSenders.add(sender.toLowerCase());
 
+    const binding = (env[spec.bindingEnvVar] || spec.defaultBinding).trim();
+    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(binding)) {
+      throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_BINDING');
+    }
+
+    // Inbound-only identities (support, feedback, report) do not require outbound provider bindings or keys
+    if (!spec.outboundCapable) {
+      identities[spec.id] = {
+        id: spec.id,
+        sender,
+        binding,
+        outboundCapable: false,
+        inboundCapable: spec.inboundCapable,
+        outboundProfile: spec.outboundProfile,
+        displayNameSuffix: spec.displayNameSuffix,
+      };
+      continue;
+    }
+
     const suffix = binding.toUpperCase();
     const providerName = (env['EMAIL_BINDING_' + suffix + '_PROVIDER'] || provider).toLowerCase();
     if (providerName !== 'smtp' && providerName !== 'brevo' && providerName !== 'resend') {
@@ -271,12 +286,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     }
     bindingProviders[binding] = providerName;
 
-    const brevoKey = (env['BREVO_API_KEY_' + suffix] || env[spec.brevoKeyEnvVar] || '').trim();
-    const resendKey = (env['RESEND_API_KEY_' + suffix] || env[spec.resendKeyEnvVar] || '').trim();
-
-    if (!brevoKeys[binding] && brevoKey) brevoKeys[binding] = brevoKey;
-    if (!resendKeys[binding] && resendKey) resendKeys[binding] = resendKey;
+    const bindingBrevoKey = (env['BREVO_API_KEY_' + suffix] || '').trim();
+    const specBrevoKey = (env[spec.brevoKeyEnvVar] || '').trim();
+    if (bindingBrevoKey && specBrevoKey && bindingBrevoKey !== specBrevoKey) {
+      throw new Error('INVALID_CONFIGURATION:BREVO_API_KEY_CONFLICT:' + binding);
+    }
+    const resolvedBrevoKey = bindingBrevoKey || specBrevoKey;
+    if (brevoKeys[binding] && resolvedBrevoKey && brevoKeys[binding] !== resolvedBrevoKey) {
+      throw new Error('INVALID_CONFIGURATION:BREVO_API_KEY_CONFLICT:' + binding);
+    }
+    if (resolvedBrevoKey) brevoKeys[binding] = resolvedBrevoKey;
     if (brevoKeys[binding] === undefined) brevoKeys[binding] = '';
+
+    const bindingResendKey = (env['RESEND_API_KEY_' + suffix] || '').trim();
+    const specResendKey = (env[spec.resendKeyEnvVar] || '').trim();
+    if (bindingResendKey && specResendKey && bindingResendKey !== specResendKey) {
+      throw new Error('INVALID_CONFIGURATION:RESEND_API_KEY_CONFLICT:' + binding);
+    }
+    const resolvedResendKey = bindingResendKey || specResendKey;
+    if (resendKeys[binding] && resolvedResendKey && resendKeys[binding] !== resolvedResendKey) {
+      throw new Error('INVALID_CONFIGURATION:RESEND_API_KEY_CONFLICT:' + binding);
+    }
+    if (resolvedResendKey) resendKeys[binding] = resolvedResendKey;
     if (resendKeys[binding] === undefined) resendKeys[binding] = '';
 
     if (providerName === 'brevo' && !brevoKeys[binding]) {
@@ -290,7 +321,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
       id: spec.id,
       sender,
       binding,
-      outboundCapable: spec.outboundCapable,
+      outboundCapable: true,
       inboundCapable: spec.inboundCapable,
       outboundProfile: spec.outboundProfile,
       displayNameSuffix: spec.displayNameSuffix,
