@@ -677,8 +677,7 @@ export const TopBar = (props: {
 
   const topBarClasses = [
     styles.topBar,
-    scrollState === "top" ? styles.topBarTop : styles.topBarCompact,
-    scrollState === "up" ? styles.topBarGlass : "",
+    scrollState === "up" ? `${styles.topBarCompact} ${styles.topBarGlass}` : styles.topBarTop,
   ]
     .filter(Boolean)
     .join(" ");
