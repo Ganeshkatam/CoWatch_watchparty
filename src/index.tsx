@@ -222,7 +222,8 @@ class CoWatch extends React.Component {
     displayName: initialDisplayName,
     avatarUrl: initialAvatarUrl,
     userAppearance: initialAppearance,
-    splashMinElapsed: false,
+    splashFadingOut: false,
+    splashDismissed: false,
     setMetadata: (data: any) => {
       this.setState(data);
     },
@@ -254,11 +255,16 @@ class CoWatch extends React.Component {
   private profileChannel: any = null;
   private networkOrBFCacheHandler: ((e?: any) => void) | null = null;
   private splashTimer: ReturnType<typeof setTimeout> | null = null;
+  private splashFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
   componentWillUnmount() {
     if (this.splashTimer) {
       clearTimeout(this.splashTimer);
       this.splashTimer = null;
+    }
+    if (this.splashFadeTimer) {
+      clearTimeout(this.splashFadeTimer);
+      this.splashFadeTimer = null;
     }
     if (this.authTimeout) {
       clearTimeout(this.authTimeout);
@@ -275,15 +281,22 @@ class CoWatch extends React.Component {
   }
 
   async componentDidMount() {
-    // Keep the brand loading screen visible for at least 2 seconds from initial page load
+    // Keep the brand loading screen visible for at least 2 seconds, then fade out smoothly
+    const startSplashFadeOut = () => {
+      this.setState({ splashFadingOut: true });
+      this.splashFadeTimer = setTimeout(() => {
+        this.splashFadeTimer = null;
+        this.setState({ splashDismissed: true });
+      }, 450);
+    };
     const elapsedMs = typeof performance !== "undefined" ? performance.now() : 0;
     const remainingSplashMs = Math.max(0, Math.min(2000, Math.ceil(2000 - elapsedMs)));
     if (remainingSplashMs === 0) {
-      this.setState({ splashMinElapsed: true });
+      startSplashFadeOut();
     } else {
       this.splashTimer = setTimeout(() => {
         this.splashTimer = null;
-        this.setState({ splashMinElapsed: true });
+        startSplashFadeOut();
       }, remainingSplashMs);
     }
 
@@ -589,10 +602,8 @@ class CoWatch extends React.Component {
         onAppearanceChange={this.handleAppearanceChange}
       >
         <ThemeConsumer>
-          {(resolvedColorScheme) =>
-            !this.state.splashMinElapsed ? (
-              <BrandLoader />
-            ) : (
+          {(resolvedColorScheme) => (
+            <>
             <MantineProvider theme={theme} defaultColorScheme="light" forceColorScheme={resolvedColorScheme}>
               <Notifications position="top-right" limit={5} />
               <MetadataContext.Provider value={this.state}>
@@ -799,8 +810,11 @@ class CoWatch extends React.Component {
                 </AuthContext.Provider>
               </MetadataContext.Provider>
             </MantineProvider>
-            )
-          }
+            {!this.state.splashDismissed && (
+              <BrandLoader exiting={this.state.splashFadingOut} />
+            )}
+            </>
+          )}
         </ThemeConsumer>
       </ThemeProvider>
       // </React.StrictMode>

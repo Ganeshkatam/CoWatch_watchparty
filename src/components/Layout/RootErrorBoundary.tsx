@@ -6,15 +6,24 @@ import { isChunkLoadError, hasChunkReloadAttempted, triggerChunkReload } from ".
 export function BrandLoader({
   message,
   fullScreen = true,
+  exiting = false,
 }: {
   message?: string;
   fullScreen?: boolean;
+  exiting?: boolean;
 }) {
   return (
     <div
-      className={fullScreen ? "cw-brand-loader" : "cw-brand-loader cw-brand-loader--inline"}
+      className={[
+        "cw-brand-loader",
+        fullScreen ? "" : "cw-brand-loader--inline",
+        exiting ? "cw-brand-loader--exiting" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       role="status"
       aria-live="polite"
+      aria-hidden={exiting || undefined}
       aria-label={message || "Loading CoWatch"}
     >
       <svg
