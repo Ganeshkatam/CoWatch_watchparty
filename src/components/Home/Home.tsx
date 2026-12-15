@@ -33,6 +33,8 @@ import {
   IconInfoCircle,
   IconPlayerPlay,
   IconBolt,
+  IconCloudOff,
+  IconShieldCheck,
 } from "@tabler/icons-react";
 import styles from "./Home.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -925,7 +927,175 @@ export const Home: React.FC = () => {
         </Container>
       </section>
 
-      {/* 8. Bottom Final Call to Action */}
+      {/* 8. Use Cases & Security/Privacy Sections */}
+      <section className={styles.quietSection} aria-labelledby="use-cases-heading">
+        <Container size="xl">
+          <div className={styles.useCasesLayout}>
+            <div className={styles.useCasesLead}>
+              <span className={styles.eyebrowLabel}>USE CASES</span>
+              <Title id="use-cases-heading" order={2} className={styles.useCasesTitle}>
+                Watch Together in{" "}
+                <span className={styles.sharedTitleAccent}>Your Own Way</span>
+              </Title>
+              <span className={styles.capabilitiesUnderline} aria-hidden="true" />
+              <Text className={styles.useCasesSubtitle}>
+                Different moments, same shared experience. CoWatch fits the way you watch.
+              </Text>
+            </div>
+
+            <div className={styles.useCasesGrid}>
+              <div className={`${styles.useCaseCard} ${styles.useCaseViolet}`}>
+                <div className={styles.useCaseArt} aria-hidden="true">
+                  <svg viewBox="0 0 80 72" width="68" height="60" fill="none">
+                    <ellipse cx="40" cy="20" rx="18" ry="10" fill="#FEF08A" />
+                    <circle cx="30" cy="18" r="7" fill="#FDE047" />
+                    <circle cx="40" cy="14" r="8" fill="#FEF9C3" />
+                    <circle cx="50" cy="18" r="7" fill="#FDE047" />
+                    <path d="M22 24H58L52 62C51.6 64.5 49.5 66 47 66H33C30.5 66 28.4 64.5 28 62L22 24Z" fill="#EF4444" />
+                    <path d="M30 24H37L36 66H33L30 24Z" fill="#FFFBEB" />
+                    <path d="M43 24H50L47 66H44L43 24Z" fill="#FFFBEB" />
+                  </svg>
+                </div>
+                <h3 className={styles.useCaseTitle}>Movie Nights</h3>
+                <p className={styles.useCaseText}>
+                  Watch your favorite movies together with friends.
+                </p>
+              </div>
+
+              <div className={`${styles.useCaseCard} ${styles.useCaseTeal}`}>
+                <div className={styles.useCaseArt} aria-hidden="true">
+                  <svg viewBox="0 0 80 72" width="68" height="60" fill="none">
+                    <g transform="rotate(-10 24 22)">
+                      <rect x="16" y="14" width="48" height="11" rx="3" fill="#334155" />
+                      <path d="M22 14L27 25M34 14L39 25M46 14L51 25" stroke="#E2E8F0" strokeWidth="3.5" />
+                    </g>
+                    <rect x="16" y="25" width="48" height="36" rx="7" fill="#1E293B" />
+                    <path d="M35 36.5L47 43L35 49.5V36.5Z" fill="#F8FAFC" />
+                  </svg>
+                </div>
+                <h3 className={styles.useCaseTitle}>Binge Shows</h3>
+                <p className={styles.useCaseText}>
+                  Catch up on series, episodes, or entire seasons.
+                </p>
+              </div>
+
+              <div className={`${styles.useCaseCard} ${styles.useCaseAmber}`}>
+                <div className={styles.useCaseArt} aria-hidden="true">
+                  <svg viewBox="0 0 80 72" width="68" height="60" fill="none">
+                    <circle cx="22" cy="30" r="8" fill="#FDBA74" />
+                    <path d="M11 54C11 46.8 15.9 42 22 42C28.1 42 33 46.8 33 54H11Z" fill="#FB923C" />
+                    <circle cx="58" cy="30" r="8" fill="#FDBA74" />
+                    <path d="M47 54C47 46.8 51.9 42 58 42C64.1 42 69 46.8 69 54H47Z" fill="#FB923C" />
+                    <circle cx="40" cy="26" r="10" fill="#8B5CF6" />
+                    <path d="M25 56C25 46.6 31.7 40 40 40C48.3 40 55 46.6 55 56H25Z" fill="#6D28D9" />
+                    <path d="M34 11L32 6M40 10V4M46 11L48 6" stroke="#F97316" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </div>
+                <h3 className={styles.useCaseTitle}>Remote Friends</h3>
+                <p className={styles.useCaseText}>
+                  Stay connected and watch together, no matter the distance.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.sectionHairline} aria-hidden="true" />
+
+          <div className={styles.securityLayout} aria-labelledby="security-heading">
+            <div className={styles.securityArtWrap} aria-hidden="true">
+              <svg viewBox="0 0 160 160" width="136" height="136" fill="none">
+                <defs>
+                  <linearGradient id="cw-shield-grad" x1="28" y1="20" x2="132" y2="144" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#A78BFA" />
+                    <stop offset="55%" stopColor="#7C3AED" />
+                    <stop offset="100%" stopColor="#4C1D95" />
+                  </linearGradient>
+                </defs>
+                <ellipse
+                  cx="80"
+                  cy="84"
+                  rx="68"
+                  ry="24"
+                  transform="rotate(-18 80 84)"
+                  stroke="#8B5CF6"
+                  strokeOpacity="0.45"
+                  strokeWidth="2.5"
+                />
+                <path
+                  d="M80 22L126 40V78C126 108 106.5 130.5 80 140C53.5 130.5 34 108 34 78V40L80 22Z"
+                  fill="url(#cw-shield-grad)"
+                  stroke="#DDD6FE"
+                  strokeOpacity="0.45"
+                  strokeWidth="2"
+                />
+                <rect x="61" y="72" width="38" height="30" rx="7" fill="#FFFFFF" />
+                <path
+                  d="M69 72V64C69 57.9 73.9 53 80 53C86.1 53 91 57.9 91 64V72"
+                  stroke="#FFFFFF"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                />
+                <circle cx="80" cy="85" r="4" fill="#6D28D9" />
+                <rect x="78.5" y="86" width="3" height="8" rx="1.5" fill="#6D28D9" />
+              </svg>
+            </div>
+
+            <div className={styles.securityContent}>
+              <span className={styles.eyebrowLabel}>SECURITY &amp; PRIVACY</span>
+              <Title id="security-heading" order={2} className={styles.securityTitle}>
+                Your Watch Parties, Your Control
+              </Title>
+              <Text className={styles.securitySubtitle}>
+                A private, secure, and flexible space to watch together.
+              </Text>
+
+              <div className={styles.securityGrid}>
+                <div className={styles.securityItem}>
+                  <span className={styles.securityItemIcon}>
+                    <IconLock size={19} stroke={2} />
+                  </span>
+                  <h3 className={styles.securityItemTitle}>Private Rooms</h3>
+                  <p className={styles.securityItemText}>
+                    Create invite-only rooms with a passcode.
+                  </p>
+                </div>
+
+                <div className={styles.securityItem}>
+                  <span className={styles.securityItemIcon}>
+                    <IconUsers size={19} stroke={2} />
+                  </span>
+                  <h3 className={styles.securityItemTitle}>Room Controls</h3>
+                  <p className={styles.securityItemText}>
+                    Manage who can join, watch, and interact.
+                  </p>
+                </div>
+
+                <div className={styles.securityItem}>
+                  <span className={styles.securityItemIcon}>
+                    <IconCloudOff size={19} stroke={2} />
+                  </span>
+                  <h3 className={styles.securityItemTitle}>No Media Storage</h3>
+                  <p className={styles.securityItemText}>
+                    Your media stays with you, not on our servers.
+                  </p>
+                </div>
+
+                <div className={styles.securityItem}>
+                  <span className={styles.securityItemIcon}>
+                    <IconShieldCheck size={19} stroke={2} />
+                  </span>
+                  <h3 className={styles.securityItemTitle}>Privacy First</h3>
+                  <p className={styles.securityItemText}>
+                    Designed to keep your watching private.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* 9. Bottom Final Call to Action */}
       <section className={styles.finalCtaSection} aria-label="Call to action">
         <div className={styles.finalCtaBanner}>
           <div className={styles.finalCtaLeft}>
