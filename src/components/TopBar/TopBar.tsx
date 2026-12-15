@@ -843,7 +843,7 @@ export const TopBar = (props: {
                 opened={dropdownOpened}
                 onClick={() => setDropdownOpened((o) => !o)}
                 size="sm"
-                color="var(--text-primary)"
+                color={isOverDarkHero ? "#ffffff" : "var(--text-primary)"}
                 aria-label="Toggle navigation menu"
                 aria-expanded={dropdownOpened}
                 aria-haspopup="menu"
@@ -871,7 +871,7 @@ export const TopBar = (props: {
               opened={drawerOpened}
               onClick={() => setDrawerOpened((o) => !o)}
               size="sm"
-              color="var(--text-primary)"
+              color={isOverDarkHero ? "#ffffff" : "var(--text-primary)"}
               aria-label="Toggle navigation menu"
               className={styles.hamburger}
             />

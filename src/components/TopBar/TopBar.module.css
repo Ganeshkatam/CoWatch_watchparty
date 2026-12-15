@@ -171,22 +171,25 @@
   background: transparent;
 }
 
-.topBarHeroLightText :global(.cowatch-brand-logo) {
+.topBar.topBarHeroLightText :global(.cowatch-brand-logo) {
   filter: brightness(0) invert(1);
 }
 
-.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive) {
-  color: rgba(255, 255, 255, 0.9);
+.topBar.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive) {
+  color: rgba(255, 255, 255, 0.92);
 }
 
-.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive):hover {
+.topBar.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive):hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.14);
 }
 
-.topBarHeroLightText .actionsGroup > button,
-.topBarHeroLightText .actionsGroup :global(button[aria-label]) {
-  color: rgba(255, 255, 255, 0.92);
+.topBar.topBarHeroLightText .actionsGroup > button,
+.topBar.topBarHeroLightText .actionsGroup :global(button[aria-label]),
+.topBar.topBarHeroLightText .menuContainer button,
+.topBar.topBarHeroLightText .hamburger {
+  color: rgba(255, 255, 255, 0.94);
+  --burger-color: #ffffff;
 }
 
 .navActiveIndicator {
