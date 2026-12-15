@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
+import { IconAlertTriangle, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { updateDetector } from "../../utils/updateDetector";
 import { shouldPromptUser } from "../../utils/updatePolicy";
 import type { UpdateCheckResult } from "../../utils/appVersion";
@@ -50,16 +50,39 @@ export const UpdatePrompt: React.FC = () => {
       if (updateStatus.state === "recommended") {
         notifications.show({
           id: UPDATE_NOTIFICATION_ID,
-          title: "Update Available",
+          title: (
+            <Group gap={10} wrap="nowrap">
+              <img
+                src="/update_rocket.png"
+                alt=""
+                width={44}
+                height={44}
+                style={{
+                  borderRadius: 10,
+                  background: "linear-gradient(135deg, #24124d 0%, #4c1d95 100%)",
+                  padding: 4,
+                  flexShrink: 0,
+                  objectFit: "contain",
+                }}
+              />
+              <Stack gap={2}>
+                <Badge size="xs" variant="light" color="violet" w="fit-content">
+                  New Update
+                </Badge>
+                <Text fw={700} size="sm" lh={1.2}>
+                  A New Version Is Available
+                </Text>
+              </Stack>
+            </Group>
+          ),
           message: (
-            <Stack gap={10} mt={4}>
+            <Stack gap={10} mt={6}>
               <Text size="xs" c="dimmed">
-                A new version of CoWatch is available. Update now to get the latest features and improvements.
+                Get the latest features, performance improvements, and fixes.
               </Text>
               <Group justify="flex-end" gap={8}>
                 <Button
-                  variant="subtle"
-                  color="gray"
+                  variant="default"
                   size="compact-xs"
                   onClick={() => {
                     if (latestBuildId) {
@@ -74,7 +97,7 @@ export const UpdatePrompt: React.FC = () => {
                   variant="filled"
                   color="violet"
                   size="compact-xs"
-                  leftSection={<IconRefresh size={12} />}
+                  leftSection={<IconDownload size={12} />}
                   onClick={() => {
                     window.location.reload();
                   }}
