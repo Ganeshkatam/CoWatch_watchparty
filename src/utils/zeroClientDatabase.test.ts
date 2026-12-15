@@ -2,8 +2,13 @@
  * Zero Client Database Invariant Enforcement Test (AUD-010 / Phase F)
  *
  * Uses the TypeScript compiler AST (plus runtime proxy checks) to verify that
- * the client application (src/) has ZERO direct database access via PostgREST.
- * All data access must pass through authoritative CoWatch server REST / Socket.IO APIs.
+ * the client application (src/) has ZERO direct database access via PostgREST,
+ * direct DB SDKs, connection strings, or direct browser Storage SDK calls.
+ * All data & storage orchestration must pass through authoritative CoWatch Express APIs.
+ *
+ * Permitted on frontend:
+ * - supabase.auth (identity/session tokens only, pending Phase 2 Auth migration)
+ * - supabase.channel / supabase.removeChannel (Realtime preference sync only)
  *
  * Note: Client-side guards and static lints are developer ergonomics and CI gates;
  * Supabase RLS policies and CoWatch server route authorization are the security boundary.
@@ -22,7 +27,7 @@ export interface Violation {
   rule: string;
 }
 
-const FORBIDDEN_CLIENT_MEMBERS = new Set(["from", "rpc", "schema"]);
+const FORBIDDEN_CLIENT_MEMBERS = new Set(["from", "rpc", "schema", "storage"]);
 const FORBIDDEN_TABLE_NAMES = new Set([
   "profiles",
   "public_profiles",
@@ -38,6 +43,18 @@ const FORBIDDEN_TABLE_NAMES = new Set([
   "subscriptions",
   "audit_logs",
 ]);
+const FORBIDDEN_DB_PACKAGES = new Set([
+  "pg",
+  "postgres",
+  "@neondatabase/serverless",
+  "prisma",
+  "@prisma/client",
+  "drizzle-orm",
+  "kysely",
+  "mysql2",
+  "sqlite3",
+  "better-sqlite3",
+]);
 
 function getLineText(sourceFile: ts.SourceFile, pos: number): { line: number; text: string } {
   const { line } = sourceFile.getLineAndCharacterOfPosition(pos);
@@ -48,6 +65,16 @@ function getLineText(sourceFile: ts.SourceFile, pos: number): { line: number; te
 function getStringLiteralValue(node: ts.Expression): string | null {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     return node.text;
+  }
+  return null;
+}
+
+function getTemplateOrStringText(node: ts.Node): string | null {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  if (ts.isTemplateExpression(node)) {
+    return [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("");
   }
   return null;
 }
@@ -69,10 +96,18 @@ export function scanSourceText(relativePath: string, sourceText: string): Violat
     violations.push({ file: normalizedPath, line, content: text, rule });
   };
 
-  // Pass 1: Collect imported aliases for supabase client and @supabase/supabase-js createClient
+  // Pass 1: Collect imported aliases and forbid DB SDK imports
   for (const stmt of sourceFile.statements) {
     if (!ts.isImportDeclaration(stmt) || !stmt.importClause) continue;
     const moduleSpecifier = getStringLiteralValue(stmt.moduleSpecifier) ?? "";
+
+    if (FORBIDDEN_DB_PACKAGES.has(moduleSpecifier)) {
+      pushViolation(
+        stmt.getStart(sourceFile),
+        `Database SDK import "${moduleSpecifier}" is strictly forbidden in client code.`,
+      );
+    }
+
     const namedBindings = stmt.importClause.namedBindings;
     if (!namedBindings || !ts.isNamedImports(namedBindings)) continue;
 
@@ -108,7 +143,7 @@ export function scanSourceText(relativePath: string, sourceText: string): Violat
   };
   collectAliases(sourceFile);
 
-  // Pass 2: AST traversal for forbidden DB calls, destructuring, computed access, and secondary clients
+  // Pass 2: AST traversal for forbidden DB calls, Storage SDK, PostgREST, secrets, and dynamic bypasses
   const visit = (node: ts.Node) => {
     // 1. Secondary createClient(...) outside supabaseClient.ts
     if (!isSupabaseClientModule && ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
@@ -120,12 +155,12 @@ export function scanSourceText(relativePath: string, sourceText: string): Violat
       }
     }
 
-    // 2. Direct or computed property access on any supabase client alias: sb.from / sb["from"]
+    // 2. Direct or computed property access on any supabase client alias: sb.from / sb["from"] / sb.storage
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       if (supabaseClientAliases.has(node.expression.text) && FORBIDDEN_CLIENT_MEMBERS.has(node.name.text)) {
         pushViolation(
           node.getStart(sourceFile),
-          `Direct Supabase database access (${node.expression.text}.${node.name.text}) is strictly forbidden in client code.`,
+          `Direct Supabase ${node.name.text} access (${node.expression.text}.${node.name.text}) is strictly forbidden in client code.`,
         );
       }
     }
@@ -135,12 +170,32 @@ export function scanSourceText(relativePath: string, sourceText: string): Violat
       if (supabaseClientAliases.has(node.expression.text) && member && FORBIDDEN_CLIENT_MEMBERS.has(member)) {
         pushViolation(
           node.getStart(sourceFile),
-          `Computed Supabase database access (${node.expression.text}["${member}"]) is strictly forbidden in client code.`,
+          `Computed Supabase ${member} access (${node.expression.text}["${member}"]) is strictly forbidden in client code.`,
         );
       }
     }
 
-    // 3. Object destructuring on a supabase client alias: const { from } = supabase;
+    // 3. Dynamic Reflect.get(supabase, "from" | "rpc" | "schema" | "storage")
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Reflect" &&
+      node.expression.name.text === "get" &&
+      node.arguments.length >= 2 &&
+      ts.isIdentifier(node.arguments[0]) &&
+      supabaseClientAliases.has(node.arguments[0].text)
+    ) {
+      const member = getStringLiteralValue(node.arguments[1]);
+      if (member && FORBIDDEN_CLIENT_MEMBERS.has(member)) {
+        pushViolation(
+          node.getStart(sourceFile),
+          `Dynamic Reflect.get(${node.arguments[0].text}, "${member}") bypass is strictly forbidden in client code.`,
+        );
+      }
+    }
+
+    // 4. Object destructuring on a supabase client alias: const { from } = supabase;
     if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer &&
         ts.isIdentifier(node.initializer) && supabaseClientAliases.has(node.initializer.text)) {
       for (const el of node.name.elements) {
@@ -150,25 +205,54 @@ export function scanSourceText(relativePath: string, sourceText: string): Violat
         if (propName && FORBIDDEN_CLIENT_MEMBERS.has(propName)) {
           pushViolation(
             el.getStart(sourceFile),
-            `Destructuring forbidden database method "${propName}" from Supabase client is strictly forbidden.`,
+            `Destructuring forbidden Supabase member "${propName}" from client is strictly forbidden.`,
           );
         }
       }
     }
 
-    // 4. Direct table name literals passed to .from("table") (excluding .storage.from(...))
+    // 5. Direct table name literals passed to .from("table")
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "from" && node.arguments.length > 0) {
-      const receiverText = node.expression.expression.getText(sourceFile);
-      if (!receiverText.endsWith("storage")) {
-        const arg = getStringLiteralValue(node.arguments[0]);
-        if (arg && FORBIDDEN_TABLE_NAMES.has(arg)) {
-          pushViolation(
-            node.getStart(sourceFile),
-            `Direct database table reference .from('${arg}') is strictly forbidden in client application code.`,
-          );
-        }
+      const arg = getStringLiteralValue(node.arguments[0]);
+      if (arg && FORBIDDEN_TABLE_NAMES.has(arg)) {
+        pushViolation(
+          node.getStart(sourceFile),
+          `Direct database table reference .from('${arg}') is strictly forbidden in client application code.`,
+        );
       }
+    }
+
+    // 6. Direct PostgREST URLs (/rest/v1), DB connection strings, or server-only env keys in string/template literals
+    const literalText = getTemplateOrStringText(node);
+    if (literalText !== null) {
+      if (/\/rest\/v1(?:\/|$|\?)/i.test(literalText)) {
+        pushViolation(
+          node.getStart(sourceFile),
+          "Direct PostgREST HTTP endpoint (/rest/v1) is strictly forbidden in client code.",
+        );
+      }
+      if (/postgres(?:ql)?:\/\//i.test(literalText)) {
+        pushViolation(
+          node.getStart(sourceFile),
+          "Database connection string literal (postgres:// / postgresql://) is strictly forbidden in client code.",
+        );
+      }
+      if (/\b(?:DATABASE_URL|SUPABASE_SECRET_KEY)\b/.test(literalText)) {
+        pushViolation(
+          node.getStart(sourceFile),
+          "Server-only database/service-role env key reference is strictly forbidden in client code.",
+        );
+      }
+    }
+
+    // 7. Direct env property access to DATABASE_URL / SUPABASE_SECRET_KEY
+    if (ts.isPropertyAccessExpression(node) &&
+        (node.name.text === "DATABASE_URL" || node.name.text === "SUPABASE_SECRET_KEY")) {
+      pushViolation(
+        node.getStart(sourceFile),
+        `Server-only credential access (${node.name.text}) is strictly forbidden in client code.`,
+      );
     }
 
     ts.forEachChild(node, visit);
@@ -224,39 +308,56 @@ if (!result.passed) {
   }
   process.exit(1);
 }
-console.log("PASS [AST Audit]: Zero PostgREST database calls detected across client source (src/)");
+console.log("PASS [AST Audit]: Zero PostgREST, Storage SDK, DB SDK, or connection-string violations in src/");
 
 // 2. Negative & Positive AST Fixture Tests
-const aliasedViolations = scanSourceText(
-  "src/fixture.ts",
-  `import { supabase as sb } from "./supabaseClient"; const alias = sb; alias.from("rooms");`,
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { supabase as sb } from "./supabaseClient"; const alias = sb; alias.from("rooms");`).length >= 1,
+  "AST scanner must catch aliased supabase.from()",
 );
-assert.ok(aliasedViolations.length >= 1, "AST scanner must catch aliased supabase.from()");
-
-const destructuredViolations = scanSourceText(
-  "src/fixture.ts",
-  `import { supabase } from "./supabaseClient"; const { rpc } = supabase;`,
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { supabase } from "./supabaseClient"; const { rpc } = supabase;`).length >= 1,
+  "AST scanner must catch destructured rpc",
 );
-assert.ok(destructuredViolations.length >= 1, "AST scanner must catch destructured rpc");
-
-const computedViolations = scanSourceText(
-  "src/fixture.ts",
-  `import { supabase } from "./supabaseClient"; supabase["schema"]("public");`,
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { supabase } from "./supabaseClient"; supabase["schema"]("public");`).length >= 1,
+  "AST scanner must catch computed ['schema'] access",
 );
-assert.ok(computedViolations.length >= 1, "AST scanner must catch computed ['schema'] access");
-
-const secondaryClientViolations = scanSourceText(
-  "src/fixture.ts",
-  `import { createClient } from "@supabase/supabase-js"; createClient("https://x.supabase.co", "key");`,
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { supabase } from "./supabaseClient"; Reflect.get(supabase, "from");`).length >= 1,
+  "AST scanner must catch Reflect.get dynamic bypass",
 );
-assert.ok(secondaryClientViolations.length >= 1, "AST scanner must catch secondary createClient() calls");
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { supabase } from "./supabaseClient"; supabase.storage.from("avatars");`).length >= 1,
+  "AST scanner must catch direct supabase.storage usage post-Phase 1",
+);
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { createClient } from "@supabase/supabase-js"; createClient("https://x.supabase.co", "key");`).length >= 1,
+  "AST scanner must catch secondary createClient() calls",
+);
+assert.ok(
+  scanSourceText("src/fixture.ts", `import { Pool } from "pg";`).length >= 1,
+  "AST scanner must catch database SDK imports",
+);
+assert.ok(
+  scanSourceText("src/fixture.ts", "const url = `${baseUrl}/rest/v1/profiles`;").length >= 1,
+  "AST scanner must catch direct PostgREST /rest/v1 URLs",
+);
+assert.ok(
+  scanSourceText("src/fixture.ts", `const dsn = "postgresql://user:pass@localhost:5432/db";`).length >= 1,
+  "AST scanner must catch database connection strings",
+);
+assert.ok(
+  scanSourceText("src/fixture.ts", `const k = import.meta.env.DATABASE_URL;`).length >= 1,
+  "AST scanner must catch server-only DB env keys",
+);
 
 const permittedViolations = scanSourceText(
   "src/fixture.ts",
-  `import { supabase } from "./supabaseClient"; supabase.auth.getSession(); supabase.storage.from("avatars");`,
+  `import { supabase } from "./supabaseClient"; supabase.auth.getSession(); supabase.channel("public:profiles:1").subscribe(); Array.from([1, 2]);`,
 );
-assert.strictEqual(permittedViolations.length, 0, "Permitted Auth and Storage calls must pass");
-console.log("PASS [AST Fixtures]: Aliased, destructured, computed, and secondary-client bypasses caught");
+assert.strictEqual(permittedViolations.length, 0, "Permitted Auth, Realtime, and Array.from calls must pass");
+console.log("PASS [AST Fixtures]: All bypass, PostgREST, DB SDK, Storage SDK, and connection-string fixtures caught");
 
 // 3. Runtime Proxy & Global Isolation Verification
 assert.strictEqual(
@@ -281,8 +382,7 @@ for (const method of ["from", "rpc", "schema"] as const) {
 console.log("PASS [Runtime Guard]: from, rpc, and schema blocked even on property access/destructuring");
 
 assert.ok(supabase.auth, "supabase.auth must remain accessible for session tokens");
-assert.ok(supabase.storage, "supabase.storage must remain accessible for file uploads");
-console.log("PASS [Permitted Channels]: supabase.auth and supabase.storage accessible without DB leakage");
+console.log("PASS [Permitted Channels]: supabase.auth accessible without DB leakage");
 
 console.log("\nALL ZERO CLIENT DATABASE INVARIANT TESTS PASSED WITH ZERO FAILURES.\n");
 process.exit(0);
