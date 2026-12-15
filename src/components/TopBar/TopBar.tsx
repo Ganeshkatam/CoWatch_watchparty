@@ -675,9 +675,15 @@ export const TopBar = (props: {
     };
   }, [dropdownOpened]);
 
+  const isHeroOverlayRoute =
+    !props.roomTitle &&
+    !props.roomDescription &&
+    (location.pathname === "/" || location.pathname === "/join");
+
   const topBarClasses = [
     styles.topBar,
-    scrollState === "up" ? `${styles.topBarCompact} ${styles.topBarGlass}` : styles.topBarTop,
+    isHeroOverlayRoute ? styles.topBarOverlay : "",
+    scrollState === "up" ? styles.topBarGlass : styles.topBarTop,
   ]
     .filter(Boolean)
     .join(" ");

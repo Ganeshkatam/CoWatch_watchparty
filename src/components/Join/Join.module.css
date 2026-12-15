@@ -18,7 +18,7 @@
   z-index: 1;
   flex: 1;
   width: 100%;
-  padding: clamp(24px, 4.5dvh, 52px) clamp(16px, 3vw, 48px) clamp(36px, 5dvh, 56px);
+  padding: calc(64px + clamp(24px, 4.5dvh, 52px)) clamp(16px, 3vw, 48px) clamp(36px, 5dvh, 56px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

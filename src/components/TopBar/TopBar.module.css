@@ -32,6 +32,10 @@
   max-width: 100%;
 }
 
+.topBarOverlay {
+  margin-bottom: -64px;
+}
+
 .topBarTop {
   background: transparent;
   backdrop-filter: none;
@@ -40,19 +44,18 @@
   box-shadow: none;
 }
 
-.topBarCompact {
-  height: 56px;
-  min-height: 56px;
-  max-height: 56px;
-  padding-block: 6px;
-}
-
 .topBarGlass {
   background: var(--glass-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom-color: var(--border-subtle);
   box-shadow: var(--shadow-sm);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topBarGlass {
+    background: var(--bg-surface);
+  }
 }
 
 .brandGroup {
@@ -552,6 +555,10 @@
     height: 56px;
     min-height: 56px;
     max-height: 56px;
+  }
+
+  .topBarOverlay {
+    margin-bottom: -56px;
   }
 
   .desktopButtons {
