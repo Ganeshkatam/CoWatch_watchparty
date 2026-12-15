@@ -629,6 +629,7 @@ html[data-color-scheme="dark"] {
 }
 
 .cw-brand-loader {
+  box-sizing: border-box;
   position: relative;
   width: 100%;
   min-height: 100vh;
