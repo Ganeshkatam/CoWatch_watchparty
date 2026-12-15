@@ -1,5 +1,6 @@
 /* Join Room — Centered Wave Hub (Theme-Aware) */
 .page {
+  width: 100%;
   min-height: calc(100vh - 72px);
   min-height: calc(100dvh - 72px);
   display: flex;
@@ -17,14 +18,15 @@
   z-index: 1;
   flex: 1;
   width: 100%;
-  padding: clamp(28px, 5dvh, 56px) clamp(16px, 3dvw, 32px) clamp(40px, 6dvh, 64px);
+  padding: clamp(24px, 4.5dvh, 52px) clamp(16px, 3vw, 48px) clamp(36px, 5dvh, 56px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
 
 .hubContainer {
-  width: min(1140px, 100%);
+  width: 100%;
+  max-width: 1520px;
   margin-inline: auto;
   flex: 1;
   display: flex;
@@ -57,8 +59,10 @@
 
 .heroWaves {
   position: absolute;
-  inset: -40px -120px;
-  width: calc(100% + 240px);
+  top: -40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
   height: calc(100% + 80px);
   pointer-events: none;
   z-index: 0;
