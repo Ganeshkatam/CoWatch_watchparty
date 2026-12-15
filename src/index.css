@@ -630,10 +630,12 @@ html[data-color-scheme="dark"] {
 
 .cw-brand-loader {
   box-sizing: border-box;
-  position: relative;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
   width: 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   display: flex;
   align-items: center;
@@ -646,7 +648,12 @@ html[data-color-scheme="dark"] {
 }
 
 .cw-brand-loader--inline {
-  min-height: 70vh;
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  height: auto;
+  min-height: calc(100vh - 72px);
+  min-height: calc(100dvh - 72px);
   border-radius: var(--radius-lg);
 }
 
