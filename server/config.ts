@@ -1,15 +1,15 @@
 import { loadEnvFile } from "node:process";
 import fs from "node:fs";
 
-if (fs.existsSync(".env")) {
+if (fs.existsSync("server/.env")) {
   try {
-    loadEnvFile(".env");
+    loadEnvFile("server/.env");
   } catch (e) {
     // ignore
   }
-} else if (fs.existsSync("server/.env")) {
+} else if (fs.existsSync(".env")) {
   try {
-    loadEnvFile("server/.env");
+    loadEnvFile(".env");
   } catch (e) {
     // ignore
   }
