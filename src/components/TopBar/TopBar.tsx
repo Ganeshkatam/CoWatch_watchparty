@@ -22,6 +22,7 @@ import {
   IconHelpCircle,
   IconInfoCircle,
   IconUser,
+  IconSquarePlus,
 } from "@tabler/icons-react";
 import { useAppearance } from "../../theme/ThemeProvider";
 import { TopBarSearch } from "./TopBarSearch";
@@ -719,7 +720,8 @@ export const TopBar = (props: {
             className={`${styles.middleNavLink} ${location.pathname === "/" ? styles.middleNavLinkActive : ""
               }`}
           >
-            Home
+            <IconHome size={16} stroke={2} aria-hidden="true" />
+            <span>Home</span>
           </Link>
           {!props.hideMyRooms && context.user && (
             <Link
@@ -728,7 +730,8 @@ export const TopBar = (props: {
               className={`${styles.middleNavLink} ${location.pathname === "/myrooms" ? styles.middleNavLinkActive : ""
                 }`}
             >
-              My rooms
+              <IconDeviceTv size={16} stroke={2} aria-hidden="true" />
+              <span>My rooms</span>
             </Link>
           )}
           {!props.hideNewRoom && (
@@ -738,7 +741,8 @@ export const TopBar = (props: {
               className={`${styles.middleNavLink} ${location.pathname === "/create" ? styles.middleNavLinkActive : ""
                 }`}
             >
-              Create
+              <IconSquarePlus size={16} stroke={2} aria-hidden="true" />
+              <span>Create</span>
             </Link>
           )}
           {!props.hideJoinRoom && (
@@ -750,7 +754,8 @@ export const TopBar = (props: {
                 : ""
                 }`}
             >
-              Join
+              <IconUsers size={16} stroke={2} aria-hidden="true" />
+              <span>Join</span>
             </Link>
           )}
           {!context.user && (
@@ -763,7 +768,8 @@ export const TopBar = (props: {
                   : ""
                   }`}
               >
-                About
+                <IconInfoCircle size={16} stroke={2} aria-hidden="true" />
+                <span>About</span>
               </Link>
               <Link
                 to="/creator"
@@ -773,7 +779,8 @@ export const TopBar = (props: {
                   : ""
                   }`}
               >
-                Creator
+                <IconUser size={16} stroke={2} aria-hidden="true" />
+                <span>Creator</span>
               </Link>
             </>
           )}
