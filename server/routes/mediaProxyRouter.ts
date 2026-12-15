@@ -67,6 +67,7 @@ export function createMediaProxyRouter(options: MediaProxyRouterOptions = {}): R
         let repl = rewriteHlsManifest(resp.data.toString("utf-8"), host);
         // Mark this as a VOD
         repl += "#EXT-X-ENDLIST";
+        res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
         res.send(repl);
       } else if (pathname.endsWith(".m3u8")) {
         // Stream
@@ -74,6 +75,7 @@ export function createMediaProxyRouter(options: MediaProxyRouterOptions = {}): R
           timeoutMs: 8000,
           maxBytes: 2 * 1024 * 1024,
         });
+        res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
         res.send(rewriteHlsManifest(resp.data.toString("utf-8"), host));
       } else {
         const extension = pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();

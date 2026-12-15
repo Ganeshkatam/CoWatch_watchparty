@@ -3,6 +3,7 @@ import express from 'express';
 import type { Server as HttpServer } from 'node:http';
 import {
   createInvitationRouter,
+  executeInvitationAdmission,
   hashInvitationToken,
   generateRawInvitationToken,
   getCanonicalInvitationUrl,
@@ -1116,6 +1117,76 @@ async function runInvitationSystemTests() {
     assert.strictEqual(admissionExpiredResult.code, 'ROOM_TERMINAL');
 
     console.log('Passed Test 13.');
+
+    // =========================================================================
+    // Test 14: IDOR & Ban Enforcement on Invitations
+    // =========================================================================
+    console.log('Running Test 14: Share-link IDOR rejection and banned user rejection...');
+    // Create an untargeted share-link invitation
+    const shareRes = await fetch(`${baseUrl}/api/invitations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer test-user-${HOST_UID}`,
+      },
+      body: JSON.stringify({
+        roomId: 'perm-active-room',
+        isReusable: true,
+      }),
+    });
+    assert.strictEqual(shareRes.status, 201);
+    const shareData = await shareRes.json();
+    const shareInvId = shareData.invitationId;
+
+    // Stranger cannot preview an untargeted share-link invitation by UUID
+    const sharePreviewStranger = await fetch(`${baseUrl}/api/invitations/by-id/${shareInvId}`, {
+      headers: { Authorization: `Bearer test-user-${STRANGER_UID}` },
+    });
+    assert.strictEqual(sharePreviewStranger.status, 403, 'Stranger must not preview untargeted invitation by ID');
+
+    // Stranger cannot accept an untargeted share-link invitation via /accept-target without token
+    const shareAcceptTargetStranger = await fetch(`${baseUrl}/api/invitations/accept-target`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer test-user-${STRANGER_UID}`,
+      },
+      body: JSON.stringify({ invitationId: shareInvId }),
+    });
+    assert.strictEqual(shareAcceptTargetStranger.status, 403, 'Stranger must not accept untargeted invitation via /accept-target');
+
+    // Banned user cannot accept invitation via executeInvitationAdmission
+    const bannedAdmission = await executeInvitationAdmission({
+      inv: {
+        id: 'inv-ban-check',
+        room_id: '44444444-4444-4444-8444-444444444444',
+        inviter_id: HOST_UID,
+        target_user_id: STRANGER_UID,
+        expires_at: futureTimestamp,
+        revoked_at: null,
+        accepted_at: null,
+        is_reusable: false,
+        roomTitle: 'Banned Test Room',
+        status: 'active',
+        isPermanent: true,
+        owner_id: HOST_UID,
+        participants_locked: false,
+        max_participants: 4,
+      },
+      callerUid: STRANGER_UID,
+      sessionId: 'sess-banned',
+      pool: {
+        query: async (sql: string) => {
+          if (sql.includes('FROM public.room_bans')) {
+            return { rows: [{ id: 'ban-1' }] };
+          }
+          return { rows: [] };
+        },
+      } as any,
+    });
+    assert.strictEqual(bannedAdmission.status, 403);
+    assert.strictEqual((bannedAdmission.body as any).code, 'BANNED');
+    console.log('Passed Test 14.');
 
     console.log('\nAll Unified CoWatch Invitation System tests passed successfully!');
   } finally {

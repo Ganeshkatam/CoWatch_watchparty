@@ -444,6 +444,67 @@ test("roomAdmissionRouter Suite", async (t) => {
     }
   });
 
+  await t.test("POST /verifyPasscode - banned user is rejected with 403 BANNED even on open room", async () => {
+    const memoryRoom = new Room(mockIo, "room-banned");
+    const rooms = new Map<string, Room>([["room-banned", memoryRoom]]);
+    let tokenIssued = false;
+
+    const mockPostgres = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM public.room_bans")) {
+          return { rows: [{ id: "ban-1" }] };
+        }
+        return {
+          rows: [
+            {
+              roomId: "22222222-2222-4222-8222-222222222222",
+              access_policy: "open",
+              passcode: null,
+              status: "active",
+              owner_id: "owner-1",
+              participants_locked: false,
+              max_participants: 4,
+              isPermanent: true,
+            },
+          ],
+        };
+      },
+    } as any;
+
+    const router = createRoomAdmissionRouter({
+      rooms,
+      postgres: mockPostgres,
+      getOrCreateRoom: async () => memoryRoom,
+      validateUserTokenFn: async () => ({ uid: "33333333-3333-4333-8333-333333333333" }),
+      checkPasscodeRateLimitsFn: async () => ({ allowed: true }),
+      isTerminalRoomFn: () => false,
+      issueRoomAdmissionTokenFn: () => {
+        tokenIssued = true;
+        return { allowed: true, admissionToken: "should-not-issue" } as any;
+      },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const res = await request(server, "/verifyPasscode", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+        body: { roomId: "22222222-2222-4222-8222-222222222222" },
+      });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.valid, false);
+      assert.equal(res.body.code, "BANNED");
+      assert.equal(tokenIssued, false);
+    } finally {
+      server.close();
+    }
+  });
+
   await t.test("POST /room-admission/restore - input validation & auth", async () => {
     const rooms = new Map<string, Room>();
     const router = createRoomAdmissionRouter({

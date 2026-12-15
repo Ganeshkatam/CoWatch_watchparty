@@ -242,12 +242,33 @@ export async function executeInvitationAdmission(
     }
   }
 
-  // 6. Pre-admission validation (ensures invalid/locked/terminal rooms do NOT consume single-use invitation)
+  // 6. Pre-admission validation (ensures invalid/locked/terminal/banned rooms do NOT consume single-use invitation)
   if (isTerminalRoom(inv)) {
     return {
       status: 400,
       body: { valid: false, error: 'This room has ended or expired.', code: 'ROOM_TERMINAL' },
     };
+  }
+
+  // Ban check (in-memory + durable room_bans)
+  if (memoryRoom && typeof (memoryRoom as any).isBanned === 'function' && (memoryRoom as any).isBanned(callerUid)) {
+    return {
+      status: 403,
+      body: { valid: false, error: 'You have been banned from this room.', code: 'BANNED' },
+    };
+  }
+  const banCheckRoomUuid = (inv as any).roomId || (inv as any).room_uuid || (isValidCanonicalUuid(inv.room_id) ? inv.room_id : null);
+  if (banCheckRoomUuid && typeof pool.query === 'function') {
+    const banResult = await pool.query(
+      `SELECT id FROM public.room_bans WHERE "roomId" = $1::uuid AND user_id = $2::uuid LIMIT 1`,
+      [banCheckRoomUuid, callerUid],
+    );
+    if (banResult && banResult.rows && banResult.rows.length > 0) {
+      return {
+        status: 403,
+        body: { valid: false, error: 'You have been banned from this room.', code: 'BANNED' },
+      };
+    }
   }
 
   if (inv.participants_locked && !isHost) {
@@ -595,7 +616,13 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
         return;
       }
 
-      const preview = formatInvitationPreview(result.rows[0], callerUid);
+      const row = result.rows[0];
+      if (!row.target_user_id && row.inviter_id !== callerUid) {
+        res.status(403).json({ valid: false, error: 'This invitation is intended for another user.' });
+        return;
+      }
+
+      const preview = formatInvitationPreview(row, callerUid);
       res.status(preview.status).json(preview.body);
     } catch (err) {
       console.error('Error fetching invitation by ID:', err);
@@ -696,8 +723,18 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
           return;
         }
 
+        const row = result.rows[0];
+        if (!row.target_user_id || row.target_user_id !== callerUid) {
+          res.status(403).json({
+            valid: false,
+            error: 'This invitation cannot be accepted via target shortcut.',
+            code: 'TARGET_MISMATCH',
+          });
+          return;
+        }
+
         const admissionResult = await executeInvitationAdmission({
-          inv: result.rows[0],
+          inv: row,
           callerUid,
           sessionId: cleanSessionId,
           pool,

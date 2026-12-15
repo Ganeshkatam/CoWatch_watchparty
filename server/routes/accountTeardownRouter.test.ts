@@ -588,6 +588,113 @@ test("accountTeardownRouter Suite", async (t) => {
       s2.close();
     }
   });
+
+  await t.test("retry succeeds idempotently when DB purge and Storage cleanup succeeded but Auth deletion failed", async () => {
+    const events: string[] = [];
+    let roomsPurged = false;
+    let linkDeleted = false;
+    let avatarFiles = ["profile_1.png"];
+    let coverFolders = ["room-1"];
+    let coverFiles = ["cover.jpg"];
+    let failAuthDelete = true;
+
+    const mockRoom = {
+      destroy: () => { events.push("memory:destroy:room-1"); },
+    } as unknown as Room;
+
+    const mockStorage = {
+      from: (bucket: string) => ({
+        list: async (prefix: string) => {
+          if (bucket === "avatars") {
+            return { data: avatarFiles.map((name) => ({ name })), error: null };
+          }
+          if (bucket === "room_covers") {
+            if (prefix === "jwt-user-retry") {
+              return { data: coverFolders.map((name) => ({ name })), error: null };
+            }
+            if (prefix === "jwt-user-retry/room-1") {
+              return { data: coverFiles.map((name) => ({ name })), error: null };
+            }
+          }
+          return { data: [], error: null };
+        },
+        remove: async (paths: string[]) => {
+          events.push(`storage:remove:${bucket}:${paths.join(",")}`);
+          if (bucket === "avatars") avatarFiles = [];
+          if (bucket === "room_covers") {
+            coverFolders = [];
+            coverFiles = [];
+          }
+          return { error: null };
+        },
+      }),
+    };
+
+    const mockPostgres = {
+      query: async (sql: string, params: unknown[]) => {
+        if (sql.includes("purge_account_rooms_authoritative")) {
+          events.push(`db:purge:${params[0]}:already=${roomsPurged}`);
+          if (!roomsPurged) {
+            roomsPurged = true;
+            return { rows: [{ deleted_ids: ["room-1"] }] };
+          }
+          return { rows: [{ deleted_ids: [] }] };
+        }
+        if (sql.includes("DELETE FROM link_account")) {
+          events.push(`db:link:${params[0]}:already=${linkDeleted}`);
+          linkDeleted = true;
+        }
+        return { rows: [] };
+      },
+    };
+
+    const rooms = new Map<string, Room>([["room-1", mockRoom]]);
+    const app = express();
+    app.use(express.json());
+    app.use(
+      createAccountTeardownRouter({
+        rooms,
+        postgres: mockPostgres as any,
+        unregisterRoomNamespaceFn: (id) => events.push(`ns:unregister:${id}`),
+        validateUserTokenFn: async () => ({ uid: "jwt-user-retry", email: "u@example.com", email_verified: true }),
+        storageClient: mockStorage,
+        deleteUserFn: async (uid) => {
+          events.push(`auth:delete:${uid}:fail=${failAuthDelete}`);
+          if (failAuthDelete) return { error: new Error("auth transient failure") };
+          return { error: null };
+        },
+        redisCountFn: (m) => events.push(`metric:${m}`),
+      }),
+    );
+
+    const server = http.createServer(app);
+    await new Promise<void>((r) => server.listen(0, r));
+    try {
+      // Attempt 1: DB purge + in-memory teardown + Storage cleanup all succeed, Auth deletion fails
+      const res1 = await request(server, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(res1.status, 500);
+      assert.equal(rooms.has("room-1"), false);
+      assert.equal(avatarFiles.length, 0);
+      assert.equal(coverFolders.length, 0);
+      assert.equal(events.includes("metric:deleteAccount"), false);
+
+      // Attempt 2: Retry with empty DB rooms, deleted link_account, and empty Storage succeeds
+      failAuthDelete = false;
+      const res2 = await request(server, "/deleteAccount", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer valid-token" },
+      });
+      assert.equal(res2.status, 200);
+      assert.ok(events.includes("db:purge:jwt-user-retry:already=true"));
+      assert.ok(events.includes("auth:delete:jwt-user-retry:fail=false"));
+      assert.ok(events.includes("metric:deleteAccount"));
+    } finally {
+      server.close();
+    }
+  });
 }).then(() => {
   process.exit(0);
 }).catch((err) => {

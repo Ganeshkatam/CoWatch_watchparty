@@ -442,4 +442,34 @@ test("iceServersRouter Test Suite", async (t) => {
     const hasTurn = res.body?.iceServers?.some((s: any) => s.username || s.credential);
     assert.equal(hasTurn, false);
   });
+
+  await t.test("16. Database error during ban/admission check fails closed with 503", async () => {
+    const failingPostgres = {
+      query: async (sql: string) => {
+        if (sql.includes("room_bans")) {
+          throw new Error("postgres connection lost");
+        }
+        return {
+          rows: [{ roomId: "11111111-1111-4111-8111-111111111111", status: "active", isPermanent: true, expiresAt: null }],
+        };
+      },
+    } as any;
+    const dbFailRouter = createIceServersRouter({
+      postgres: failingPostgres,
+      turnProvider: new CoturnHmacProvider({ sharedSecret: "super-secret-turn-key", turnHost: "turn.example.com" }),
+      validateUserTokenFn: mockValidateUserToken as any,
+    });
+    const req: MockRequest = {
+      method: "GET",
+      url: "/api/media/ice-servers",
+      headers: {
+        authorization: `Bearer ${validJwt}`,
+        "x-room-id": "11111111-1111-4111-8111-111111111111",
+      },
+    };
+    const res = await invokeHandler(dbFailRouter, req);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.body?.error?.code, "SERVICE_UNAVAILABLE");
+    assert.equal(res.body?.iceServers, undefined);
+  });
 });

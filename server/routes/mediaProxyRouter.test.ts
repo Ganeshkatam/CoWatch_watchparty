@@ -172,6 +172,7 @@ test("mediaProxyRouter Suite", async (t) => {
     try {
       const res = await request(server, "/proxy/vod/index-dvr.m3u8?host=vod.example.com");
       assert.equal(res.status, 200);
+      assert.ok(String(res.headers["content-type"] || "").startsWith("application/vnd.apple.mpegurl"));
       const body = res.body;
       assert(body.includes("seg1.ts?host=vod.example.com"));
       assert(body.includes("seg2.ts?host=vod.example.com"));

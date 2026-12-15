@@ -194,6 +194,35 @@ export function createRoomAdmissionRouter(options: RoomAdmissionRouterOptions): 
         }
       }
 
+      // Enforce room ban checks before issuing an admission token or restoring room_admissions
+      if (memoryRoom && typeof (memoryRoom as any).isBanned === "function" && (memoryRoom as any).isBanned(callerUid)) {
+        res.status(403).json({
+          valid: false,
+          error: "You have been banned from this room.",
+          code: "BANNED",
+        });
+        return;
+      }
+      if (postgres) {
+        const banRoomUuid = (row.roomId && isValidCanonicalUuid(row.roomId))
+          ? row.roomId
+          : (isValidCanonicalUuid(cleanRoomId) ? cleanRoomId : null);
+        if (banRoomUuid) {
+          const banRes = await postgres.query(
+            `SELECT id FROM public.room_bans WHERE "roomId" = $1::uuid AND user_id = $2::uuid LIMIT 1`,
+            [banRoomUuid, callerUid]
+          );
+          if (banRes.rows.length > 0) {
+            res.status(403).json({
+              valid: false,
+              error: "You have been banned from this room.",
+              code: "BANNED",
+            });
+            return;
+          }
+        }
+      }
+
       // Authoritative post-credential admission evaluation
       const admissionAuth = issueToken({
         roomId: cleanRoomId,

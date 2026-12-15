@@ -223,6 +223,13 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
           }
         } catch (authDbErr) {
           console.error("[ICE_SERVERS] Database ban/admission check error:", authDbErr);
+          res.status(503).json({
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "Unable to verify room authorization.",
+            },
+          });
+          return;
         }
       }
 
