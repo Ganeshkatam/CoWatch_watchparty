@@ -186,6 +186,19 @@
   --burger-color: #ffffff;
 }
 
+.topBar.topBarHeroLightText .signInButton {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.topBar.topBarHeroLightText .signInButton:hover {
+  background: rgba(255, 255, 255, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.56) !important;
+}
+
 .navActiveIndicator {
   position: absolute;
   top: 5px;

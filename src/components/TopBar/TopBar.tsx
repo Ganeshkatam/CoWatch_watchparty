@@ -237,6 +237,7 @@ export class SignInButton extends React.Component<{}> {
         to="/login"
         variant="light"
         color="violet"
+        className={styles.signInButton}
         leftSection={<IconLogin size={16} />}
       >
         Sign in
