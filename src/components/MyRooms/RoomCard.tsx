@@ -54,6 +54,7 @@ import {
   serverPath,
   isTerminalRoom,
   apiFetch,
+  uploadRoomCoverViaServer,
 } from "../../utils/utils";
 import { sanitizeServerErrorMessage, USER_MESSAGES } from "../../utils/userMessages";
 import { showUserMessage } from "../../utils/toast";
@@ -265,20 +266,8 @@ export const EditRoomModal = ({
       let finalCoverUrl = room.coverPhoto;
 
       if (coverFile) {
-        const fileExt = coverFile.name.split('.').pop();
-        const safeRoomId = cleanId;
-        const filePath = `${user.id}/${safeRoomId}/cover.${fileExt}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('room_covers')
-          .upload(filePath, coverFile, { upsert: true });
-
-        if (uploadError) {
-          throw uploadError;
-        }
-
-        const { data: publicUrlData } = supabase.storage.from('room_covers').getPublicUrl(filePath);
-        finalCoverUrl = `${publicUrlData.publicUrl}?t=${Date.now()}`;
+        const publicUrl = await uploadRoomCoverViaServer(cleanId, coverFile, coverFile.type);
+        finalCoverUrl = `${publicUrl}?t=${Date.now()}`;
       }
 
       const payloadPassword = removeProtection ? "" : (password ? password.trim() : undefined);
@@ -852,15 +841,8 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not logged in");
 
-      const fileExt = file.name.split('.').pop();
-      const safeRoomId = cleanPrimaryId;
-      const filePath = `${user.id}/${safeRoomId}/cover.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage.from('room_covers').upload(filePath, file, { upsert: true });
-      if (uploadError) throw uploadError;
-
-      const { data: publicUrlData } = supabase.storage.from('room_covers').getPublicUrl(filePath);
-      onUpdateCover(primaryId, `${publicUrlData.publicUrl}?t=${Date.now()}`);
+      const publicUrl = await uploadRoomCoverViaServer(cleanPrimaryId, file, file.type);
+      onUpdateCover(primaryId, `${publicUrl}?t=${Date.now()}`);
     } catch (e: unknown) {
       console.error("Failed to upload cover", e);
       const raw = e instanceof Error ? e.message : "Failed to upload cover photo";

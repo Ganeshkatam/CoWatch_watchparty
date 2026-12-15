@@ -21,6 +21,7 @@ import { RoomLifecycleManager, createRoomAllocator } from "./lifecycle/roomManag
 import { registerBackgroundMaintenance } from "./lifecycle/backgroundMaintenance.ts";
 import { sanitizeRoomId } from "./strip_slashes.ts";
 import { profileRouter } from "./routes/profile.ts";
+import { createStorageRouter } from "./routes/storageRouter.ts";
 import { createFeedbackRouter } from "./routes/feedbackRouter.ts";
 import { createOperatorRouter } from "./routes/operatorRouter.ts";
 import { createMediaMetadataRouter } from "./routes/mediaMetadataRouter.ts";
@@ -444,6 +445,7 @@ dynamicRoomNsp.use(async (socket, next) => {
   app.use("/api/notifications", createNotificationRouter(io, (roomId) => rooms.get(roomId)));
   app.use("/api/invitations", createInvitationRouter({ roomLookup: (roomId) => rooms.get(roomId), rooms }));
   app.use("/api", profileRouter);
+  app.use("/api", createStorageRouter({ postgres }));
   app.use(createFeedbackRouter({ postgres, supabaseAdmin }));
 
   // INTERNAL OPERATIONS & HEALTH: Handled by modular router (routes/internalOperationsRouter.ts)

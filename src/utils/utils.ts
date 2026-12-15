@@ -1217,3 +1217,73 @@ export const isTerminalRoom = (
   return !room.isPermanent && (room.status === "ended" || room.status === "expired");
 };
 
+async function putSignedStorageUpload(
+  signedUrl: string,
+  file: Blob,
+  contentType: string,
+): Promise<void> {
+  const uploadRes = await fetch(signedUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": contentType,
+      "x-upsert": "true",
+    },
+    body: file,
+  });
+  if (!uploadRes.ok) {
+    throw new Error(`Storage upload failed (${uploadRes.status})`);
+  }
+}
+
+export async function uploadAvatarViaServer(
+  file: Blob,
+  contentType: string,
+  options?: { cleanupPrevious?: boolean; accessToken?: string },
+): Promise<{ publicUrl: string; cleanupWarning: boolean }> {
+  const token = options?.accessToken || (await getAccessToken());
+  if (!token) {
+    throw new Error("Authentication required");
+  }
+  const authRes = await apiFetch<{
+    signedUrl: string;
+    publicUrl: string;
+    contentType: string;
+    cleanupWarning?: boolean;
+  }>("/api/storage/avatar/upload-url", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: {
+      contentType,
+      fileSize: file.size,
+      cleanupPrevious: Boolean(options?.cleanupPrevious),
+    },
+  });
+  await putSignedStorageUpload(authRes.signedUrl, file, authRes.contentType || contentType);
+  return {
+    publicUrl: authRes.publicUrl,
+    cleanupWarning: Boolean(authRes.cleanupWarning),
+  };
+}
+
+export async function uploadRoomCoverViaServer(
+  roomId: string,
+  file: Blob,
+  contentType: string,
+): Promise<string> {
+  const authRes = await apiFetch<{
+    signedUrl: string;
+    publicUrl: string;
+    contentType: string;
+  }>("/api/storage/room-cover/upload-url", {
+    method: "POST",
+    requireAuth: true,
+    body: {
+      roomId,
+      contentType,
+      fileSize: file.size,
+    },
+  });
+  await putSignedStorageUpload(authRes.signedUrl, file, authRes.contentType || contentType);
+  return authRes.publicUrl;
+}
+

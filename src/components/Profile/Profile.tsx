@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { supabase } from "../../utils/supabaseClient";
 import { updateUserProfile } from "../../api/profile";
-import { serverPath, openFileSelector, apiFetch } from "../../utils/utils";
+import { serverPath, openFileSelector, apiFetch, uploadAvatarViaServer } from "../../utils/utils";
 import { parseAccountParams } from "../../utils/routeParams";
 import { MetadataContext } from "../../MetadataContext";
 import { MODAL_SIZES } from "../../utils/designSystem";
@@ -185,35 +185,17 @@ export const Profile: React.FC = () => {
       }
 
       setIsUploadingAvatar(true);
-      const uniqueTimestamp = Date.now();
-      const filePath = `${user.id}/profile_${uniqueTimestamp}.${fileExt}`;
 
       // Optimistically update preview
       const previewUrl = URL.createObjectURL(file);
       context.setMetadata({ avatarUrl: previewUrl });
 
-      // Clean up previous avatars
-      const { data: existingFiles } = await supabase.storage.from("avatars").list(user.id);
-      if (existingFiles && existingFiles.length > 0) {
-        const filesToRemove = existingFiles.map((x) => `${user.id}/${x.name}`);
-        const { error: removeError } = await supabase.storage.from("avatars").remove(filesToRemove);
-        if (removeError) {
-          console.warn("Avatar cleanup warning:", removeError);
-        }
+      const { publicUrl, cleanupWarning } = await uploadAvatarViaServer(file, file.type, {
+        cleanupPrevious: true,
+      });
+      if (cleanupWarning) {
+        console.warn("Avatar cleanup warning: previous avatar files could not be fully removed");
       }
-
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, file, {
-          upsert: true,
-          contentType: file.type,
-          cacheControl: "3600",
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
-      const publicUrl = data.publicUrl;
 
       // Authoritative backend profile update
       await updateUserProfile({ avatar_url: publicUrl });

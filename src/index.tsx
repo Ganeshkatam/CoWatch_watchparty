@@ -13,7 +13,7 @@ import {
   getCachedSupabaseUser,
   safeGetSession,
 } from "./utils/supabaseClient";
-import { serverPath, resolveProfile, autoCreateUsername } from "./utils/utils";
+import { serverPath, resolveProfile, autoCreateUsername, uploadAvatarViaServer } from "./utils/utils";
 import { TopBar } from "./components/TopBar/TopBar";
 import { Footer } from "./components/Footer/Footer";
 import { RequireGuest } from "./components/Auth/RequireGuest";
@@ -347,24 +347,16 @@ class CoWatch extends React.Component {
               const pendingAvatarType = window.localStorage.getItem("cowatch-pending-avatar-type") || "image/jpeg";
               if (pendingAvatarData && user) {
                 const mimeType = pendingAvatarType;
-                const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
-                const filePath = `${user.id}/profile_${Date.now()}.${ext}`;
 
                 fetch(pendingAvatarData)
                   .then((res) => res.blob())
                   .then(async (blob) => {
-                    const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, blob, {
-                      upsert: true,
-                      contentType: mimeType,
-                    });
-                    if (!uploadError) {
-                      const { data: pubData } = supabase.storage.from("avatars").getPublicUrl(filePath);
-                      if (pubData?.publicUrl) {
-                        await updateUserProfile({ avatar_url: pubData.publicUrl });
-                        window.localStorage.removeItem("cowatch-pending-avatar");
-                        window.localStorage.removeItem("cowatch-pending-avatar-type");
-                        this.setState({ avatarUrl: pubData.publicUrl });
-                      }
+                    const { publicUrl } = await uploadAvatarViaServer(blob, mimeType);
+                    if (publicUrl) {
+                      await updateUserProfile({ avatar_url: publicUrl });
+                      window.localStorage.removeItem("cowatch-pending-avatar");
+                      window.localStorage.removeItem("cowatch-pending-avatar-type");
+                      this.setState({ avatarUrl: publicUrl });
                     }
                   })
                   .catch((err) => {

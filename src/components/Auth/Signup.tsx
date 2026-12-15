@@ -20,7 +20,7 @@ import { updateUserProfile } from "../../api/profile";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
-import { autoCreateUsername, openFileSelector, serverPath } from "../../utils/utils";
+import { autoCreateUsername, openFileSelector, serverPath, uploadAvatarViaServer } from "../../utils/utils";
 import { calculateAge } from "../../utils/age";
 import { PremiumDatePicker } from "./PremiumDatePicker";
 
@@ -394,22 +394,18 @@ export const Signup = () => {
             window.localStorage.setItem("cowatch-pending-avatar-type", customAvatarFile.type);
           } catch (e) { }
 
-          // If session returned immediately, upload directly
+          // If session returned immediately, upload via server-authorized signed URL
           if (data?.session?.user) {
             try {
-              const fileExt = customAvatarFile.name.split(".").pop()?.toLowerCase() || "jpg";
-              const filePath = `${data.session.user.id}/profile_${Date.now()}.${fileExt}`;
-              const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, customAvatarFile, {
-                upsert: true,
-                contentType: customAvatarFile.type,
-              });
-              if (!uploadError) {
-                const { data: pubData } = supabase.storage.from("avatars").getPublicUrl(filePath);
-                if (pubData?.publicUrl) {
-                  await updateUserProfile({ avatar_url: pubData.publicUrl });
-                  window.localStorage.removeItem("cowatch-pending-avatar");
-                  window.localStorage.removeItem("cowatch-pending-avatar-type");
-                }
+              const { publicUrl } = await uploadAvatarViaServer(
+                customAvatarFile,
+                customAvatarFile.type,
+                { accessToken: data.session.access_token },
+              );
+              if (publicUrl) {
+                await updateUserProfile({ avatar_url: publicUrl });
+                window.localStorage.removeItem("cowatch-pending-avatar");
+                window.localStorage.removeItem("cowatch-pending-avatar-type");
               }
             } catch (err) {
               console.warn("Direct avatar upload warning:", err);

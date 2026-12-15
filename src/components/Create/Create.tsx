@@ -33,8 +33,8 @@ import {
   IconPlayerPlay,
 } from "@tabler/icons-react";
 import { createRoom } from "../TopBar/TopBar";
-import { supabase, getAccessToken } from "../../utils/supabaseClient";
-import { serverPath } from "../../utils/utils";
+import { getAccessToken } from "../../utils/supabaseClient";
+import { serverPath, uploadRoomCoverViaServer } from "../../utils/utils";
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import styles from "./Create.module.css";
@@ -362,19 +362,12 @@ export const Create = () => {
           setLoading(false);
           return;
         } else {
-          const fileExt = coverPhotoFile.name.split(".").pop();
-          const safeRoomId = roomName.startsWith("/")
-            ? roomName.substring(1)
-            : roomName;
-          const filePath = `${user.id}/${safeRoomId}/cover.${fileExt}`;
-          const { error: uploadError } = await supabase.storage
-            .from("room_covers")
-            .upload(filePath, coverPhotoFile);
-
-          if (!uploadError) {
-            const { data: publicUrlData } = supabase.storage
-              .from("room_covers")
-              .getPublicUrl(filePath);
+          const publicUrl = await uploadRoomCoverViaServer(
+            roomName,
+            coverPhotoFile,
+            coverPhotoFile.type,
+          );
+          if (publicUrl) {
             const token = await getAccessToken();
             await fetch(`${serverPath}/updateRoomCover`, {
               method: "POST",
@@ -386,7 +379,7 @@ export const Create = () => {
                 uid: user.id,
                 token,
                 roomId: roomName,
-                coverPhoto: publicUrlData.publicUrl,
+                coverPhoto: publicUrl,
               }),
             }).catch((err) =>
               console.error("Failed to update room cover", err)
