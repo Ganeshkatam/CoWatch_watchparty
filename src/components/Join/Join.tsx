@@ -95,7 +95,6 @@ export const Join: React.FC = () => {
   // Generic room ID input for /join without route params
   const [inputRoomId, setInputRoomId] = useState("");
   const [activeTab, setActiveTab] = useState<"code" | "invite">("code");
-  const [heroImgError, setHeroImgError] = useState(false);
   const [recentRooms, setRecentRooms] = useState<RoomSummary[]>([]);
   const codeTabRef = useRef<HTMLButtonElement | null>(null);
   const inviteTabRef = useRef<HTMLButtonElement | null>(null);
@@ -864,68 +863,61 @@ export const Join: React.FC = () => {
     <div className={styles.page}>
       <main className={styles.main}>
         <div className={styles.hubContainer}>
-          {/* Zone 2 & 3: Cinematic Hero + Join / Admission Panel */}
+          {/* Centered Wave Hero + Join / Admission Panel */}
           <section className={styles.joinHero} aria-label="Join a Watch Party">
-            <div className={styles.heroBackdrop} aria-hidden="true">
-              {!heroImgError && (
-                <img
-                  src="/cinema_theater_bg.jpg"
-                  alt=""
-                  width={1280}
-                  height={720}
-                  decoding="async"
-                  fetchPriority="high"
-                  className={styles.heroArtwork}
-                  onError={() => setHeroImgError(true)}
+            <svg
+              className={styles.heroWaves}
+              viewBox="0 0 1440 700"
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="cw-join-wave-tl" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0" />
+                  <stop offset="55%" stopColor="#8B5CF6" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#C084FC" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="cw-join-wave-br" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#7C3AED" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#A855F7" stopOpacity="0.55" />
+                  <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="cw-join-mark" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#A78BFA" stopOpacity="0.55" />
+                  <stop offset="100%" stopColor="#6D28D9" stopOpacity="0.08" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M-60,210 C190,145 340,95 520,-20"
+                fill="none"
+                stroke="url(#cw-join-wave-tl)"
+                strokeWidth="2.5"
+              />
+              <path
+                d="M1040,560 C1220,440 1350,360 1500,250"
+                fill="none"
+                stroke="url(#cw-join-wave-br)"
+                strokeWidth="2.5"
+              />
+              <g transform="translate(625, 92) scale(2.4)">
+                <path
+                  d="M20 15.5C20 10.6 25.4 7.6 29.6 10.2L64.8 32.7C68.6 35.1 68.6 40.9 64.8 43.3L29.6 65.8C25.4 68.4 20 65.4 20 60.5V15.5Z"
+                  fill="url(#cw-join-mark)"
+                  fillOpacity="0.16"
+                  stroke="url(#cw-join-mark)"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
                 />
-              )}
-              <div className={styles.heroScrim} />
-            </div>
+              </g>
+            </svg>
 
             <div className={styles.heroCopy}>
-              <div className={styles.heroEyebrow}>
-                <IconUsers size={13} stroke={2.4} aria-hidden="true" />
-                <span>Join a Room</span>
-              </div>
-
               <h1 className={styles.heroTitle}>
-                Watch Together,
-                <span className={styles.heroTitleAccent}>From Anywhere</span>
+                Join a <span className={styles.heroTitleAccent}>Watch Party</span>
               </h1>
-
               <p className={styles.heroSubtitle}>
-                Join an existing watch party using a room code or an invitation link and enjoy synced playback, live chat, and real-time interaction with friends.
+                Enter a room code or use an invite link to watch together.
               </p>
-
-              <div className={styles.heroHighlights}>
-                <div className={styles.highlightItem}>
-                  <span className={styles.highlightItemIcon} aria-hidden="true">
-                    <IconPlayerPlay size={16} stroke={2} />
-                  </span>
-                  <div className={styles.highlightItemText}>
-                    <span className={styles.highlightItemTitle}>Watch Together</span>
-                    <span className={styles.highlightItemSub}>Synced playback</span>
-                  </div>
-                </div>
-                <div className={styles.highlightItem}>
-                  <span className={styles.highlightItemIcon} aria-hidden="true">
-                    <IconMessageCircle size={16} stroke={2} />
-                  </span>
-                  <div className={styles.highlightItemText}>
-                    <span className={styles.highlightItemTitle}>Live Chat</span>
-                    <span className={styles.highlightItemSub}>Talk in real time</span>
-                  </div>
-                </div>
-                <div className={styles.highlightItem}>
-                  <span className={styles.highlightItemIcon} aria-hidden="true">
-                    <IconUsers size={16} stroke={2} />
-                  </span>
-                  <div className={styles.highlightItemText}>
-                    <span className={styles.highlightItemTitle}>Stay in Sync</span>
-                    <span className={styles.highlightItemSub}>Same moment, together</span>
-                  </div>
-                </div>
-              </div>
             </div>
 
             <div className={styles.joinPanel}>
@@ -1298,7 +1290,7 @@ export const Join: React.FC = () => {
                       onKeyDown={(e) => handleTabKeyDown(e, "code")}
                     >
                       <IconHash size={16} stroke={2} aria-hidden="true" />
-                      <span>Join Room</span>
+                      <span>Code</span>
                     </button>
                     <button
                       ref={inviteTabRef}
@@ -1315,7 +1307,7 @@ export const Join: React.FC = () => {
                       onKeyDown={(e) => handleTabKeyDown(e, "invite")}
                     >
                       <IconLink size={16} stroke={2} aria-hidden="true" />
-                      <span>From Invite</span>
+                      <span>Invite</span>
                     </button>
                   </div>
 
@@ -1330,72 +1322,78 @@ export const Join: React.FC = () => {
                       noValidate
                     >
                       <div className={styles.inputGroup}>
-                        <label htmlFor="join-room-code-input" className={styles.inputLabel}>
-                          Enter Room Code
-                        </label>
-                        <p className={styles.inputHint}>
-                          Type the room code shared by the host.
-                        </p>
-                        <div
-                          className={`${styles.codeInputWrap} ${
-                            formError ? styles.codeInputWrapError : ""
-                          }`}
-                        >
-                          <span className={styles.codeInputIcon} aria-hidden="true">
-                            <IconHash size={18} stroke={1.8} />
-                          </span>
-                          <input
-                            id="join-room-code-input"
-                            type="text"
-                            className={styles.codeInput}
-                            placeholder="e.g. A7F3K9 or room-alpha-123"
-                            value={inputRoomId}
-                            onChange={(event) => {
-                              setInputRoomId(event.currentTarget.value);
-                              if (formError) setFormError("");
-                            }}
-                            maxLength={300}
-                            autoComplete="off"
-                            aria-invalid={Boolean(formError)}
-                            aria-describedby={formError ? "generic-error-message" : undefined}
-                          />
-                          {inputRoomId ? (
-                            <Tooltip label="Clear" withArrow>
-                              <button
-                                type="button"
-                                className={styles.codeInputAction}
-                                aria-label="Clear room input"
-                                onClick={() => {
-                                  setInputRoomId("");
-                                  if (formError) setFormError("");
-                                }}
-                              >
-                                <IconX size={16} />
-                              </button>
-                            </Tooltip>
-                          ) : typeof navigator !== "undefined" && navigator.clipboard ? (
-                            <Tooltip label="Paste code" withArrow>
-                              <button
-                                type="button"
-                                className={styles.codeInputAction}
-                                aria-label="Paste room code"
-                                onClick={async () => {
-                                  try {
-                                    const text = await navigator.clipboard.readText();
-                                    if (text) {
-                                      setInputRoomId(text.trim().slice(0, 300));
-                                      if (formError) setFormError("");
+                        <div className={styles.inlineInputRow}>
+                          <div
+                            className={`${styles.codeInputWrap} ${
+                              formError ? styles.codeInputWrapError : ""
+                            }`}
+                          >
+                            <span className={styles.codeInputIcon} aria-hidden="true">
+                              <IconHash size={18} stroke={1.8} />
+                            </span>
+                            <input
+                              id="join-room-code-input"
+                              type="text"
+                              className={styles.codeInput}
+                              placeholder="Enter room code"
+                              aria-label="Enter room code"
+                              value={inputRoomId}
+                              onChange={(event) => {
+                                setInputRoomId(event.currentTarget.value);
+                                if (formError) setFormError("");
+                              }}
+                              maxLength={300}
+                              autoComplete="off"
+                              aria-invalid={Boolean(formError)}
+                              aria-describedby={formError ? "generic-error-message" : undefined}
+                            />
+                            {inputRoomId ? (
+                              <Tooltip label="Clear" withArrow>
+                                <button
+                                  type="button"
+                                  className={styles.codeInputAction}
+                                  aria-label="Clear room input"
+                                  onClick={() => {
+                                    setInputRoomId("");
+                                    if (formError) setFormError("");
+                                  }}
+                                >
+                                  <IconX size={16} />
+                                </button>
+                              </Tooltip>
+                            ) : typeof navigator !== "undefined" && navigator.clipboard ? (
+                              <Tooltip label="Paste code" withArrow>
+                                <button
+                                  type="button"
+                                  className={styles.codeInputAction}
+                                  aria-label="Paste room code"
+                                  onClick={async () => {
+                                    try {
+                                      const text = await navigator.clipboard.readText();
+                                      if (text) {
+                                        setInputRoomId(text.trim().slice(0, 300));
+                                        if (formError) setFormError("");
+                                      }
+                                    } catch {
+                                      // Clipboard permission denied
                                     }
-                                  } catch {
-                                    // Clipboard permission denied
-                                  }
-                                }}
-                              >
-                                <IconClipboard size={16} />
-                              </button>
-                            </Tooltip>
-                          ) : null}
+                                  }}
+                                >
+                                  <IconClipboard size={16} />
+                                </button>
+                              </Tooltip>
+                            ) : null}
+                          </div>
+
+                          <button
+                            type="submit"
+                            className={styles.inlineSubmitBtn}
+                            aria-label="Join Room"
+                          >
+                            <IconArrowRight size={20} stroke={2.2} aria-hidden="true" />
+                          </button>
                         </div>
+
                         {formError && activeTab === "code" && (
                           <div
                             id="generic-error-message"
@@ -1406,15 +1404,6 @@ export const Join: React.FC = () => {
                             <span>{formError}</span>
                           </div>
                         )}
-                      </div>
-
-                      <button type="submit" className={styles.primaryCta}>
-                        <span>Join Room</span>
-                        <IconArrowRight size={18} aria-hidden="true" />
-                      </button>
-
-                      <div className={styles.joinHints}>
-                        <span>Supports 10-digit room codes and /join links</span>
                       </div>
                     </form>
                   </div>
@@ -1430,72 +1419,78 @@ export const Join: React.FC = () => {
                       noValidate
                     >
                       <div className={styles.inputGroup}>
-                        <label htmlFor="join-invite-link-input" className={styles.inputLabel}>
-                          Paste Invitation Link or Token
-                        </label>
-                        <p className={styles.inputHint}>
-                          Paste the invite link or token shared by the host.
-                        </p>
-                        <div
-                          className={`${styles.codeInputWrap} ${
-                            formError ? styles.codeInputWrapError : ""
-                          }`}
-                        >
-                          <span className={styles.codeInputIcon} aria-hidden="true">
-                            <IconLink size={18} stroke={1.8} />
-                          </span>
-                          <input
-                            id="join-invite-link-input"
-                            type="text"
-                            className={styles.codeInput}
-                            placeholder="https://cowatch.grkone.in/invite/..."
-                            value={inputRoomId}
-                            onChange={(event) => {
-                              setInputRoomId(event.currentTarget.value);
-                              if (formError) setFormError("");
-                            }}
-                            maxLength={300}
-                            autoComplete="off"
-                            aria-invalid={Boolean(formError)}
-                            aria-describedby={formError ? "invite-error-message" : undefined}
-                          />
-                          {inputRoomId ? (
-                            <Tooltip label="Clear" withArrow>
-                              <button
-                                type="button"
-                                className={styles.codeInputAction}
-                                aria-label="Clear invite link"
-                                onClick={() => {
-                                  setInputRoomId("");
-                                  if (formError) setFormError("");
-                                }}
-                              >
-                                <IconX size={16} />
-                              </button>
-                            </Tooltip>
-                          ) : typeof navigator !== "undefined" && navigator.clipboard ? (
-                            <Tooltip label="Paste invite link" withArrow>
-                              <button
-                                type="button"
-                                className={styles.codeInputAction}
-                                aria-label="Paste invite link"
-                                onClick={async () => {
-                                  try {
-                                    const text = await navigator.clipboard.readText();
-                                    if (text) {
-                                      setInputRoomId(text.trim().slice(0, 300));
-                                      if (formError) setFormError("");
+                        <div className={styles.inlineInputRow}>
+                          <div
+                            className={`${styles.codeInputWrap} ${
+                              formError ? styles.codeInputWrapError : ""
+                            }`}
+                          >
+                            <span className={styles.codeInputIcon} aria-hidden="true">
+                              <IconLink size={18} stroke={1.8} />
+                            </span>
+                            <input
+                              id="join-invite-link-input"
+                              type="text"
+                              className={styles.codeInput}
+                              placeholder="Paste invite link or token"
+                              aria-label="Paste invite link or token"
+                              value={inputRoomId}
+                              onChange={(event) => {
+                                setInputRoomId(event.currentTarget.value);
+                                if (formError) setFormError("");
+                              }}
+                              maxLength={300}
+                              autoComplete="off"
+                              aria-invalid={Boolean(formError)}
+                              aria-describedby={formError ? "invite-error-message" : undefined}
+                            />
+                            {inputRoomId ? (
+                              <Tooltip label="Clear" withArrow>
+                                <button
+                                  type="button"
+                                  className={styles.codeInputAction}
+                                  aria-label="Clear invite link"
+                                  onClick={() => {
+                                    setInputRoomId("");
+                                    if (formError) setFormError("");
+                                  }}
+                                >
+                                  <IconX size={16} />
+                                </button>
+                              </Tooltip>
+                            ) : typeof navigator !== "undefined" && navigator.clipboard ? (
+                              <Tooltip label="Paste invite link" withArrow>
+                                <button
+                                  type="button"
+                                  className={styles.codeInputAction}
+                                  aria-label="Paste invite link"
+                                  onClick={async () => {
+                                    try {
+                                      const text = await navigator.clipboard.readText();
+                                      if (text) {
+                                        setInputRoomId(text.trim().slice(0, 300));
+                                        if (formError) setFormError("");
+                                      }
+                                    } catch {
+                                      // Clipboard permission denied
                                     }
-                                  } catch {
-                                    // Clipboard permission denied
-                                  }
-                                }}
-                              >
-                                <IconClipboard size={16} />
-                              </button>
-                            </Tooltip>
-                          ) : null}
+                                  }}
+                                >
+                                  <IconClipboard size={16} />
+                                </button>
+                              </Tooltip>
+                            ) : null}
+                          </div>
+
+                          <button
+                            type="submit"
+                            className={styles.inlineSubmitBtn}
+                            aria-label="Continue with Invite"
+                          >
+                            <IconArrowRight size={20} stroke={2.2} aria-hidden="true" />
+                          </button>
                         </div>
+
                         {formError && activeTab === "invite" && (
                           <div
                             id="invite-error-message"
@@ -1507,34 +1502,34 @@ export const Join: React.FC = () => {
                           </div>
                         )}
                       </div>
-
-                      <button type="submit" className={styles.primaryCta}>
-                        <span>Continue with Invite</span>
-                        <IconArrowRight size={18} aria-hidden="true" />
-                      </button>
-
-                      <div className={styles.joinHints}>
-                        <span>Supports /invite links and invitation URLs</span>
-                      </div>
                     </form>
                   </div>
                 </>
               )}
             </div>
+
+            {!hasRouteTarget && (
+              <div className={styles.createActionArea}>
+                <div className={styles.orDivider}>
+                  <span>or</span>
+                </div>
+                <Link to="/create" className={styles.createRoomBtn}>
+                  <IconPlus size={16} stroke={2.2} aria-hidden="true" />
+                  <span>Create a Room</span>
+                </Link>
+              </div>
+            )}
           </section>
 
-          {/* Zone 4: Recent Rooms (only when authoritative recent rooms exist) */}
+          {/* Recent Rooms (only when authoritative recent rooms exist) */}
           {recentRooms.length > 0 && (
             <section className={styles.recentSection} aria-label="Recent Rooms">
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitleWrap}>
                   <span className={styles.sectionTitleIcon} aria-hidden="true">
-                    <IconClock size={20} stroke={2} />
+                    <IconClock size={18} stroke={2} />
                   </span>
-                  <div className={styles.sectionTitleGroup}>
-                    <h2 className={styles.sectionTitle}>Recent Rooms</h2>
-                    <p className={styles.sectionSubtitle}>Rejoin rooms you&apos;ve recently visited.</p>
-                  </div>
+                  <h2 className={styles.sectionTitle}>Recent Rooms</h2>
                 </div>
                 <Link to="/myrooms" className={styles.viewAllLink}>
                   <span>View All</span>
@@ -1558,13 +1553,13 @@ export const Join: React.FC = () => {
                             src={room.coverPhoto}
                             alt={room.roomTitle || "Watch Party"}
                             loading="lazy"
-                            width={112}
-                            height={70}
+                            width={48}
+                            height={48}
                             className={styles.recentThumb}
                           />
                         ) : (
                           <div className={styles.recentThumbFallback} aria-hidden="true">
-                            <IconVideo size={22} stroke={1.6} />
+                            <IconVideo size={20} stroke={1.8} />
                           </div>
                         )}
                       </div>
@@ -1589,7 +1584,6 @@ export const Join: React.FC = () => {
 
                       <span className={styles.recentPlayBtn} aria-hidden="true">
                         <IconPlayerPlay size={14} stroke={2.2} />
-                        <span>Rejoin</span>
                       </span>
                     </Link>
                   );
@@ -1597,26 +1591,6 @@ export const Join: React.FC = () => {
               </div>
             </section>
           )}
-
-          {/* Zone 5: Create Room Promotional Banner */}
-          <section className={styles.createBanner} aria-label="Create your own watch party">
-            <div className={styles.createBannerContent}>
-              <div className={styles.createBannerIcon} aria-hidden="true">
-                <IconVideo size={26} stroke={1.8} />
-              </div>
-              <div className={styles.createBannerText}>
-                <h2 className={styles.createBannerTitle}>Want to host a watch party?</h2>
-                <p className={styles.createBannerSubtitle}>
-                  Create a room, share the link, and watch together with your friends.
-                </p>
-              </div>
-            </div>
-
-            <Link to="/create" className={styles.createBannerCta}>
-              <IconPlus size={18} stroke={2.4} aria-hidden="true" />
-              <span>Create a Room</span>
-            </Link>
-          </section>
         </div>
       </main>
     </div>

@@ -1,10 +1,12 @@
-/* Join Room — Cinematic Hub (Theme-Aware) */
+/* Join Room — Centered Wave Hub (Theme-Aware) */
 .page {
   min-height: calc(100vh - 72px);
   min-height: calc(100dvh - 72px);
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-app);
+  background:
+    radial-gradient(ellipse 75% 50% at 50% 22%, var(--accent-primary-soft), transparent 72%),
+    var(--bg-app);
   color: var(--text-primary);
   position: relative;
   overflow-x: hidden;
@@ -15,16 +17,20 @@
   z-index: 1;
   flex: 1;
   width: 100%;
-  padding: clamp(20px, 3.5dvh, 36px) clamp(16px, 3dvw, 32px) clamp(48px, 7dvh, 80px);
+  padding: clamp(28px, 5dvh, 56px) clamp(16px, 3dvw, 32px) clamp(40px, 6dvh, 64px);
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .hubContainer {
-  width: min(1320px, 100%);
+  width: min(1140px, 100%);
   margin-inline: auto;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: clamp(28px, 4.5dvh, 48px);
+  justify-content: space-between;
+  gap: clamp(32px, 5dvh, 56px);
 }
 
 .preflightWrapper {
@@ -36,58 +42,27 @@
 }
 
 /* ==========================================================================
-   Zone 2 & 3: Cinematic Hero + Join Panel
+   Centered Wave Hero + Join Panel
    ========================================================================== */
 .joinHero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(400px, 500px);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: clamp(24px, 4dvw, 48px);
-  min-height: 480px;
-  padding: clamp(28px, 4.5dvw, 52px);
-  border-radius: var(--radius-xl, 20px);
-  border: 1px solid var(--border-accent);
-  background:
-    radial-gradient(circle at 18% 20%, var(--accent-primary-soft), transparent 52%),
-    radial-gradient(circle at 82% 80%, rgba(20, 184, 166, 0.1), transparent 48%),
-    var(--bg-surface);
-  overflow: hidden;
-  box-shadow: var(--shadow-hero);
+  justify-content: center;
+  text-align: center;
+  gap: 24px;
+  padding: clamp(20px, 4dvh, 44px) 0 8px;
 }
 
-.heroBackdrop {
+.heroWaves {
   position: absolute;
-  inset: 0;
-  z-index: 0;
+  inset: -40px -120px;
+  width: calc(100% + 240px);
+  height: calc(100% + 80px);
   pointer-events: none;
-  overflow: hidden;
-}
-
-.heroArtwork {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  opacity: 0.24;
-  display: block;
-}
-
-.heroScrim {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bg-surface) 94%, transparent) 0%,
-      color-mix(in srgb, var(--bg-surface) 76%, transparent) 48%,
-      color-mix(in srgb, var(--bg-surface) 90%, transparent) 100%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--bg-surface) 35%, transparent) 0%,
-      color-mix(in srgb, var(--bg-surface) 90%, transparent) 100%
-    );
+  z-index: 0;
+  opacity: 0.9;
 }
 
 .heroCopy {
@@ -95,108 +70,141 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
-  max-width: 560px;
-}
-
-.heroEyebrow {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--accent-primary-soft);
-  border: 1px solid var(--border-accent);
-  color: var(--color-violet);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  gap: 10px;
+  max-width: 620px;
 }
 
 .heroTitle {
   margin: 0;
-  font-size: clamp(2.25rem, 1.5rem + 2.6dvw, 4.25rem);
+  font-size: clamp(2.1rem, 1.5rem + 2.2dvw, 3.35rem);
   font-weight: 800;
-  line-height: 1.04;
+  line-height: 1.08;
   letter-spacing: -0.03em;
   color: var(--text-primary);
   text-wrap: balance;
 }
 
 .heroTitleAccent {
-  display: block;
   color: var(--color-violet);
 }
 
 .heroSubtitle {
   margin: 0;
-  font-size: clamp(1rem, 0.94rem + 0.35dvw, 1.2rem);
-  line-height: 1.55;
+  font-size: clamp(0.95rem, 0.9rem + 0.25dvw, 1.08rem);
+  line-height: 1.5;
   color: var(--text-secondary);
-  max-width: 46ch;
+  max-width: 48ch;
   text-wrap: pretty;
 }
 
-.heroHighlights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px 24px;
-  margin-top: 6px;
-}
-
-.highlightItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-}
-
-.highlightItemIcon {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  background: var(--accent-primary-soft);
-  border: 1px solid var(--border-accent);
-  color: var(--color-violet);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.highlightItemText {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.highlightItemTitle {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.25;
-}
-
-.highlightItemSub {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.25;
-}
-
-/* Right-side Join / Admission Panel */
+/* Centered Glassmorphic Join / Admission Panel */
 .joinPanel {
   position: relative;
   z-index: 1;
-  width: 100%;
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  width: min(520px, 100%);
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-accent);
-  border-radius: var(--radius-xl, 20px);
-  padding: clamp(20px, 2.5dvw, 28px);
-  box-shadow: var(--shadow-md);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-hero);
   box-sizing: border-box;
+}
+
+.inlineInputRow {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.inlineInputRow .codeInputWrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.inlineSubmitBtn {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--gradient-accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-accent);
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.inlineSubmitBtn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.inlineSubmitBtn:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+}
+
+.createActionArea {
+  position: relative;
+  z-index: 1;
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.orDivider {
+  width: min(300px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.orDivider::before,
+.orDivider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.createRoomBtn {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  border: 1px solid var(--border-accent);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.createRoomBtn:hover {
+  background: var(--accent-primary-soft);
+  border-color: var(--color-violet);
+  transform: translateY(-1px);
+}
+
+.createRoomBtn:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
 }
 
 /* Tabs (Segmented control) */
@@ -841,13 +849,13 @@
 
 .recentThumbWrap {
   position: relative;
-  width: 112px;
-  height: 70px;
+  width: 46px;
+  height: 46px;
   flex-shrink: 0;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--bg-app);
-  border: 1px solid var(--border-subtle);
+  background: var(--accent-primary-soft);
+  border: 1px solid var(--border-accent);
 }
 
 .recentThumb {
@@ -905,8 +913,8 @@
 }
 
 .recentPlayBtn {
+  width: 36px;
   height: 36px;
-  padding: 0 14px;
   flex-shrink: 0;
   border-radius: 10px;
   background: var(--accent-primary-soft);
@@ -915,9 +923,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
