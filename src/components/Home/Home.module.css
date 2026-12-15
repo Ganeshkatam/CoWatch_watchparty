@@ -917,174 +917,6 @@
 }
 
 /* ==========================================================================
-   How It Works (Three Steps)
-   ========================================================================== */
-.stepsGrid {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
-
-.stepCard {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 28px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  position: relative;
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-
-.stepCard:hover {
-  border-color: var(--color-violet);
-  transform: translateY(-3px);
-}
-
-.stepNumber {
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  color: var(--border-strong);
-  line-height: 1;
-}
-
-.stepTitle {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.stepDescription {
-  font-size: 14px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-/* ==========================================================================
-   Bento Grid: Capabilities
-   ========================================================================== */
-.bentoGrid {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.bentoCard {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 26px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-
-.bentoCard:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-2px);
-}
-
-.bentoLarge {
-  grid-column: span 2;
-}
-
-.bentoIconWrapper {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-hover);
-  border: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-violet);
-}
-
-.bentoTitle {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: 6px;
-}
-
-.bentoText {
-  font-size: 14px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-/* Watch Party Experience diagram in large bento card */
-.partyDiagram {
-  width: 100%;
-  padding: 16px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.partyDiagramHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.partyDiagramPills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.partyPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 9999px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.bentoImageWrapper {
-  width: 100%;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  margin-top: 14px;
-}
-
-.bentoPreviewImage {
-  width: 100%;
-  height: 200px;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.3s ease;
-}
-
-.bentoImageWrapper:hover .bentoPreviewImage {
-  transform: scale(1.02);
-}
-
-/* ==========================================================================
    Comparison Table Section
    ========================================================================== */
 .tableContainer {
@@ -1128,41 +960,6 @@
 
 .crossIcon {
   color: var(--text-muted);
-}
-
-/* ==========================================================================
-   FAQ Section
-   ========================================================================== */
-.faqWrapper {
-  max-width: 820px;
-  margin: 0 auto;
-}
-
-.faqItem {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-md) !important;
-  margin-bottom: 12px !important;
-  overflow: hidden;
-  transition: border-color 0.2s ease;
-}
-
-.faqItem:hover {
-  border-color: var(--border-strong) !important;
-}
-
-.faqControl {
-  font-size: 16px !important;
-  font-weight: 600 !important;
-  color: var(--text-primary) !important;
-  padding: 18px 20px !important;
-}
-
-.faqPanel {
-  font-size: 14px !important;
-  color: var(--text-secondary) !important;
-  line-height: 1.6 !important;
-  padding: 0 20px 18px !important;
 }
 
 /* ==========================================================================
@@ -1738,12 +1535,6 @@
     grid-template-columns: 1fr;
     gap: 24px;
   }
-  .bentoGrid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .bentoLarge {
-    grid-column: span 2;
-  }
 }
 
 @media (min-width: 577px) and (max-width: 768px) {
@@ -1925,16 +1716,6 @@
     grid-template-columns: 1fr;
     gap: 16px;
   }
-  .stepsGrid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .bentoGrid {
-    grid-template-columns: 1fr;
-  }
-  .bentoLarge {
-    grid-column: span 1;
-  }
   .floatingChatBubble {
     display: none;
   }
@@ -1957,8 +1738,6 @@
     animation: none !important;
   }
   .theaterContainer:hover,
-  .stepCard:hover,
-  .bentoCard:hover,
   .simPlayButton:hover {
     transform: none !important;
   }

@@ -6,9 +6,7 @@ import {
   Text,
   Button,
   TextInput,
-  Badge,
   Tabs,
-  Accordion,
 } from "@mantine/core";
 import {
   IconCirclePlusFilled,
@@ -16,7 +14,6 @@ import {
   IconArrowRight,
   IconScreenShare,
   IconBrandYoutubeFilled,
-  IconBrowser,
   IconFile,
   IconMagnet,
   IconRefresh,
@@ -25,12 +22,9 @@ import {
   IconLock,
   IconCheck,
   IconX,
-  IconDeviceDesktop,
-  IconDeviceMobile,
   IconCompass,
   IconAlertCircle,
   IconFlame,
-  IconInfoCircle,
   IconPlayerPlay,
   IconBolt,
   IconCloudOff,
@@ -681,78 +675,7 @@ export const Home: React.FC = () => {
         </Container>
       </section>
 
-      {/* 7. Frequently Asked Questions (FAQ Accordion) */}
-      <section className={styles.section} aria-labelledby="faq-heading">
-        <Container size="xl">
-          <div className={styles.sectionHeadingWrapper}>
-            <div className={styles.sectionBadge}>Frequently Asked Questions</div>
-            <Title id="faq-heading" order={2} className={styles.sectionTitle}>
-              Everything you need to know.
-            </Title>
-            <Text className={styles.sectionSubtitle}>
-              Clear answers to common questions about CoWatch rooms, features, and security.
-            </Text>
-          </div>
-
-          <div className={styles.faqWrapper}>
-            <Accordion variant="separated" radius="md">
-              <Accordion.Item value="account" className={styles.faqItem}>
-                <Accordion.Control className={styles.faqControl}>
-                  Is an account compulsory to join a watch party?
-                </Accordion.Control>
-                <Accordion.Panel className={styles.faqPanel}>
-                  Yes. An account is compulsory for all participants to ensure verified identities,
-                  room security, profile avatars, and a safe community experience. Sign up is fast and 100% free.
-                </Accordion.Panel>
-              </Accordion.Item>
-
-
-
-              <Accordion.Item value="installs" className={styles.faqItem}>
-                <Accordion.Control className={styles.faqControl}>
-                  Do I or my guests need to install any app or browser extension?
-                </Accordion.Control>
-                <Accordion.Panel className={styles.faqPanel}>
-                  No. CoWatch is completely browser-based. Neither hosts nor guests need to install software,
-                  mobile apps, or browser extensions. Simply open the room link in any modern browser on your
-                  phone, tablet, or computer.
-                </Accordion.Panel>
-              </Accordion.Item>
-
-              <Accordion.Item value="mobile" className={styles.faqItem}>
-                <Accordion.Control className={styles.faqControl}>
-                  Can I use CoWatch on mobile devices?
-                </Accordion.Control>
-                <Accordion.Panel className={styles.faqPanel}>
-                  Yes. CoWatch works directly in modern mobile browsers like Safari and Chrome with full playback,
-                  voice, video, and chat. No mobile app download required.
-                </Accordion.Panel>
-              </Accordion.Item>
-
-              <Accordion.Item value="pricing" className={styles.faqItem}>
-                <Accordion.Control className={styles.faqControl}>
-                  Is CoWatch free to use?
-                </Accordion.Control>
-                <Accordion.Panel className={styles.faqPanel}>
-                  Yes, creating and joining rooms on CoWatch is free for community watch parties.
-                </Accordion.Panel>
-              </Accordion.Item>
-
-              <Accordion.Item value="passcode" className={styles.faqItem}>
-                <Accordion.Control className={styles.faqControl}>
-                  How do room passcodes protect my session?
-                </Accordion.Control>
-                <Accordion.Panel className={styles.faqPanel}>
-                  Protected rooms require members to enter the room passcode upon arrival at the gateway
-                  before gaining access to the stream and chat.
-                </Accordion.Panel>
-              </Accordion.Item>
-            </Accordion>
-          </div>
-        </Container>
-      </section>
-
-      {/* 8. Use Cases & Security/Privacy Sections */}
+      {/* 7. Use Cases & Security/Privacy Sections */}
       <section className={styles.quietSection} aria-labelledby="use-cases-heading">
         <Container size="xl">
           <div className={styles.useCasesLayout}>

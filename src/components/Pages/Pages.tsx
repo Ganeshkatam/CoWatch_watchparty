@@ -160,6 +160,61 @@ export const FAQ = () => {
           color: "var(--text-muted)",
         },
       }}>
+        <Accordion.Item value="account">
+          <Accordion.Control>
+            <Text fw={600} size="md" c="var(--text-primary)">
+              Is an account compulsory to join a watch party?
+            </Text>
+          </Accordion.Control>
+          <Accordion.Panel>
+            Yes. An account is compulsory for all participants to ensure verified identities, room security, profile avatars, and a safe community experience. Sign up is fast and 100% free.
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="installs">
+          <Accordion.Control>
+            <Text fw={600} size="md" c="var(--text-primary)">
+              Do I or my guests need to install any app or browser extension?
+            </Text>
+          </Accordion.Control>
+          <Accordion.Panel>
+            No. CoWatch is completely browser-based. Neither hosts nor guests need to install software, mobile apps, or browser extensions. Simply open the room link in any modern browser on your phone, tablet, or computer.
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="mobile">
+          <Accordion.Control>
+            <Text fw={600} size="md" c="var(--text-primary)">
+              Can I use CoWatch on mobile devices?
+            </Text>
+          </Accordion.Control>
+          <Accordion.Panel>
+            Yes. CoWatch works directly in modern mobile browsers like Safari and Chrome with full playback, voice, video, and chat. No mobile app download required.
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="pricing">
+          <Accordion.Control>
+            <Text fw={600} size="md" c="var(--text-primary)">
+              Is CoWatch free to use?
+            </Text>
+          </Accordion.Control>
+          <Accordion.Panel>
+            Yes, creating and joining rooms on CoWatch is free for community watch parties.
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="passcode">
+          <Accordion.Control>
+            <Text fw={600} size="md" c="var(--text-primary)">
+              How do room passcodes protect my session?
+            </Text>
+          </Accordion.Control>
+          <Accordion.Panel>
+            Protected rooms require members to enter the room passcode upon arrival at the gateway before gaining access to the stream and chat.
+          </Accordion.Panel>
+        </Accordion.Item>
+
         <Accordion.Item value="audio-screensharing">
           <Accordion.Control>
             <Text fw={600} size="md" c="var(--text-primary)">
