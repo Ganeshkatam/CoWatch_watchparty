@@ -11,15 +11,46 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid transparent;
+  box-shadow: none;
+  transition:
+    height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    min-height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
+}
+
+.topBarTop {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
+.topBarCompact {
+  height: 56px;
+  min-height: 56px;
+  max-height: 56px;
+  padding-block: 6px;
+}
+
+.topBarGlass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom-color: var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 .brandGroup {
@@ -35,7 +66,16 @@
   width: 38px;
   height: 38px;
   object-fit: contain;
-  transition: transform 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.2s ease;
+}
+
+.topBarCompact .logo {
+  width: 34px;
+  height: 34px;
 }
 
 .brandGroup:hover .logo {
@@ -52,10 +92,54 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  transition: font-size 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.topBarCompact .brandName {
+  font-size: 21px;
+}
+
+/* Initial application entry logo reveal (runs once) */
+.brandGroupReveal .logo {
+  animation: logoRevealMark 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.brandGroupReveal .brandName {
+  animation: logoRevealWordmark 0.55s ease-out 0.14s both;
+}
+
+@keyframes logoRevealMark {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+    filter: drop-shadow(0 0 0 rgba(139, 92, 246, 0));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.03);
+    filter: drop-shadow(0 0 12px rgba(139, 92, 246, 0.55));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(139, 92, 246, 0));
+  }
+}
+
+@keyframes logoRevealWordmark {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 /* Centered Flat Middle Navigation */
 .middleNav {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,9 +150,33 @@
   border: none;
   box-shadow: none;
   padding: 0;
+  transition: gap 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topBarCompact .middleNav {
+  gap: clamp(2px, 0.6dvw, 10px);
+}
+
+.navActiveIndicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.13);
+  box-shadow: inset 0 -2px 0 var(--color-violet), 0 0 14px rgba(139, 92, 246, 0.16);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .middleNavLink {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -79,7 +187,7 @@
   letter-spacing: -0.01em;
   color: var(--text-secondary);
   text-decoration: none;
-  transition: all 0.18s ease;
+  transition: color 0.2s ease, background-color 0.2s ease, transform 0.18s ease;
   user-select: none;
   white-space: nowrap;
 }
@@ -92,7 +200,6 @@
 
 .middleNavLinkActive {
   color: var(--color-violet);
-  background: rgba(139, 92, 246, 0.12);
   font-weight: 600;
 }
 
@@ -518,5 +625,29 @@
 
   .topBarRoomTitleText {
     max-width: 100px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brandGroupReveal .logo,
+  .brandGroupReveal .brandName,
+  .desktopMenuDropdown {
+    animation: none !important;
+  }
+
+  .topBar,
+  .logo,
+  .brandName,
+  .middleNav,
+  .navActiveIndicator,
+  .middleNavLink,
+  .avatarButton {
+    transition-duration: 0.01ms !important;
+  }
+
+  .brandGroup:hover .logo,
+  .middleNavLink:hover,
+  .avatarButton:hover {
+    transform: none;
   }
 }

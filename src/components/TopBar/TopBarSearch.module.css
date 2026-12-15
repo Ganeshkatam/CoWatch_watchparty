@@ -9,12 +9,19 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: clamp(160px, 22dvw, 220px);
-  transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  width: 38px;
+  transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .searchWrapperExpanded {
-  width: clamp(220px, 30dvw, 320px);
+  width: clamp(220px, 24dvw, 310px);
+}
+
+.inputInner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 
 .searchInput {
@@ -28,9 +35,26 @@
   font-size: 13px;
   font-family: inherit;
   outline: none;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.18s ease,
+    padding 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   text-overflow: ellipsis;
+}
+
+.searchWrapperCollapsed .searchInput {
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.searchWrapperCollapsed .rightAdornment {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .searchInput::placeholder {
@@ -47,18 +71,38 @@
   box-shadow: 0 0 0 2px var(--color-violet-light, rgba(139, 92, 246, 0.15));
 }
 
-.searchIcon {
+.searchIconBtn {
   position: absolute;
-  left: 10px;
-  color: var(--text-muted);
-  pointer-events: none;
+  left: 0;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: color 0.2s ease;
+  z-index: 2;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.searchInput:focus ~ .searchIcon {
+.searchWrapperCollapsed .searchIconBtn:hover {
+  color: var(--color-violet);
+  background: var(--surface-hover);
+  border-color: var(--border-subtle);
+}
+
+.searchWrapperExpanded .searchIconBtn {
+  width: 34px;
+  pointer-events: none;
+  color: var(--text-muted);
+}
+
+.searchInput:focus ~ .searchIconBtn,
+.searchWrapperExpanded:focus-within .searchIconBtn {
   color: var(--color-violet);
 }
 
@@ -388,40 +432,41 @@
 
 /* Laptop screens (1024px - 1199px) */
 @media (min-width: 1024px) {
-  .searchWrapper {
-    width: 260px;
-  }
   .searchWrapperExpanded {
-    width: 380px;
+    width: 320px;
   }
   .dropdown {
-    width: 380px;
+    width: 360px;
   }
 }
 
 /* Standard laptop screens (1200px - 1439px e.g. 1366x768, 1440x900) */
 @media (min-width: 1200px) {
-  .searchWrapper {
-    width: 300px;
-  }
   .searchWrapperExpanded {
-    width: 440px;
+    width: 360px;
+  }
+  .dropdown {
+    width: 400px;
+  }
+}
+
+/* Large laptop and desktop displays (1440px+) */
+@media (min-width: 1440px) {
+  .searchWrapperExpanded {
+    width: 400px;
   }
   .dropdown {
     width: 440px;
   }
 }
 
-/* Large laptop and desktop displays (1440px+) */
-@media (min-width: 1440px) {
-  .searchWrapper {
-    width: 340px;
-  }
-  .searchWrapperExpanded {
-    width: 480px;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .searchWrapper,
+  .searchInput,
+  .searchIconBtn,
   .dropdown {
-    width: 480px;
+    transition-duration: 0.01ms !important;
+    animation: none !important;
   }
 }
 

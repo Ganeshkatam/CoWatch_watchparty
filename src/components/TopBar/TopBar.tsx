@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useHistory, useLocation } from "react-router-dom";
 import { apiFetch } from "../../utils/utils";
 import { supabase } from "../../utils/supabaseClient";
@@ -26,6 +26,11 @@ import {
 import { useAppearance } from "../../theme/ThemeProvider";
 import { TopBarSearch } from "./TopBarSearch";
 import { NotificationBell } from "../Notifications/NotificationBell";
+
+let hasPlayedLogoReveal = false;
+type HeaderScrollState = "top" | "down" | "up";
+const SCROLL_TOP_THRESHOLD = 12;
+const SCROLL_DIRECTION_HYSTERESIS = 8;
 
 export const ThemeMenuItems = () => {
   const { appearance, setAppearance } = useAppearance();
@@ -514,8 +519,100 @@ export const TopBar = (props: {
     typeof window !== "undefined" ? window.innerWidth <= 768 : false
   );
   const menuContainerRef = useRef<HTMLDivElement>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  const middleNavRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const { appearance, setAppearance } = useAppearance();
+
+  // 1. Initial application-entry logo reveal (runs once, never on route changes)
+  const [showLogoReveal, setShowLogoReveal] = useState(() => !hasPlayedLogoReveal);
+  useEffect(() => {
+    if (!showLogoReveal) return;
+    const timer = window.setTimeout(() => {
+      hasPlayedLogoReveal = true;
+      setShowLogoReveal(false);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [showLogoReveal]);
+
+  // 2. Three-state scroll controller (top: transparent, down: compact transparent, up: compact glass)
+  const [scrollState, setScrollState] = useState<HeaderScrollState>("top");
+  const scrollStateRef = useRef<HeaderScrollState>("top");
+  const lastScrollYRef = useRef<number>(typeof window !== "undefined" ? window.scrollY : 0);
+
+  useEffect(() => {
+    const updateScrollState = () => {
+      const y = window.scrollY || window.pageYOffset || 0;
+      const prevY = lastScrollYRef.current;
+      let nextState = scrollStateRef.current;
+
+      if (y <= SCROLL_TOP_THRESHOLD) {
+        nextState = "top";
+        lastScrollYRef.current = y;
+      } else {
+        const delta = y - prevY;
+        if (Math.abs(delta) >= SCROLL_DIRECTION_HYSTERESIS) {
+          nextState = delta > 0 ? "down" : "up";
+          lastScrollYRef.current = y;
+        }
+      }
+
+      if (nextState !== scrollStateRef.current) {
+        scrollStateRef.current = nextState;
+        setScrollState(nextState);
+      }
+    };
+
+    updateScrollState();
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+    return () => window.removeEventListener("scroll", updateScrollState);
+  }, []);
+
+  // 3. Authoritative route-driven sliding active navigation indicator
+  const [navIndicator, setNavIndicator] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  const syncNavIndicator = useCallback(() => {
+    const navEl = middleNavRef.current;
+    if (!navEl) {
+      setNavIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const activeEl = navEl.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!activeEl) {
+      setNavIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const left = activeEl.offsetLeft;
+    const width = activeEl.offsetWidth;
+    setNavIndicator((prev) =>
+      prev.left === left && prev.width === width && prev.visible
+        ? prev
+        : { left, width, visible: true }
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    syncNavIndicator();
+  }, [syncNavIndicator, location.pathname, context.user, props.roomTitle, props.roomDescription, scrollState]);
+
+  useEffect(() => {
+    const navEl = middleNavRef.current;
+    if (!navEl || typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", syncNavIndicator);
+      return () => window.removeEventListener("resize", syncNavIndicator);
+    }
+    const observer = new ResizeObserver(syncNavIndicator);
+    observer.observe(navEl);
+    window.addEventListener("resize", syncNavIndicator);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", syncNavIndicator);
+    };
+  }, [syncNavIndicator]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -552,6 +649,7 @@ export const TopBar = (props: {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDropdownOpened(false);
+        burgerRef.current?.focus();
       }
     };
 
@@ -577,9 +675,20 @@ export const TopBar = (props: {
     };
   }, [dropdownOpened]);
 
+  const topBarClasses = [
+    styles.topBar,
+    scrollState === "top" ? styles.topBarTop : styles.topBarCompact,
+    scrollState === "up" ? styles.topBarGlass : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <header className={styles.topBar}>
-      <Link to="/" className={styles.brandGroup}>
+    <header className={topBarClasses}>
+      <Link
+        to="/"
+        className={`${styles.brandGroup} ${showLogoReveal ? styles.brandGroupReveal : ""}`}
+      >
         <img
           className={`cowatch-brand-logo ${styles.logo}`}
           src="/logo192.png"
@@ -604,7 +713,16 @@ export const TopBar = (props: {
 
       {/* Middle Navigation */}
       {!props.roomTitle && !props.roomDescription && (
-        <nav className={styles.middleNav} aria-label="Main navigation">
+        <nav ref={middleNavRef} className={styles.middleNav} aria-label="Main navigation">
+          <span
+            className={styles.navActiveIndicator}
+            aria-hidden="true"
+            style={{
+              width: `${navIndicator.width}px`,
+              transform: `translateX(${navIndicator.left}px)`,
+              opacity: navIndicator.visible ? 1 : 0,
+            }}
+          />
           <Link
             to="/"
             aria-current={location.pathname === "/" ? "page" : undefined}
@@ -721,11 +839,14 @@ export const TopBar = (props: {
           <div className={styles.menuContainer} ref={menuContainerRef}>
             <Tooltip label="Menu" withArrow>
               <Burger
+                ref={burgerRef}
                 opened={dropdownOpened}
                 onClick={() => setDropdownOpened((o) => !o)}
                 size="sm"
                 color="var(--text-primary)"
                 aria-label="Toggle navigation menu"
+                aria-expanded={dropdownOpened}
+                aria-haspopup="menu"
                 className={styles.hamburger}
               />
             </Tooltip>

@@ -466,13 +466,32 @@ export const TopBarSearch: React.FC = () => {
 
       {/* Expandable Input Bar */}
       <div
-        className={`${styles.searchWrapper} ${isExpanded ? styles.searchWrapperExpanded : ""
+        className={`${styles.searchWrapper} ${isExpanded ? styles.searchWrapperExpanded : styles.searchWrapperCollapsed
           } ${mobileOpen ? styles.searchWrapperMobileOpen : ""}`}
+        onClick={() => {
+          if (!isExpanded) {
+            setIsFocused(true);
+            fetchUserRooms();
+            setTimeout(() => inputRef.current?.focus(), 20);
+          }
+        }}
       >
         <div className={styles.inputInner}>
-          <span className={styles.searchIcon}>
-            <IconSearch size={16} stroke={1.8} />
-          </span>
+          <button
+            type="button"
+            className={styles.searchIconBtn}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsFocused(true);
+              fetchUserRooms();
+              setTimeout(() => inputRef.current?.focus(), 20);
+            }}
+            aria-label={isExpanded ? "Search" : "Open search"}
+            aria-expanded={isExpanded}
+            tabIndex={isExpanded ? -1 : 0}
+          >
+            <IconSearch size={17} stroke={1.8} />
+          </button>
 
           <input
             ref={inputRef}
@@ -490,6 +509,7 @@ export const TopBarSearch: React.FC = () => {
               fetchUserRooms();
             }}
             onKeyDown={handleKeyDown}
+            tabIndex={isExpanded || mobileOpen ? 0 : -1}
             aria-label="Global search for rooms, pages, and actions"
           />
 
