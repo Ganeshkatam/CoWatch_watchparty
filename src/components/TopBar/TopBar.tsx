@@ -666,10 +666,13 @@ export const TopBar = (props: {
     !props.roomDescription &&
     (location.pathname === "/" || location.pathname === "/join");
 
+  const isOverDarkHero = isHeroOverlayRoute && location.pathname === "/" && isAtTop;
+
   const topBarClasses = [
     styles.topBar,
     isHeroOverlayRoute ? styles.topBarOverlay : "",
     isAtTop ? styles.topBarTop : styles.topBarGlass,
+    isOverDarkHero ? styles.topBarHeroLightText : "",
   ]
     .filter(Boolean)
     .join(" ");

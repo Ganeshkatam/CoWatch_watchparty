@@ -21,11 +21,12 @@
   overflow: hidden;
   background:
     linear-gradient(
-      168deg,
-      #8eaefc 0%,
-      #a8b5fd 24%,
-      #cbcaff 52%,
-      color-mix(in srgb, var(--bg-app) 88%, #e0e7ff) 82%,
+      172deg,
+      #080e36 0%,
+      #142168 24%,
+      #35429e 46%,
+      #8b91e8 70%,
+      #e2e6ff 88%,
       var(--bg-app) 100%
     );
 }
@@ -33,11 +34,12 @@
 :global(html[data-color-scheme="dark"]) .hero {
   background:
     linear-gradient(
-      168deg,
-      #0a1242 0%,
-      #1e2b8f 26%,
-      #4540b8 56%,
-      color-mix(in srgb, var(--bg-app) 76%, #7466e3) 84%,
+      172deg,
+      #080e36 0%,
+      #142168 26%,
+      #35429e 50%,
+      #5d5bc4 74%,
+      color-mix(in srgb, var(--bg-app) 84%, #6d64d4) 88%,
       var(--bg-app) 100%
     );
 }
@@ -113,13 +115,13 @@
   gap: 10px;
   padding: 7px 18px;
   border-radius: 9999px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.72);
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: #0f172a;
   margin-bottom: 24px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 6px 20px rgba(8, 14, 54, 0.22);
   transition: all 0.2s ease;
 }
 
@@ -167,12 +169,12 @@
   font-weight: 850;
   line-height: 1.08;
   letter-spacing: -0.04em;
-  color: var(--text-primary);
+  color: #ffffff;
   margin: 0 0 18px 0;
 }
 
 .gradientText {
-  background: linear-gradient(135deg, var(--color-teal) 0%, var(--color-blue) 45%, var(--color-violet) 100%);
+  background: linear-gradient(135deg, #2dd4bf 0%, #60a5fa 45%, #a78bfa 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -181,7 +183,8 @@
 
 .heroSubtitle {
   font-size: clamp(16px, 2.3vw, 20px);
-  color: var(--text-secondary);
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 12px rgba(8, 14, 54, 0.28);
   line-height: 1.55;
   max-width: 680px;
   margin: 0 auto 36px;

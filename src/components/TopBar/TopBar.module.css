@@ -171,6 +171,24 @@
   background: transparent;
 }
 
+.topBarHeroLightText :global(.cowatch-brand-logo) {
+  filter: brightness(0) invert(1);
+}
+
+.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive) {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.topBarHeroLightText .middleNavLink:not(.middleNavLinkActive):hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.topBarHeroLightText .actionsGroup > button,
+.topBarHeroLightText .actionsGroup :global(button[aria-label]) {
+  color: rgba(255, 255, 255, 0.92);
+}
+
 .navActiveIndicator {
   position: absolute;
   top: 5px;
