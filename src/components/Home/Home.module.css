@@ -251,21 +251,6 @@
   box-shadow: none !important;
 }
 
-.autoDetectBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(241, 245, 249, 0.92);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 .joinPartyButton {
   flex-shrink: 0;
   height: 42px !important;
@@ -356,12 +341,6 @@
 
 :global(html[data-color-scheme="light"]) .quickJoinInput input::placeholder {
   color: #64748b !important;
-}
-
-:global(html[data-color-scheme="light"]) .autoDetectBadge {
-  background: rgba(124, 58, 237, 0.1);
-  border-color: rgba(124, 58, 237, 0.22);
-  color: #5b21b6;
 }
 
 :global(html[data-color-scheme="light"]) .quickJoinError {
@@ -1696,9 +1675,6 @@
 }
 
 @media (max-width: 576px) {
-  .autoDetectBadge {
-    display: none;
-  }
   .heroCtaRow {
     grid-template-columns: 1fr;
   }

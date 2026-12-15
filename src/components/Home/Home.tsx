@@ -29,7 +29,6 @@ import {
   IconBolt,
   IconCloudOff,
   IconShieldCheck,
-  IconSparkles,
   IconSearch,
   IconBrowser,
 } from "@tabler/icons-react";
@@ -46,16 +45,6 @@ export const Home: React.FC = () => {
 
   const [quickJoinInput, setQuickJoinInput] = useState("");
   const [quickJoinError, setQuickJoinError] = useState<string | null>(null);
-
-  const trimmedQuickJoin = quickJoinInput.trim();
-  const detectedRoomId = trimmedQuickJoin ? parseRoomInput(trimmedQuickJoin) : null;
-  const autoDetectLabel = !trimmedQuickJoin
-    ? "Auto-detect"
-    : detectedRoomId
-    ? /^https?:\/\//i.test(trimmedQuickJoin) || trimmedQuickJoin.includes("/")
-      ? "Link detected"
-      : "Code detected"
-    : "Auto-detect";
 
   useDocumentMetadata({
     title: "CoWatch - Watch Together with Friends",
@@ -179,10 +168,6 @@ export const Home: React.FC = () => {
                 aria-label="Room code or link"
                 leftSection={<IconSearch size={18} className={styles.heroJoinSearchIcon} />}
               />
-              <span className={styles.autoDetectBadge} aria-live="polite">
-                <IconSparkles size={13} />
-                <span>{autoDetectLabel}</span>
-              </span>
               <Button
                 type="submit"
                 size="md"
