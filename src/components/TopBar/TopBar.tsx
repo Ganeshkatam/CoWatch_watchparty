@@ -28,9 +28,7 @@ import { TopBarSearch } from "./TopBarSearch";
 import { NotificationBell } from "../Notifications/NotificationBell";
 
 let hasPlayedLogoReveal = false;
-type HeaderScrollState = "top" | "down" | "up";
 const SCROLL_TOP_THRESHOLD = 12;
-const SCROLL_DIRECTION_HYSTERESIS = 8;
 
 export const ThemeMenuItems = () => {
   const { appearance, setAppearance } = useAppearance();
@@ -535,31 +533,18 @@ export const TopBar = (props: {
     return () => window.clearTimeout(timer);
   }, [showLogoReveal]);
 
-  // 2. Three-state scroll controller (top: transparent, down: compact transparent, up: compact glass)
-  const [scrollState, setScrollState] = useState<HeaderScrollState>("top");
-  const scrollStateRef = useRef<HeaderScrollState>("top");
-  const lastScrollYRef = useRef<number>(typeof window !== "undefined" ? window.scrollY : 0);
+  // 2. Top-of-page transparency controller (transparent only at page top; glass background when scrolled)
+  const [isAtTop, setIsAtTop] = useState<boolean>(() =>
+    typeof window !== "undefined" ? (window.scrollY || window.pageYOffset || 0) <= SCROLL_TOP_THRESHOLD : true
+  );
+  const isAtTopRef = useRef<boolean>(isAtTop);
 
   useEffect(() => {
     const updateScrollState = () => {
-      const y = window.scrollY || window.pageYOffset || 0;
-      const prevY = lastScrollYRef.current;
-      let nextState = scrollStateRef.current;
-
-      if (y <= SCROLL_TOP_THRESHOLD) {
-        nextState = "top";
-        lastScrollYRef.current = y;
-      } else {
-        const delta = y - prevY;
-        if (Math.abs(delta) >= SCROLL_DIRECTION_HYSTERESIS) {
-          nextState = delta > 0 ? "down" : "up";
-          lastScrollYRef.current = y;
-        }
-      }
-
-      if (nextState !== scrollStateRef.current) {
-        scrollStateRef.current = nextState;
-        setScrollState(nextState);
+      const nextAtTop = (window.scrollY || window.pageYOffset || 0) <= SCROLL_TOP_THRESHOLD;
+      if (nextAtTop !== isAtTopRef.current) {
+        isAtTopRef.current = nextAtTop;
+        setIsAtTop(nextAtTop);
       }
     };
 
@@ -597,7 +582,7 @@ export const TopBar = (props: {
 
   useLayoutEffect(() => {
     syncNavIndicator();
-  }, [syncNavIndicator, location.pathname, context.user, props.roomTitle, props.roomDescription, scrollState]);
+  }, [syncNavIndicator, location.pathname, context.user, props.roomTitle, props.roomDescription, isAtTop]);
 
   useEffect(() => {
     const navEl = middleNavRef.current;
@@ -683,7 +668,7 @@ export const TopBar = (props: {
   const topBarClasses = [
     styles.topBar,
     isHeroOverlayRoute ? styles.topBarOverlay : "",
-    scrollState === "up" ? styles.topBarGlass : styles.topBarTop,
+    isAtTop ? styles.topBarTop : styles.topBarGlass,
   ]
     .filter(Boolean)
     .join(" ");
