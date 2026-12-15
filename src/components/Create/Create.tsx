@@ -528,88 +528,99 @@ export const Create = () => {
           {/* Left Column: Open Cinematic Hero */}
           <aside className={styles.introColumn} aria-label="Create room overview">
             <div className={styles.heroHeaderRow}>
-              <h1 className={styles.pageHeading}>
-                Create a
-                <span className={styles.pageHeadingAccent}>Watch Party</span>
-              </h1>
+              <div className={styles.heroCopyStack}>
+                <div className={styles.heroEyebrow}>
+                  <IconPlayerPlay size={13} />
+                  <span>Create Room</span>
+                </div>
+                <h1 className={styles.pageHeading}>
+                  Your room.
+                  <span className={styles.pageHeadingAccent}>Your rules.</span>
+                </h1>
+              </div>
 
-              {/* Cohesive Play + Popcorn Illustration */}
+              {/* Cohesive Browser Player + Friends + Popcorn Illustration */}
               <div className={styles.heroIllustration} aria-hidden="true">
                 <div className={styles.heroIllustrationGlow} />
                 <svg
-                  viewBox="0 0 180 156"
+                  viewBox="0 0 210 172"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
                   className={styles.heroSvg}
                 >
                   <defs>
-                    <linearGradient id="cwPlayBack" x1="20" y1="16" x2="120" y2="112" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#c4b5fd" stopOpacity="0.45" />
-                      <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.18" />
+                    <linearGradient id="cwCreateFrame" x1="20" y1="24" x2="176" y2="146" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="100%" stopColor="#ede9fe" />
                     </linearGradient>
-                    <linearGradient id="cwPlayFront" x1="36" y1="20" x2="136" y2="108" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#a78bfa" />
-                      <stop offset="55%" stopColor="#7c3aed" />
+                    <linearGradient id="cwCreateScreen" x1="28" y1="48" x2="164" y2="128" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#8b5cf6" />
                       <stop offset="100%" stopColor="#5b21b6" />
                     </linearGradient>
-                    <linearGradient id="cwBucket" x1="108" y1="86" x2="162" y2="144" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#f5f3ff" />
+                    <linearGradient id="cwCreatePill" x1="112" y1="10" x2="196" y2="38" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#9333ea" />
+                      <stop offset="100%" stopColor="#6366f1" />
+                    </linearGradient>
+                    <linearGradient id="cwBucket" x1="140" y1="98" x2="190" y2="156" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#ffffff" />
                       <stop offset="100%" stopColor="#ddd6fe" />
                     </linearGradient>
                   </defs>
 
-                  {/* Layered translucent play backdrop */}
-                  <rect
-                    x="18"
-                    y="14"
-                    width="96"
-                    height="92"
-                    rx="24"
-                    transform="rotate(-10 66 60)"
-                    fill="url(#cwPlayBack)"
-                  />
+                  {/* Sparkle lines top-left */}
+                  <path d="M18 22L10 14M13 31L4 30M26 14L25 5" stroke="#7c3aed" strokeWidth="2.4" strokeLinecap="round" opacity="0.7" />
 
-                  {/* Main floating purple play card */}
-                  <rect
-                    x="38"
-                    y="20"
-                    width="92"
-                    height="88"
-                    rx="22"
-                    transform="rotate(-4 84 64)"
-                    fill="url(#cwPlayFront)"
-                  />
+                  {/* Browser Window Frame */}
+                  <rect x="20" y="24" width="156" height="118" rx="16" fill="url(#cwCreateFrame)" stroke="#c4b5fd" strokeWidth="1.5" />
+                  <circle cx="34" cy="36" r="3" fill="#7c3aed" opacity="0.55" />
+                  <circle cx="43" cy="36" r="3" fill="#7c3aed" opacity="0.4" />
+                  <circle cx="52" cy="36" r="3" fill="#7c3aed" opacity="0.25" />
+
+                  {/* Player Screen */}
+                  <rect x="28" y="46" width="140" height="72" rx="10" fill="url(#cwCreateScreen)" />
                   <path
-                    d="M76 50.5C76 48.2 78.5 46.8 80.5 48L102 60.5C104 61.7 104 64.6 102 65.8L80.5 78.3C78.5 79.5 76 78.1 76 75.8V50.5Z"
+                    d="M90 69.5C90 67.3 92.4 66 94.3 67.1L112.5 78.1C114.3 79.2 114.3 81.8 112.5 82.9L94.3 93.9C92.4 95 90 93.7 90 91.5V69.5Z"
                     fill="#FFFFFF"
                   />
 
-                  {/* Popcorn kernels */}
-                  <circle cx="123" cy="83" r="8" fill="#FEF08A" />
-                  <circle cx="134" cy="79" r="9" fill="#FDE047" />
-                  <circle cx="145" cy="84" r="8" fill="#FEF08A" />
-                  <circle cx="129" cy="89" r="7" fill="#FEF9C3" />
-                  <circle cx="140" cy="90" r="7" fill="#FDE047" />
-                  <circle cx="155" cy="64" r="4" fill="#FDE047" opacity="0.85" />
-                  <circle cx="164" cy="74" r="3" fill="#FEF08A" opacity="0.75" />
+                  {/* Scrubber Bar */}
+                  <rect x="34" y="128" width="114" height="5" rx="2.5" fill="#ddd6fe" />
+                  <rect x="34" y="128" width="54" height="5" rx="2.5" fill="#7c3aed" />
+                  <circle cx="88" cy="130.5" r="4.5" fill="#ffffff" stroke="#7c3aed" strokeWidth="2" />
 
-                  {/* Popcorn bucket */}
+                  {/* Floating Friends Pill */}
+                  <rect x="114" y="10" width="82" height="28" rx="14" fill="url(#cwCreatePill)" />
+                  <circle cx="136" cy="21" r="4.2" fill="#ffffff" />
+                  <path d="M129 31C129 27.9 132.1 26 136 26C139.9 26 143 27.9 143 31" fill="#ffffff" opacity="0.92" />
+                  <circle cx="155" cy="20" r="4.5" fill="#ffffff" />
+                  <path d="M147.5 31C147.5 27.6 150.9 25.5 155 25.5C159.1 25.5 162.5 27.6 162.5 31" fill="#ffffff" />
+                  <circle cx="174" cy="21" r="4.2" fill="#ffffff" />
+                  <path d="M167 31C167 27.9 170.1 26 174 26C177.9 26 181 27.9 181 31" fill="#ffffff" opacity="0.92" />
+
+                  {/* Popcorn Kernels */}
+                  <circle cx="150" cy="94" r="7.5" fill="#FEF08A" />
+                  <circle cx="162" cy="89" r="8.5" fill="#FDE047" />
+                  <circle cx="174" cy="94" r="7.5" fill="#FEF08A" />
+                  <circle cx="156" cy="100" r="6.5" fill="#FEF9C3" />
+                  <circle cx="168" cy="101" r="6.5" fill="#FDE047" />
+
+                  {/* Popcorn Bucket */}
                   <path
-                    d="M112 91H156L149 139C148.5 142.4 145.6 145 142.1 145H125.9C122.4 145 119.5 142.4 119 139L112 91Z"
+                    d="M142 103H182L175 151C174.5 154.4 171.6 157 168.1 157H155.9C152.4 157 149.5 154.4 149 151L142 103Z"
                     fill="url(#cwBucket)"
                     stroke="#8B5CF6"
-                    strokeOpacity="0.25"
+                    strokeOpacity="0.3"
                     strokeWidth="1.5"
                   />
-                  <path d="M121 91L125 145" stroke="#7C3AED" strokeWidth="6" strokeLinecap="round" opacity="0.78" />
-                  <path d="M134 91V145" stroke="#8B5CF6" strokeWidth="6" strokeLinecap="round" opacity="0.55" />
-                  <path d="M147 91L143 145" stroke="#7C3AED" strokeWidth="6" strokeLinecap="round" opacity="0.78" />
+                  <path d="M151 103L154.5 157" stroke="#7C3AED" strokeWidth="5.5" strokeLinecap="round" opacity="0.82" />
+                  <path d="M162 103V157" stroke="#8B5CF6" strokeWidth="5.5" strokeLinecap="round" opacity="0.58" />
+                  <path d="M173 103L169.5 157" stroke="#7C3AED" strokeWidth="5.5" strokeLinecap="round" opacity="0.82" />
                 </svg>
               </div>
             </div>
 
             <p className={styles.pageSubheading}>
-              Start a room in seconds, invite your friends, and watch together in sync.
+              Set up a watch party in seconds, invite your friends, and watch together in sync.
             </p>
 
             <div className={styles.highlightsList}>
