@@ -632,6 +632,8 @@ html[data-color-scheme="dark"] {
   position: relative;
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -740,8 +742,13 @@ html[data-color-scheme="dark"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cw-brand-loader__spinner {
-    animation-duration: 3s;
+  .cw-brand-loader *,
+  .cw-brand-loader::before,
+  .cw-brand-loader::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
