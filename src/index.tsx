@@ -23,8 +23,7 @@ import { DEFAULT_STATE, MetadataContext } from "./MetadataContext";
 import { AuthContext } from "./context/AuthContext";
 import { fetchUserProfile, updateUserProfile } from "./api/profile";
 import { AppShell } from "./components/Layout/AppShell";
-import { RootErrorBoundary } from "./components/Layout/RootErrorBoundary";
-import { BrandLoader, ErrorScreen } from "./components/Layout/RootErrorBoundary";
+import { RootErrorBoundary, BrandLoader, ErrorScreen } from "./components/Layout/RootErrorBoundary";
 import { createTheme, MantineProvider, Loader, Center } from "@mantine/core";
 import { Notifications, notifications } from "@mantine/notifications";
 import { ThemeProvider, useAppearance } from "./theme/ThemeProvider";
@@ -223,6 +222,7 @@ class CoWatch extends React.Component {
     displayName: initialDisplayName,
     avatarUrl: initialAvatarUrl,
     userAppearance: initialAppearance,
+    splashMinElapsed: false,
     setMetadata: (data: any) => {
       this.setState(data);
     },
@@ -253,8 +253,13 @@ class CoWatch extends React.Component {
   private lastSessionToken: string | null | undefined = undefined;
   private profileChannel: any = null;
   private networkOrBFCacheHandler: ((e?: any) => void) | null = null;
+  private splashTimer: ReturnType<typeof setTimeout> | null = null;
 
   componentWillUnmount() {
+    if (this.splashTimer) {
+      clearTimeout(this.splashTimer);
+      this.splashTimer = null;
+    }
     if (this.authTimeout) {
       clearTimeout(this.authTimeout);
     }
@@ -270,6 +275,18 @@ class CoWatch extends React.Component {
   }
 
   async componentDidMount() {
+    // Keep the brand loading screen visible for at least 2 seconds from initial page load
+    const elapsedMs = typeof performance !== "undefined" ? performance.now() : 0;
+    const remainingSplashMs = Math.max(0, Math.min(2000, Math.ceil(2000 - elapsedMs)));
+    if (remainingSplashMs === 0) {
+      this.setState({ splashMinElapsed: true });
+    } else {
+      this.splashTimer = setTimeout(() => {
+        this.splashTimer = null;
+        this.setState({ splashMinElapsed: true });
+      }, remainingSplashMs);
+    }
+
     // Purge legacy profile keys from users' browsers
     window.localStorage.removeItem("cowatch-username");
     window.localStorage.removeItem("cowatch-avatar");
@@ -572,7 +589,10 @@ class CoWatch extends React.Component {
         onAppearanceChange={this.handleAppearanceChange}
       >
         <ThemeConsumer>
-          {(resolvedColorScheme) => (
+          {(resolvedColorScheme) =>
+            !this.state.splashMinElapsed ? (
+              <BrandLoader />
+            ) : (
             <MantineProvider theme={theme} defaultColorScheme="light" forceColorScheme={resolvedColorScheme}>
               <Notifications position="top-right" limit={5} />
               <MetadataContext.Provider value={this.state}>
@@ -779,7 +799,8 @@ class CoWatch extends React.Component {
                 </AuthContext.Provider>
               </MetadataContext.Provider>
             </MantineProvider>
-          )}
+            )
+          }
         </ThemeConsumer>
       </ThemeProvider>
       // </React.StrictMode>
