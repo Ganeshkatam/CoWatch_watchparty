@@ -1003,41 +1003,14 @@ export const Home: React.FC = () => {
 
           <div className={styles.securityLayout} aria-labelledby="security-heading">
             <div className={styles.securityArtWrap} aria-hidden="true">
-              <svg viewBox="0 0 160 160" width="136" height="136" fill="none">
-                <defs>
-                  <linearGradient id="cw-shield-grad" x1="28" y1="20" x2="132" y2="144" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#A78BFA" />
-                    <stop offset="55%" stopColor="#7C3AED" />
-                    <stop offset="100%" stopColor="#4C1D95" />
-                  </linearGradient>
-                </defs>
-                <ellipse
-                  cx="80"
-                  cy="84"
-                  rx="68"
-                  ry="24"
-                  transform="rotate(-18 80 84)"
-                  stroke="#8B5CF6"
-                  strokeOpacity="0.45"
-                  strokeWidth="2.5"
-                />
-                <path
-                  d="M80 22L126 40V78C126 108 106.5 130.5 80 140C53.5 130.5 34 108 34 78V40L80 22Z"
-                  fill="url(#cw-shield-grad)"
-                  stroke="#DDD6FE"
-                  strokeOpacity="0.45"
-                  strokeWidth="2"
-                />
-                <rect x="61" y="72" width="38" height="30" rx="7" fill="#FFFFFF" />
-                <path
-                  d="M69 72V64C69 57.9 73.9 53 80 53C86.1 53 91 57.9 91 64V72"
-                  stroke="#FFFFFF"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                />
-                <circle cx="80" cy="85" r="4" fill="#6D28D9" />
-                <rect x="78.5" y="86" width="3" height="8" rx="1.5" fill="#6D28D9" />
-              </svg>
+              <img
+                src="/security_shield.png"
+                alt=""
+                width={150}
+                height={150}
+                loading="lazy"
+                className={styles.securityArtImg}
+              />
             </div>
 
             <div className={styles.securityContent}>
