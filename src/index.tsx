@@ -78,7 +78,7 @@ const ChunkRecoveryWatcher: React.FC = () => {
   return null;
 };
 
-const RouteFallback = () => <BrandLoader fullScreen={false} />;
+const RouteFallback = () => <BrandLoader />;
 
 const theme = createTheme({
   /** Your theme override here */
