@@ -133,28 +133,6 @@
   margin: 0;
 }
 
-.heroBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 18px;
-  border-radius: 9999px;
-  background: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f172a;
-  margin-bottom: 24px;
-  box-shadow: 0 6px 20px rgba(8, 14, 54, 0.22);
-  transition: all 0.2s ease;
-}
-
-.heroBadge:hover {
-  border-color: var(--color-violet);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.2);
-}
-
 .badgeDivider {
   width: 1px;
   height: 12px;

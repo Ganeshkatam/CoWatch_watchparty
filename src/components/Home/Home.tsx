@@ -135,11 +135,6 @@ export const Home: React.FC = () => {
 
         <div className={styles.heroGrid}>
         <div className={styles.heroContent}>
-          <div className={styles.heroBadge}>
-            <span className={styles.statusDot} aria-hidden="true" />
-            <span>The Social Watch Party Platform</span>
-          </div>
-
           <h1 className={styles.heroHeadline}>
             Watch Together. <br />
             <span className={styles.gradientText}>Feel Like You're There.</span>
