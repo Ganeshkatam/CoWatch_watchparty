@@ -554,7 +554,12 @@ html[data-color-scheme="light"] .mantine-Switch-input:checked + .mantine-Switch-
 /* Brand Logo - Light & Dark Theme Support */
 .cowatch-brand-logo,
 img[src*="logo192.png"] {
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+html[data-color-scheme="light"] .cowatch-brand-logo,
+html[data-color-scheme="light"] img[src*="logo192.png"] {
+  filter: brightness(0) opacity(0.85);
 }
 
 /* Datepicker & Calendar Popup Theme Integration */
