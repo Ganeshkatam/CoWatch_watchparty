@@ -131,6 +131,7 @@ export const scrapeYoutubeSearch = async (
           },
           continuation: pageToken,
         }),
+        signal: AbortSignal.timeout(5000),
       });
 
       if (postRes.ok) {
@@ -187,6 +188,7 @@ export const scrapeYoutubeSearch = async (
         "User-Agent": USER_AGENTS[0],
         "Accept-Language": "en-US,en;q=0.9",
       },
+      signal: AbortSignal.timeout(5000),
     });
 
     if (res.ok) {

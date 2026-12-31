@@ -11,7 +11,6 @@ import {
   Avatar,
   Tooltip,
   Divider,
-  Badge,
   Checkbox,
 } from "@mantine/core";
 import { IconPhoto, IconX, IconBrandGoogleFilled } from "@tabler/icons-react";
@@ -21,6 +20,7 @@ import config from "../../config";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { autoCreateUsername, openFileSelector, serverPath, uploadAvatarViaServer } from "../../utils/utils";
+import { getSafeRedirectUrl } from "../../utils/redirect";
 import { calculateAge } from "../../utils/age";
 import { PremiumDatePicker } from "./PremiumDatePicker";
 
@@ -253,8 +253,7 @@ export const Signup = () => {
         window.sessionStorage?.setItem("cowatch_pending_oauth", "google");
       } catch (e) { }
       const params = new URLSearchParams(location.search);
-      const redirect = params.get("redirect") || params.get("next") || "/";
-      const redirectTarget = redirect.startsWith("/") ? redirect : `/${redirect}`;
+      const redirectTarget = getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/");
       const redirectTo = `${window.location.origin}${redirectTarget}`;
 
       const { error } = await supabase.auth.signInWithOAuth({

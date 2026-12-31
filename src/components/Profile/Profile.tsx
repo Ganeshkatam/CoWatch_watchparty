@@ -18,6 +18,7 @@ import { serverPath, openFileSelector, apiFetch, uploadAvatarViaServer } from ".
 import { parseAccountParams } from "../../utils/routeParams";
 import { MetadataContext } from "../../MetadataContext";
 import { MODAL_SIZES } from "../../utils/designSystem";
+import { notifications } from "@mantine/notifications";
 import {
   IconArrowLeft,
   IconCircleCheckFilled,
@@ -187,25 +188,32 @@ export const Profile: React.FC = () => {
       setIsUploadingAvatar(true);
 
       // Optimistically update preview
-      const previewUrl = URL.createObjectURL(file);
+      let previewUrl: string | null = null;
+      previewUrl = URL.createObjectURL(file);
       context.setMetadata({ avatarUrl: previewUrl });
 
-      const { publicUrl, cleanupWarning } = await uploadAvatarViaServer(file, file.type, {
-        cleanupPrevious: true,
-      });
-      if (cleanupWarning) {
-        console.warn("Avatar cleanup warning: previous avatar files could not be fully removed");
+      try {
+        const { publicUrl, cleanupWarning } = await uploadAvatarViaServer(file, file.type, {
+          cleanupPrevious: true,
+        });
+        if (cleanupWarning) {
+          console.warn("Avatar cleanup warning: previous avatar files could not be fully removed");
+        }
+
+        // Authoritative backend profile update
+        await updateUserProfile({ avatar_url: publicUrl });
+
+        // Update auth.users metadata
+        await supabase.auth.updateUser({
+          data: { avatar_url: publicUrl },
+        });
+
+        context.setMetadata({ avatarUrl: publicUrl });
+      } finally {
+        if (previewUrl) {
+          URL.revokeObjectURL(previewUrl);
+        }
       }
-
-      // Authoritative backend profile update
-      await updateUserProfile({ avatar_url: publicUrl });
-
-      // Update auth.users metadata
-      await supabase.auth.updateUser({
-        data: { avatar_url: publicUrl },
-      });
-
-      context.setMetadata({ avatarUrl: publicUrl });
     } catch (e: any) {
       console.error("Avatar upload failed:", e);
       setAvatarError("Failed to upload avatar: " + (e.message || e));
@@ -276,6 +284,11 @@ export const Profile: React.FC = () => {
       await updateUserProfile({ [key]: value });
     } catch (err) {
       console.warn("Failed to persist preference to backend:", err);
+      notifications.show({
+        color: "yellow",
+        title: "Saved locally only",
+        message: "Could not sync this preference to your account right now.",
+      });
     }
 
     if (key === "pref_show_chat_column") {

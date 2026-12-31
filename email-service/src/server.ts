@@ -118,7 +118,7 @@ export function createUnconfiguredEmailServiceServer(reason: string): Server {
   const server = createServer((req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/healthz') {
-      json(res, 200, { status: 'degraded', configured: false, reason }, req.method === 'HEAD');
+      json(res, 503, { status: 'degraded', configured: false, reason }, req.method === 'HEAD');
       return;
     }
     if (req.method === 'POST' && pathname === '/internal/send/duplicate-signup-alert') {

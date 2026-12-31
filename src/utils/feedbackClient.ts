@@ -56,7 +56,7 @@ export async function submitUserFeedback(
         context: payload.context || "room",
         rating: payload.rating,
         message: messageText.slice(0, 2000),
-        app_version: payload.app_version || "1.0.3",
+        app_version: payload.app_version || "1.2.2",
         platform: payload.platform || "web",
         idempotency_key: idempotencyKey,
       },

@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { IconBrandGoogleFilled } from "@tabler/icons-react";
 import { supabase } from "../../utils/supabaseClient";
+import { getSafeRedirectUrl } from "../../utils/redirect";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
@@ -67,8 +68,7 @@ export const Login = () => {
       if (error) throw error;
 
       const params = new URLSearchParams(location.search);
-      const redirect = params.get("redirect") || params.get("next") || "/";
-      history.push(redirect.startsWith("/") ? redirect : `/${redirect}`);
+      history.push(getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/"));
     } catch (err: any) {
       const msg = err?.message || "";
       if (msg.toLowerCase().includes("invalid login credentials")) {
@@ -89,8 +89,7 @@ export const Login = () => {
         window.sessionStorage?.setItem("cowatch_pending_oauth", "google");
       } catch (e) { }
       const params = new URLSearchParams(location.search);
-      const redirect = params.get("redirect") || params.get("next") || "/";
-      const redirectTarget = redirect.startsWith("/") ? redirect : `/${redirect}`;
+      const redirectTarget = getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/");
       const redirectTo = `${window.location.origin}${redirectTarget}`;
 
       const { error } = await supabase.auth.signInWithOAuth({

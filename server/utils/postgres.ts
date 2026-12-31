@@ -76,41 +76,13 @@ export function newPostgres(): Pool {
   return postgres || createPool(config.DATABASE_URL);
 }
 
-export async function updateObject(
-  postgres: PostgresClient,
-  table: string,
-  object: AnyDict,
-  condition: AnyDict,
-): Promise<QueryResult<Record<string, unknown>>> {
-  const columns = Object.keys(object);
-  const values = Object.values(object);
-  // TODO support compound conditions, not just one
-  let query = `UPDATE ${table} SET ${columns
-    .map((c, i) => `"${c}" = $${i + 1}`)
-    .join(",")}
-    WHERE "${Object.keys(condition)[0]}" = $${Object.keys(object).length + 1}
-    RETURNING *`;
-  //console.log(query);
-  const result = await postgres.query(query, [
-    ...values,
-    condition[Object.keys(condition)[0]],
-  ]);
-  return result;
-}
+const SAFE_PG_IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-export async function insertObject(
-  postgres: PostgresClient,
-  table: string,
-  object: AnyDict,
-): Promise<QueryResult<Record<string, unknown>>> {
-  const columns = Object.keys(object);
-  const values = Object.values(object);
-  let query = `INSERT INTO ${table} (${columns.map((c) => `"${c}"`).join(",")})
-    VALUES (${values.map((_, i) => "$" + (i + 1)).join(",")})
-    RETURNING *`;
-  // console.log(query);
-  const result = await postgres.query(query, values);
-  return result;
+function assertSafeIdentifier(identifier: string, label: string): string {
+  if (!SAFE_PG_IDENTIFIER_RE.test(identifier)) {
+    throw new Error(`Unsafe SQL ${label} identifier: ${identifier}`);
+  }
+  return identifier;
 }
 
 export async function upsertObject(
@@ -119,18 +91,15 @@ export async function upsertObject(
   object: AnyDict,
   conflict: BooleanDict,
 ): Promise<QueryResult<Record<string, unknown>>> {
-  const columns = Object.keys(object);
+  const safeTable = assertSafeIdentifier(table, "table");
+  const columns = Object.keys(object).map((c) => assertSafeIdentifier(c, "column"));
+  const conflictCols = Object.keys(conflict).map((k) => assertSafeIdentifier(k, "conflict column"));
   const values = Object.values(object);
-  let query = `INSERT INTO ${table} (${columns.map((c) => `"${c}"`).join(",")})
+  const query = `INSERT INTO ${safeTable} (${columns.map((c) => `"${c}"`).join(",")})
     VALUES (${values.map((_, i) => "$" + (i + 1)).join(",")})
-    ON CONFLICT (${Object.keys(conflict)
-      .map((k) => `"${k}"`)
-      .join(",")})
-    DO UPDATE SET ${Object.keys(object)
-      .map((c) => `"${c}" = EXCLUDED."${c}"`)
-      .join(",")}
+    ON CONFLICT (${conflictCols.map((k) => `"${k}"`).join(",")})
+    DO UPDATE SET ${columns.map((c) => `"${c}" = EXCLUDED."${c}"`).join(",")}
     RETURNING *`;
-  // console.log(query);
   const result = await postgres.query(query, values);
   return result;
 }

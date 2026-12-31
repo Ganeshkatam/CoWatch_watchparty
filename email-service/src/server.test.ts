@@ -108,7 +108,7 @@ test('service API rejects unauthenticated and malformed security alert requests'
   }
 });
 
-test('unconfigured service server stays healthy on /healthz and returns 503 for alerts', async () => {
+test('unconfigured service server reports 503 degraded on /healthz and returns 503 for alerts', async () => {
   const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_ROOMS');
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -117,11 +117,11 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
 
   try {
     const headHealth = await fetch(baseUrl + '/healthz', { method: 'HEAD' });
-    assert.equal(headHealth.status, 200);
+    assert.equal(headHealth.status, 503);
     assert.equal(await headHealth.text(), '');
 
     const health = await fetch(baseUrl + '/healthz');
-    assert.equal(health.status, 200);
+    assert.equal(health.status, 503);
     assert.deepEqual(await health.json(), {
       status: 'degraded',
       configured: false,
