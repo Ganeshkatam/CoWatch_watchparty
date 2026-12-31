@@ -108,11 +108,7 @@ export function authorizeRoomAction(
       return { allowed: true, code: "OK" };
 
     case "chat:edit":
-      // Host has complete chat moderation authority (including editing)
-      if (context.isHost) {
-        return { allowed: true, code: "OK" };
-      }
-      // Author self-editing strictly by verified UID
+      // Author-only editing strictly by verified UID; hosts retain delete/clear moderation authority
       if (!context.actorUid || !target?.targetMessage?.authorUid || context.actorUid !== target.targetMessage.authorUid) {
         return { allowed: false, reason: "NOT_AUTHOR", code: "FORBIDDEN" };
       }

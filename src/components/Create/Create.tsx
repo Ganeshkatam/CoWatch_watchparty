@@ -904,10 +904,10 @@ export const Create = () => {
                       {uiConstraints.isFreePlan && (
                         <div className={styles.premiumGateNote}>
                           <span>
-                            Free plan allows up to {uiConstraints.capacityMax} people. Premium unlocks up to 25.
+                            Free plan allows up to {uiConstraints.capacityMax} people. Higher limits (up to 25) are coming soon.
                           </span>
                           <Link to="/support" className={styles.upgradeLink}>
-                            Upgrade to Premium
+                            Request Access via Support
                           </Link>
                         </div>
                       )}
@@ -974,10 +974,10 @@ export const Create = () => {
                           {uiConstraints.isFreePlan && (
                             <div className={styles.premiumGateNote}>
                               <span>
-                                Free plan allows up to {uiConstraints.durationMax} hours. Premium unlocks up to 24 hours.
+                                Free plan allows up to {uiConstraints.durationMax} hours. Higher limits (up to 24 hours) are coming soon.
                               </span>
                               <Link to="/support" className={styles.upgradeLink}>
-                                Upgrade to Premium
+                                Request Access via Support
                               </Link>
                             </div>
                           )}

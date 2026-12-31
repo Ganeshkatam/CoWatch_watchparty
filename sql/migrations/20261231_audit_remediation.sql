@@ -1,11 +1,11 @@
 -- ============================================================================
 -- Migration: 20261231_audit_remediation.sql
--- Purpose:   Decision-independent security, contract, policy, and index
+-- Purpose:   Approved security, contract, policy, index, and visibility
 --            remediation confirmed against live PostgreSQL 17.12.
 -- Note:      Do NOT apply to production without explicit user approval.
---            Policy-dependent items (Decision #1 Free-tier limits,
---            Decision #4 public_profiles visibility) are intentionally
---            excluded below as commented PENDING blocks.
+--            Incorporates approved Policy Decisions #1 (keep customizable
+--            Free-tier 2-4p / 1-4h; live RPC already enforces ceilings) and
+--            #4 (lock down public.public_profiles with security_invoker=true).
 -- ============================================================================
 
 -- 1. Remove obsolete link_account reference from delete_unconfirmed_users()
@@ -231,6 +231,7 @@ GRANT EXECUTE ON FUNCTION public.update_room_metadata_authoritative(
 -- 3. Close direct PostgREST feedback bypass & remove redundant anon table grants
 REVOKE INSERT, SELECT, UPDATE, DELETE ON TABLE public.feedback FROM anon, authenticated;
 DROP POLICY IF EXISTS "feedback_insert_hardened" ON public.feedback;
+DROP POLICY IF EXISTS "feedback_select_owner_only" ON public.feedback;
 
 REVOKE INSERT, SELECT, UPDATE, DELETE ON TABLE public.profiles FROM anon;
 REVOKE INSERT, SELECT, UPDATE, DELETE ON TABLE public.rooms FROM anon;
@@ -312,18 +313,18 @@ $function$;
 REVOKE ALL ON FUNCTION public.purge_expired_invitations(integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.purge_expired_invitations(integer, integer) TO service_role;
 
+-- 7. [Approved Decision #4] Restrict public.public_profiles view to backend roles only
+--    Verified live: DATABASE_URL connects as `postgres` (owner, rolbypassrls=true) and
+--    `service_role` retains SELECT on both public.profiles and public.public_profiles.
+--    Zero frontend pages query public_profiles directly; only server/repositories/profileRepository.ts
+--    queries it behind authenticated, rate-limited GET /api/users/:userId/public-profile.
+REVOKE SELECT ON TABLE public.public_profiles FROM anon, authenticated;
+ALTER VIEW public.public_profiles SET (security_invoker = true);
+
 -- ============================================================================
--- PENDING POLICY DECISIONS (DO NOT UNCOMMENT UNTIL USER APPROVES)
+-- [Approved Decision #1] Free-tier room limits (2-4 participants, 1-4 hours)
+--   Live public.create_room_authoritative already allows customizable capacity
+--   (2..v_entitlement.max_participant_capacity = 4) and duration
+--   (<= v_entitlement.max_room_duration_hours = 4h) while enforcing ceilings
+--   server-side. No DDL change required.
 -- ============================================================================
---
--- [Decision #1] Free-tier room limits (fixed 4p/4h vs customizable 2-4p/1-4h):
---   Live create_room_authoritative currently allows customizable 2-4p / 1-4h.
---   If user selects fixed 4p/4h, reconcile with 20261210_free_tier_fixed_capacity_duration.sql
---   while preserving access_policy handling from 20261211_room_access_policy_canonical.sql.
---
--- [Decision #4] public_profiles view visibility:
---   Zero frontend pages query public_profiles directly; only server/repositories/profileRepository.ts
---   queries it behind authenticated, rate-limited GET /api/users/:userId/public-profile.
---   Recommended change once approved:
---     REVOKE SELECT ON TABLE public.public_profiles FROM anon, authenticated;
---     ALTER VIEW public.public_profiles SET (security_invoker = true);

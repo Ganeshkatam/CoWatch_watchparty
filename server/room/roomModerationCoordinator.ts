@@ -364,26 +364,20 @@ export class RoomModerationCoordinator {
         return;
       }
 
-      // Step 4: Mutate atomically
-      const isHostOrOwner = ctx.isHost || ctx.isOwner;
+      // Step 4: Mutate atomically (strictly author-only by verified UID)
       const roomUuid = this.options.getRoomUuid?.() || (isValidCanonicalUuid(this.options.roomId) ? this.options.roomId : null);
-      const query = isHostOrOwner
-        ? `
-          UPDATE room_messages
-          SET message = $1, updated_at = NOW()
-          WHERE id = $2 AND "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1) AND message_type = 'user'
-          RETURNING id, "roomId", user_id, message, message_type, event_type, metadata, created_at, updated_at
+      const result = await db.query(
         `
-        : `
           UPDATE room_messages
           SET message = $1, updated_at = NOW()
-          WHERE id = $2 AND "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1) AND user_id = $4 AND message_type = 'user'
+          WHERE id = $2
+            AND "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $3 OR joining_id = $3 LIMIT 1)
+            AND user_id = $4
+            AND message_type = 'user'
           RETURNING id, "roomId", user_id, message, message_type, event_type, metadata, created_at, updated_at
-        `;
-      const queryParams = isHostOrOwner
-        ? [trimmedMsg, data.messageId, roomUuid || this.options.roomId]
-        : [trimmedMsg, data.messageId, roomUuid || this.options.roomId, socket.uid];
-      const result = await db.query(query, queryParams);
+        `,
+        [trimmedMsg, data.messageId, roomUuid || this.options.roomId, socket.uid]
+      );
 
       if (result.rowCount === 0) {
         socket.emit("CMD:error", { code: "FORBIDDEN" });

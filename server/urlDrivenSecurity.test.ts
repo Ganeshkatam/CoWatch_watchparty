@@ -276,14 +276,23 @@ async function runTests() {
   assert(disabledSend.code === 'FORBIDDEN', 'Disabled chat send returns FORBIDDEN');
   testRoom.isChatDisabled = false;
 
-  // chat:edit - Host has complete authority over editing all messages
+  // chat:edit - Author-only (neither host nor member can edit another user's messages)
   const hostEditOther = testRoom.authorizeRoomAction({
     actorSocket: hostSocket,
     action: 'chat:edit',
     targetMessageAuthorId: 'other-uid',
     targetMessageRoomId: 'room-sec-test',
   });
-  assert(hostEditOther.allowed === true, 'Host MUST have complete authority to edit other user messages');
+  assert(hostEditOther.allowed === false, 'Host MUST NOT edit other user messages (author-only policy)');
+  assert(hostEditOther.code === 'FORBIDDEN', 'Host edit other returns FORBIDDEN');
+
+  const hostEditOwn = testRoom.authorizeRoomAction({
+    actorSocket: hostSocket,
+    action: 'chat:edit',
+    targetMessageAuthorId: 'host-uid',
+    targetMessageRoomId: 'room-sec-test',
+  });
+  assert(hostEditOwn.allowed === true, 'Host MUST be allowed to edit own message');
 
   const memberEditOwn = testRoom.authorizeRoomAction({
     actorSocket: memberSocket,
@@ -309,7 +318,7 @@ async function runTests() {
   assert(testRoom.authorizeRoomAction({ actorSocket: hostSocket, action: 'chat:reaction' }).allowed === true, 'Host can react when chat disabled');
   assert(testRoom.authorizeRoomAction({ actorSocket: memberSocket, action: 'chat:reaction' }).allowed === false, 'Member cannot react when chat disabled');
   testRoom.isChatDisabled = false;
-  console.log('✓ Host complete chat authority matrix strictly verified (send, edit, delete, clear, react)');
+  console.log('✓ Chat authority matrix strictly verified (author-only edit, host delete/clear, send, react)');
 
   // 2.5 Exhaustive Mutation Inventory Check (Playback, Playlist, Locks)
   console.log('\n--- Section 2.5: Exhaustive Mutation Inventory Check ---');
