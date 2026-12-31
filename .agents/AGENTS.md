@@ -10,4 +10,5 @@
 - Always read relevant skills (`SKILL.md`) and analyze the affected files before editing or implementing changes.
 - Always use GSAP (`gsap`) for UI animations instead of introducing other animation libraries or complex hand-rolled keyframes; install `gsap` first if missing from `package.json`, clean up animations properly in React, and respect `prefers-reduced-motion: reduce`.
 - Always minimize token usage: use targeted searches and line-ranged reads instead of reading whole files unnecessarily, batch independent tool calls, avoid redundant output or re-explaining unchanged code, and keep responses concise without skipping required verification or critical safety checks.
+- Always convert raster images (PNG, JPG/JPEG, BMP, TIFF) to WebP (`.webp`) before uploading them to storage or using/committing them in the application, preserving transparency and visual quality; leave vector `.svg` files as-is and note explicit exceptions where a target platform requires PNG/ICO (e.g., favicons or email clients without WebP support).
 
