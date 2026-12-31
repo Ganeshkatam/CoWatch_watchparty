@@ -90,17 +90,28 @@ export const TextInput: React.FC<TextInputProps> = ({
 
 export interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   invalid?: boolean;
+  leadingIcon?: React.ReactNode;
 }
 
-export const PasswordInput: React.FC<PasswordInputProps> = ({ invalid, className = "", ...rest }) => {
+export const PasswordInput: React.FC<PasswordInputProps> = ({
+  invalid,
+  leadingIcon,
+  className = "",
+  ...rest
+}) => {
   const [shown, setShown] = useState(false);
   return (
     <div className="cw-input-group">
+      {leadingIcon && (
+        <span className="cw-input-lead" aria-hidden="true">
+          {leadingIcon}
+        </span>
+      )}
       <input
         {...rest}
         type={shown ? "text" : "password"}
         aria-invalid={invalid || rest["aria-invalid"] || undefined}
-        className={`cw-input cw-input-with-trail${className ? ` ${className}` : ""}`}
+        className={`cw-input${leadingIcon ? " cw-input-with-lead" : ""} cw-input-with-trail${className ? ` ${className}` : ""}`}
       />
       <span className="cw-input-trail">
         <IconButton
