@@ -1,27 +1,99 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Ban,
+  Calendar,
+  Clock,
+  LayoutGrid,
+  List,
+  MoreHorizontal,
+  RefreshCw,
+  Shield,
+  ShieldCheck,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Modal, PaginationBar, StatusBadge } from "../components/Ui";
-import type { AdminUserRow, PaginatedResponse } from "../types";
+import { formatRoleLabel } from "../lib/permissions";
+import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
+import { Button, CopyButton, IconButton, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
+import { Avatar, EmptyState, FilterDropdown, RelativeTime, SearchInput, StatusBadge } from "../components/data-display";
+import { FormError, FormField, Textarea, TextInput } from "../components/forms";
+import { ConfirmationDialog, ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
+import type { AdminUserRow, OverviewData, PaginatedResponse } from "../types";
+
+interface UserDetailPayload {
+  user: AdminUserRow & { auth_provider?: string | null; last_sign_in_at?: string | null };
+  rooms: Array<{ roomId: string; joining_id: string | null; roomTitle: string | null; status: string; isPermanent: boolean; creationTime: string }>;
+  reportsAgainst: Array<{ id: string; category: string; reason: string; status: string; created_at: string }>;
+  roomBans: Array<{ id: string; roomId: string; reason: string | null; created_at: string }>;
+}
+
+const UsersKpi: React.FC<{ icon: React.ReactNode; label: string; value: number | string }> = ({
+  icon,
+  label,
+  value,
+}) => {
+  const animated = useCountUp(value);
+  return (
+    <div className="cw-dash-kpi">
+      <span className="cw-dash-kpi-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <div style={{ minWidth: 0 }}>
+        <div className="cw-dash-kpi-label">{label}</div>
+        <div className="cw-dash-kpi-value cw-tabular">{animated}</div>
+      </div>
+    </div>
+  );
+};
+
+function roleBadgeTone(role: string | null | undefined): "neutral" | "brand" | "info" {
+  if (role === "super_admin" || role === "admin") return "brand";
+  if (role === "moderator" || role === "support") return "info";
+  return "neutral";
+}
+
+function isUserSuspended(u: AdminUserRow): boolean {
+  return Boolean(u.banned_until && new Date(u.banned_until) > new Date());
+}
 
 export const UsersPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("users:write");
+  const canManageAccess = hasPermission("access:manage");
+  const navigate = useNavigate();
+  const toast = useToast();
+  const kpiRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
 
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [adminCount, setAdminCount] = useState<number | null>(null);
   const [items, setItems] = useState<AdminUserRow[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [verifiedFilter, setVerifiedFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
-  const [actionType, setActionType] = useState<"access" | "suspend" | null>(null);
-  const [reason, setReason] = useState("");
-  const [durationHours, setDurationHours] = useState("24");
+  const [detail, setDetail] = useState<UserDetailPayload | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailTab, setDetailTab] = useState<"overview" | "rooms" | "reports">("overview");
+
+  const [accessDialogOpen, setAccessDialogOpen] = useState(false);
+  const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
+  const [suspendDuration, setSuspendDuration] = useState("24");
+  const [suspendReason, setSuspendReason] = useState("");
+  const [suspendError, setSuspendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useStaggerChildren(kpiRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: overview?.generatedAt });
+  useOverlayAnimation(detailRef, Boolean(selected), "drawer");
 
   const load = useCallback(async (page = 1) => {
     setLoading(true);
@@ -30,194 +102,500 @@ export const UsersPage: React.FC = () => {
     if (search.trim()) params.set("q", search.trim());
     if (verifiedFilter) params.set("verified", verifiedFilter);
     try {
-      const res = await adminFetch<PaginatedResponse<AdminUserRow>>(`/api/admin/users?${params}`);
-      setItems(res.items);
-      setPagination(res.pagination);
+      const [usersRes, ovRes, memRes] = await Promise.all([
+        adminFetch<PaginatedResponse<AdminUserRow>>(`/api/admin/users?${params}`),
+        hasPermission("overview:read") ? adminFetch<OverviewData>("/api/admin/overview").catch(() => null) : Promise.resolve(null),
+        canManageAccess ? adminFetch<{ members: Array<{ revoked_at: string | null }> }>("/api/admin/access/members").catch(() => null) : Promise.resolve(null),
+      ]);
+      setItems(usersRes.items);
+      setPagination(usersRes.pagination);
+      if (ovRes) setOverview(ovRes);
+      if (memRes) setAdminCount(memRes.members.filter((m) => !m.revoked_at).length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users");
     } finally {
       setLoading(false);
     }
-  }, [search, verifiedFilter]);
+  }, [search, verifiedFilter, hasPermission, canManageAccess]);
 
   useEffect(() => {
-    void load(1);
+    const id = window.setTimeout(() => void load(1), 220);
+    return () => window.clearTimeout(id);
   }, [load]);
 
-  const submitAction = async () => {
-    if (!selected || !actionType || reason.trim().length < 3) return;
-    setBusy(true);
-    setError(null);
-    setFeedback(null);
+  const loadDetail = useCallback(async (u: AdminUserRow) => {
+    setSelected(u);
+    setDetailTab("overview");
+    setDetailLoading(true);
     try {
-      if (actionType === "access") {
-        await adminFetch(`/api/admin/users/${selected.id}/access`, {
-          method: "PATCH",
-          body: { enabled: !selected.rooms_enabled, reason: reason.trim() },
-        });
-        setFeedback(`Updated room access for ${selected.email}.`);
-      } else {
-        const isSuspended = Boolean(selected.banned_until && new Date(selected.banned_until) > new Date());
-        await adminFetch(`/api/admin/users/${selected.id}/suspension`, {
-          method: "POST",
-          body: {
-            suspended: !isSuspended,
-            reason: reason.trim(),
-            ...(isSuspended ? {} : { durationHours: Number(durationHours) || 0 }),
-          },
-        });
-        setFeedback(isSuspended ? `Unsuspended ${selected.email}.` : `Suspended ${selected.email}.`);
-      }
-      setSelected(null);
-      setActionType(null);
-      setReason("");
+      const res = await adminFetch<UserDetailPayload>(`/api/admin/users/${u.id}`);
+      setDetail(res);
+    } catch {
+      setDetail(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  const visibleItems = useMemo(() => {
+    if (!roleFilter) return items;
+    if (roleFilter === "user") return items.filter((u) => !u.admin_role);
+    return items.filter((u) => u.admin_role === roleFilter);
+  }, [items, roleFilter]);
+
+  const handleToggleAccess = async (reason: string) => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await adminFetch(`/api/admin/users/${selected.id}/access`, {
+        method: "PATCH",
+        body: { enabled: !selected.rooms_enabled, reason },
+      });
+      toast.push(`Updated room access for ${selected.email}.`, "success");
+      setAccessDialogOpen(false);
       await load(pagination.page);
+      void loadDetail({ ...selected, rooms_enabled: !selected.rooms_enabled });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Action failed");
+      toast.push(err instanceof Error ? err.message : "Failed to update room access", "danger");
     } finally {
       setBusy(false);
     }
   };
 
+  const handleSuspendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setSuspendError(null);
+    if (suspendReason.trim().length < 5) {
+      setSuspendError("Please provide a reason (at least 5 characters).");
+      return;
+    }
+    const currentlySuspended = isUserSuspended(selected);
+    setBusy(true);
+    try {
+      await adminFetch(`/api/admin/users/${selected.id}/suspension`, {
+        method: "POST",
+        body: {
+          suspended: !currentlySuspended,
+          reason: suspendReason.trim(),
+          ...(currentlySuspended ? {} : { durationHours: Number(suspendDuration) || 0 }),
+        },
+      });
+      toast.push(currentlySuspended ? `Restored ${selected.email}.` : `Suspended ${selected.email}.`, "success");
+      setSuspendDialogOpen(false);
+      setSuspendReason("");
+      await load(pagination.page);
+      setSelected(null);
+      setDetail(null);
+    } catch (err) {
+      setSuspendError(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selectedSuspended = selected ? isUserSuspended(selected) : false;
+
   return (
-    <div>
-      <div className="page-header">
+    <div className="cw-dash">
+      {/* Header */}
+      <div className="cw-dash-header">
         <div>
-          <h1 className="page-title">User Management</h1>
-          <p className="page-subtitle">Search accounts, inspect verification status, and manage restrictions</p>
+          <h1 className="cw-dash-title">Users</h1>
+          <p className="cw-dash-subtitle">Manage platform users, verification status, and account restrictions.</p>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => void load(pagination.page)} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div className="cw-dash-header-right">
+          <Button size="sm" leftIcon={<RefreshCw size={14} />} loading={loading} onClick={() => void load(pagination.page)}>
+            Refresh
+          </Button>
+          {canManageAccess && (
+            <Button variant="primary" size="sm" leftIcon={<UserCog size={14} />} onClick={() => navigate("/access")}>
+              Access Control
+            </Button>
+          )}
+        </div>
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {feedback && <div className="alert alert-success">{feedback}</div>}
+      {/* 4 Live KPI Cards */}
+      <div ref={kpiRef} className="cw-dash-kpi-grid">
+        <UsersKpi icon={<Users size={20} />} label="Total Users" value={overview?.users.total ?? pagination.total} />
+        <UsersKpi icon={<ShieldCheck size={20} />} label="Verified" value={overview?.users.verified ?? "—"} />
+        <UsersKpi icon={<Shield size={20} />} label="Admins" value={adminCount ?? "—"} />
+        <UsersKpi icon={<Ban size={20} />} label="Restricted" value={overview?.users.disabled_rooms ?? "—"} />
+      </div>
 
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="Search email, username, display name, or UUID"
+      {/* Filters & View Switch */}
+      <div className="cw-users-toolbar">
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{ minWidth: 280 }}
+          onChange={setSearch}
+          placeholder="Search users by name or email..."
+          ariaLabel="Search users"
         />
-        <select className="select" value={verifiedFilter} onChange={(e) => setVerifiedFilter(e.target.value)}>
-          <option value="">All verification states</option>
-          <option value="true">Verified only</option>
-          <option value="false">Unverified only</option>
-        </select>
+        <FilterDropdown
+          label="Roles"
+          value={roleFilter}
+          onChange={setRoleFilter}
+          options={[
+            { value: "user", label: "User" },
+            { value: "super_admin", label: "Super Admin" },
+            { value: "moderator", label: "Moderator" },
+            { value: "support", label: "Support" },
+            { value: "analyst", label: "Analyst" },
+          ]}
+        />
+        <FilterDropdown
+          label="Status"
+          value={verifiedFilter}
+          onChange={setVerifiedFilter}
+          options={[
+            { value: "true", label: "Verified" },
+            { value: "false", label: "Unverified" },
+          ]}
+        />
+        <div style={{ marginLeft: "auto" }}>
+          <SegmentedControl<"list" | "grid">
+            ariaLabel="View mode"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: "list", label: "List", icon: <List size={14} /> },
+              { value: "grid", label: "Cards", icon: <LayoutGrid size={14} /> },
+            ]}
+          />
+        </div>
       </div>
 
-      <div className="table-wrap">
-        {loading ? (
-          <div className="empty-state">Loading users...</div>
-        ) : items.length === 0 ? (
-          <div className="empty-state">No users matched your filter.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Verification</th>
-                <th>Plan / Rooms</th>
-                <th>Status</th>
-                <th>Joined</th>
-                {canWrite && <th>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((u) => {
-                const isSuspended = Boolean(u.banned_until && new Date(u.banned_until) > new Date());
-                return (
-                  <tr key={u.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{u.display_name || u.username || u.email}</div>
-                      <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{u.email}</div>
-                      {u.admin_role && <span className="badge badge-accent" style={{ marginTop: 4 }}>{u.admin_role}</span>}
-                    </td>
-                    <td><StatusBadge value={u.email_confirmed_at ? "verified" : "pending"} /></td>
-                    <td className="mono">{u.plan_id || "none"} · {u.total_rooms} rooms</td>
-                    <td>
-                      <div className="row-gap">
-                        <StatusBadge value={u.rooms_enabled ? "enabled" : "disabled"} />
-                        {isSuspended && <StatusBadge value="suspended" />}
-                      </div>
-                    </td>
-                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(u.created_at)}</td>
-                    {canWrite && (
-                      <td>
-                        <div className="row-gap">
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => { setSelected(u); setActionType("access"); setReason(""); }}
-                          >
-                            {u.rooms_enabled ? "Disable Rooms" : "Enable Rooms"}
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${isSuspended ? "" : "btn-danger"}`}
-                            onClick={() => { setSelected(u); setActionType("suspend"); setReason(""); }}
-                          >
-                            {isSuspended ? "Unsuspend" : "Suspend"}
-                          </button>
-                        </div>
-                      </td>
-                    )}
+      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+
+      {/* Split Pane: Table/Grid + Right Detail Panel */}
+      <div className={`cw-users-layout${selected ? "" : " no-detail"}`}>
+        <div className="cw-table-wrap">
+          {loading ? (
+            <div style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} height={38} />
+              ))}
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <EmptyState
+              title="No matching users"
+              description="Adjust your search query or filters to see accounts."
+              action={
+                (search || verifiedFilter || roleFilter) ? (
+                  <Button size="sm" onClick={() => { setSearch(""); setVerifiedFilter(""); setRoleFilter(""); }}>
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : viewMode === "list" ? (
+            <div className="cw-table-scroll">
+              <table className="cw-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Joined At</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {visibleItems.map((u) => {
+                    const suspended = isUserSuspended(u);
+                    const statusVal = suspended ? "suspended" : !u.rooms_enabled ? "disabled" : u.email_confirmed_at ? "active" : "pending";
+                    const statusLabel = suspended ? "Suspended" : !u.rooms_enabled ? "Restricted" : u.email_confirmed_at ? "Active" : "Unverified";
+                    const isSel = selected?.id === u.id;
+                    return (
+                      <tr
+                        key={u.id}
+                        className={isSel ? "is-selected" : undefined}
+                        style={{ cursor: "pointer" }}
+                        onClick={() => void loadDetail(u)}
+                      >
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <Avatar name={u.display_name || u.username || u.email} size="sm" />
+                            <span style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", whiteSpace: "nowrap" }}>
+                              {u.display_name || u.username || "—"}
+                            </span>
+                          </div>
+                        </td>
+                        <td style={{ color: "var(--text-secondary)" }}>{u.email}</td>
+                        <td>
+                          <StatusBadge
+                            tone={roleBadgeTone(u.admin_role)}
+                            value={u.admin_role || "user"}
+                            label={u.admin_role ? formatRoleLabel(u.admin_role) : "User"}
+                          />
+                        </td>
+                        <td>
+                          <StatusBadge value={statusVal} label={statusLabel} />
+                        </td>
+                        <td style={{ color: "var(--text-muted)", fontSize: "var(--text-sm)", whiteSpace: "nowrap" }}>
+                          <RelativeTime value={u.created_at} />
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          <IconButton
+                            size="sm"
+                            label={`Inspect ${u.email}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void loadDetail(u);
+                            }}
+                          >
+                            <MoreHorizontal size={15} />
+                          </IconButton>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="cw-users-card-grid">
+              {visibleItems.map((u) => {
+                const suspended = isUserSuspended(u);
+                const statusVal = suspended ? "suspended" : !u.rooms_enabled ? "disabled" : u.email_confirmed_at ? "active" : "pending";
+                const statusLabel = suspended ? "Suspended" : !u.rooms_enabled ? "Restricted" : u.email_confirmed_at ? "Active" : "Unverified";
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    className={`cw-users-card-item${selected?.id === u.id ? " is-selected" : ""}`}
+                    onClick={() => void loadDetail(u)}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <Avatar name={u.display_name || u.username || u.email} size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {u.display_name || u.username || "—"}
+                        </div>
+                        <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {u.email}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <StatusBadge tone={roleBadgeTone(u.admin_role)} value={u.admin_role || "user"} label={u.admin_role ? formatRoleLabel(u.admin_role) : "User"} />
+                      <StatusBadge value={statusVal} label={statusLabel} />
+                    </div>
+                  </button>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+          )}
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.limit}
+            total={pagination.total}
+            onPageChange={(p) => void load(p)}
+          />
+        </div>
+
+        {/* Right Docked Detail Panel */}
+        {selected && (
+          <aside ref={detailRef} className="cw-users-detail" aria-label="User details">
+            <div className="cw-users-detail-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                <Avatar name={selected.display_name || selected.username || selected.email} size="lg" />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: "var(--weight-bold)", fontSize: "var(--text-md)", color: "var(--text-heading)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {selected.display_name || selected.username || selected.email}
+                  </div>
+                  <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {selected.email}
+                  </div>
+                  <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
+                    <StatusBadge
+                      value={selectedSuspended ? "suspended" : !selected.rooms_enabled ? "disabled" : selected.email_confirmed_at ? "active" : "pending"}
+                      label={selectedSuspended ? "Suspended" : !selected.rooms_enabled ? "Restricted" : selected.email_confirmed_at ? "Active" : "Unverified"}
+                    />
+                    <CopyButton value={selected.id} label="Copy user UUID" />
+                  </div>
+                </div>
+              </div>
+              <IconButton size="sm" label="Close details" onClick={() => { setSelected(null); setDetail(null); }}>
+                <X size={16} />
+              </IconButton>
+            </div>
+
+            <Tabs
+              ariaLabel="User detail tabs"
+              value={detailTab}
+              onChange={setDetailTab}
+              options={[
+                { value: "overview", label: "Overview" },
+                { value: "rooms", label: "Rooms", count: detail?.rooms.length },
+                { value: "reports", label: "Reports", count: (detail?.reportsAgainst.length ?? 0) + (detail?.roomBans.length ?? 0) },
+              ]}
+            />
+
+            {detailLoading ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <Skeleton height={18} />
+                <Skeleton height={18} />
+                <Skeleton height={18} />
+              </div>
+            ) : detailTab === "overview" ? (
+              <div className="cw-users-detail-meta">
+                <div className="cw-users-detail-row">
+                  <span className="cw-users-detail-label"><Users size={14} /> Role</span>
+                  <span className="cw-users-detail-value">
+                    {selected.admin_role ? formatRoleLabel(selected.admin_role) : "User"}
+                  </span>
+                </div>
+                <div className="cw-users-detail-row">
+                  <span className="cw-users-detail-label"><ShieldCheck size={14} /> Email Verified</span>
+                  <span className="cw-users-detail-value">{selected.email_confirmed_at ? "Yes" : "No"}</span>
+                </div>
+                <div className="cw-users-detail-row">
+                  <span className="cw-users-detail-label"><Shield size={14} /> Plan / Rooms</span>
+                  <span className="cw-users-detail-value cw-mono">
+                    {selected.plan_id || "free"} · {selected.total_rooms}
+                  </span>
+                </div>
+                <div className="cw-users-detail-row">
+                  <span className="cw-users-detail-label"><Calendar size={14} /> Joined</span>
+                  <span className="cw-users-detail-value cw-tabular">{formatDate(selected.created_at)}</span>
+                </div>
+                <div className="cw-users-detail-row">
+                  <span className="cw-users-detail-label"><Clock size={14} /> Last Active</span>
+                  <span className="cw-users-detail-value cw-tabular">
+                    {detail?.user.last_sign_in_at ? formatDate(detail.user.last_sign_in_at) : "—"}
+                  </span>
+                </div>
+              </div>
+            ) : detailTab === "rooms" ? (
+              detail && detail.rooms.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {detail.rooms.map((r) => (
+                    <div key={r.roomId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--divider)" }}>
+                      <span style={{ color: "var(--text-heading)", fontWeight: "var(--weight-medium)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {r.roomTitle || r.joining_id || r.roomId.slice(0, 8)}
+                      </span>
+                      <StatusBadge value={r.status} />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No rooms owned" />
+              )
+            ) : (
+              (detail && (detail.reportsAgainst.length > 0 || detail.roomBans.length > 0)) ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {detail.reportsAgainst.map((rep) => (
+                    <div key={rep.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--divider)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <strong style={{ fontSize: "var(--text-sm)", color: "var(--text-heading)" }}>{rep.category}</strong>
+                        <StatusBadge value={rep.status} />
+                      </div>
+                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>{rep.reason}</div>
+                    </div>
+                  ))}
+                  {detail.roomBans.map((b) => (
+                    <div key={b.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--divider)" }}>
+                      <strong style={{ fontSize: "var(--text-sm)", color: "var(--status-danger-fg)" }}>Room Ban</strong>
+                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>{b.reason || "No reason provided"}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No reports or bans" />
+              )
+            )}
+
+            {canWrite && (
+              <div className="cw-users-detail-actions">
+                <Button size="sm" onClick={() => setAccessDialogOpen(true)}>
+                  {selected.rooms_enabled ? "Restrict Rooms" : "Enable Rooms"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectedSuspended ? "secondary" : "danger-subtle"}
+                  leftIcon={<Ban size={13} />}
+                  onClick={() => {
+                    setSuspendReason("");
+                    setSuspendError(null);
+                    setSuspendDialogOpen(true);
+                  }}
+                >
+                  {selectedSuspended ? "Restore" : "Suspend"}
+                </Button>
+                {canManageAccess && (
+                  <Button size="sm" variant="ghost" leftIcon={<UserCog size={13} />} onClick={() => navigate("/access")}>
+                    Role
+                  </Button>
+                )}
+              </div>
+            )}
+          </aside>
         )}
-        <PaginationBar pagination={pagination} onPageChange={(p) => void load(p)} />
       </div>
 
-      {selected && actionType && (
-        <Modal
-          title={
-            actionType === "access"
-              ? `${selected.rooms_enabled ? "Disable" : "Enable"} Room Access`
-              : `${selected.banned_until && new Date(selected.banned_until) > new Date() ? "Unsuspend" : "Suspend"} Account`
-          }
-          onClose={() => { setSelected(null); setActionType(null); }}
-        >
-          <p style={{ marginTop: 0, color: "var(--text-secondary)", fontSize: 13 }}>
-            Target: <strong>{selected.email}</strong>
+      {/* Room Access Restriction (Tier 2 mandatory reason) */}
+      <ConfirmationDialog
+        open={accessDialogOpen && Boolean(selected)}
+        tier="reason-required"
+        title={selected?.rooms_enabled ? "Restrict room creation" : "Enable room creation"}
+        description={
+          selected
+            ? `This will ${selected.rooms_enabled ? "block" : "allow"} ${selected.email} from creating watch rooms.`
+            : ""
+        }
+        confirmLabel={selected?.rooms_enabled ? "Restrict Rooms" : "Enable Rooms"}
+        destructive={Boolean(selected?.rooms_enabled)}
+        loading={busy}
+        onCancel={() => setAccessDialogOpen(false)}
+        onConfirm={({ reason }) => void handleToggleAccess(reason)}
+      />
+
+      {/* Account Suspension / Restoration Modal */}
+      <Modal
+        open={suspendDialogOpen && Boolean(selected)}
+        title={selectedSuspended ? "Restore Account" : "Suspend Account"}
+        onClose={() => setSuspendDialogOpen(false)}
+        maxWidth={440}
+      >
+        <form onSubmit={(e) => void handleSuspendSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+          <FormError message={suspendError} />
+          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+            Target: <strong style={{ color: "var(--text-heading)" }}>{selected?.email}</strong>
           </p>
-          {actionType === "suspend" && !(selected.banned_until && new Date(selected.banned_until) > new Date()) && (
-            <div className="field">
-              <label>Duration (hours, 0 = indefinite)</label>
-              <input
-                className="input"
+          {!selectedSuspended && (
+            <FormField label="Duration (hours, 0 = indefinite)" htmlFor="suspend-duration">
+              <TextInput
+                id="suspend-duration"
                 type="number"
                 min={0}
                 max={8760}
-                value={durationHours}
-                onChange={(e) => setDurationHours(e.target.value)}
+                value={suspendDuration}
+                onChange={(e) => setSuspendDuration(e.target.value)}
               />
-            </div>
+            </FormField>
           )}
-          <div className="field">
-            <label>Reason (recorded in immutable audit log)</label>
-            <textarea className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Provide justification..." />
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => { setSelected(null); setActionType(null); }}>
+          <FormField label="Reason (recorded in immutable audit log)" htmlFor="suspend-reason" required>
+            <Textarea
+              id="suspend-reason"
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="Document justification..."
+            />
+          </FormField>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+            <Button onClick={() => setSuspendDialogOpen(false)} disabled={busy}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || reason.trim().length < 3}
-              onClick={() => void submitAction()}
-            >
-              {busy ? "Applying..." : "Confirm"}
-            </button>
+            </Button>
+            <Button type="submit" variant={selectedSuspended ? "primary" : "danger"} loading={busy}>
+              {selectedSuspended ? "Restore Account" : "Suspend Account"}
+            </Button>
           </div>
-        </Modal>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 };

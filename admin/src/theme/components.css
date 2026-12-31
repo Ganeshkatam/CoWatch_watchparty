@@ -1333,6 +1333,119 @@
   }
 }
 
+/* ── Users Split-Pane Directory & Detail Panel (USER-001 / USER-002) ─────── */
+.cw-users-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.cw-users-layout.no-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cw-users-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.cw-users-detail {
+  position: sticky;
+  top: calc(var(--topnav-height) + var(--space-4));
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cw-users-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cw-users-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cw-users-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.cw-users-detail-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.cw-users-detail-value {
+  color: var(--text-heading);
+  font-weight: var(--weight-medium);
+  text-align: right;
+  word-break: break-word;
+}
+
+.cw-users-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+.cw-users-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.cw-users-card-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.cw-users-card-item:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
+}
+.cw-users-card-item.is-selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+}
+
+@media (max-width: 1120px) {
+  .cw-users-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cw-users-detail {
+    position: static;
+  }
+}
+
 .cw-mobile-menu-btn {
   display: none;
 }
