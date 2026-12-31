@@ -29,52 +29,44 @@ Configure both sides with separate high-entropy secrets:
 
 Set CoWatch's `EMAIL_SERVICE_URL` to this service's HTTPS URL. Do not expose the service to browsers. Restrict inbound access to the CoWatch server where possible.
 
-## Provider and CoWatch Email Structure
+## Provider and CoWatch Email Roles (`cowatch.grkone.in`)
 
 Configure all ZeptoMail credentials and sender identities in this service's deployment environment, never in the CoWatch server environment.
 
 **ZeptoMail is the sole supported email provider.** No `EMAIL_PROVIDER` or `EMAIL_BINDING_*_PROVIDER` variables are needed; if explicitly set to anything other than `zeptomail`, startup fails.
 
-### Infrastructure Summary (`cowatch.grkone.in`)
+Every configured email identity has its own **unique binding** (`EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE`) and its own **dedicated, unique ZeptoMail Send Mail Token** (`ZEPTOMAIL_API_KEYS_MUST_BE_UNIQUE`).
 
-- **4 Zoho Mailboxes**: `accounts@`, `support@`, `security@` (inbound-only; blocked from outbound ZeptoMail dispatch), and `rooms@` (both inbound Zoho mailbox and ZeptoMail sender for room-related messages)
-- **2 Zoho Aliases** (inbound-only; blocked from outbound ZeptoMail dispatch): `feedback@` (alias of `support@`), `report@` (alias of `security@`)
-- **2 ZeptoMail Automated Sender Identities** (no Zoho mailbox or alias; `Reply-To: support@cowatch.grkone.in` by default): `noreply@`, `system@`
-
-### Email Roles & Responsibilities
-
-| Address | Type | Role & Behaviour |
-| --- | --- | --- |
-| `accounts@cowatch.grkone.in` | Zoho mailbox | Business administration and account-related communication, vendor and partner enquiries, billing and administrative matters, and business correspondence. |
-| `support@cowatch.grkone.in` | Zoho mailbox | Customer support and assistance, login and account-access issues, booking-related enquiries, payment and refund assistance, and customer complaints and resolutions. Default `Reply-To` target for automated senders. |
-| `security@cowatch.grkone.in` | Zoho mailbox | Security incident reporting, vulnerability disclosures, account compromise reports, suspicious activities, fraud and abuse investigations, and security-related communication. |
-| `rooms@cowatch.grkone.in` | Zoho mailbox + ZeptoMail sender | Room and property enquiries, room availability communication, property listing management, host and property-partner coordination, room information corrections and updates, and outbound room notifications (`ROOM_INVITATION`, `ROOM_STARTED`). |
-| `feedback@cowatch.grkone.in` | Zoho alias → `support@` | Product suggestions, feature requests, user experience feedback, and general platform feedback. Delivered to the Support mailbox. |
-| `report@cowatch.grkone.in` | Zoho alias → `security@` | Suspicious or fraudulent listings, fake accounts, abusive behaviour, platform misuse, and safety and trust-related reports. Delivered to the Security mailbox. |
-| `noreply@cowatch.grkone.in` | ZeptoMail sender (no mailbox) | OTP delivery, account verification, password reset notifications, booking confirmations and updates, payment notifications, and automated transactional notifications (including room invitations and security alerts). |
-| `system@cowatch.grkone.in` | ZeptoMail sender (no mailbox) | Automated acknowledgements, non-interactive notifications, informational system messages, and automated messages that do not require a response (including `SYSTEM_ANNOUNCEMENT`). |
+| # | Address | Binding | Token Env Var | Role & Responsibilities |
+| --- | --- | --- | --- | --- |
+| 1 | `accounts@cowatch.grkone.in` | `accounts` | `ZEPTOMAIL_API_KEY` | Business administration and account management, vendor and partner communication, billing and financial correspondence, business-related enquiries, administrative notifications. |
+| 2 | `support@cowatch.grkone.in` | `support` | `ZEPTOMAIL_API_KEY_SUPPORT` | Customer support and assistance, login and account-access issues, booking-related enquiries, payment and refund assistance, customer complaints and resolutions. Default `Reply-To` for `system@` and `noreply@`. |
+| 3 | `security@cowatch.grkone.in` | `security` | `ZEPTOMAIL_API_KEY_SECURITY` | Security incident management, vulnerability disclosures, account compromise reports, suspicious activities, fraud and abuse investigations, security-related notifications (`transactional_security`). |
+| 4 | `rooms@cowatch.grkone.in` | `rooms` | `ZEPTOMAIL_API_KEY_ROOMS` | Room and property enquiries, room availability and booking coordination, property listing management, host and property-partner communication, room information corrections and updates (`transactional_invitation`). |
+| 5 | `feedback@cowatch.grkone.in` | `feedback` | `ZEPTOMAIL_API_KEY_FEEDBACK` | Product suggestions, feature requests, user experience feedback, general platform feedback, customer improvement suggestions. |
+| 6 | `report@cowatch.grkone.in` | `report` | `ZEPTOMAIL_API_KEY_REPORT` | Suspicious or fraudulent listings, fake accounts, abusive behaviour, platform misuse, trust and safety reports. |
+| 7 | `system@cowatch.grkone.in` | `system` | `ZEPTOMAIL_API_KEY_SYSTEM` | OTP and account verification, password reset notifications, booking confirmations and status updates, payment notifications, automated transactional notifications, platform-generated operational alerts (`transactional_default`). |
+| 8 | `noreply@cowatch.grkone.in` | `noreply` | `ZEPTOMAIL_API_KEY_NOREPLY` | Automated acknowledgements, non-interactive informational notifications, automated completion notices, general announcements that do not require a response (`transactional_system`). |
 
 ### Delivery Profile & Application Workflow Mapping
 
 | Delivery Profile | Application Triggers / Templates | ZeptoMail Sender | Binding Env Var | Sender Env Var | ZeptoMail Token Env Var |
 | --- | --- | --- | --- | --- | --- |
-| `transactional_default` | Default transactional emails | `noreply@cowatch.grkone.in` | `EMAIL_PROFILE_NOREPLY_BINDING` (`noreply`) | `EMAIL_PROFILE_NOREPLY_SENDER` | `ZEPTOMAIL_API_KEY_NOREPLY` |
+| `transactional_default` | Default transactional emails | `system@cowatch.grkone.in` | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `ZEPTOMAIL_API_KEY_SYSTEM` |
+| `transactional_security` | Duplicate-signup alert (`/internal/send/duplicate-signup-alert`), moderation actions | `security@cowatch.grkone.in` | `EMAIL_PROFILE_SECURITY_BINDING` (`security`) | `EMAIL_PROFILE_SECURITY_SENDER` | `ZEPTOMAIL_API_KEY_SECURITY` |
 | `transactional_invitation` | `ROOM_INVITATION`, `ROOM_STARTED` | `rooms@cowatch.grkone.in` | `EMAIL_PROFILE_ROOMS_BINDING` (`rooms`) | `EMAIL_PROFILE_ROOMS_SENDER` | `ZEPTOMAIL_API_KEY_ROOMS` |
-| `transactional_security` | Duplicate-signup alert (`/internal/send/duplicate-signup-alert`), moderation actions | `noreply@cowatch.grkone.in` | `EMAIL_PROFILE_NOREPLY_BINDING` (`noreply`) | `EMAIL_PROFILE_NOREPLY_SENDER` | `ZEPTOMAIL_API_KEY_NOREPLY` |
-| `transactional_system` | `SYSTEM_ANNOUNCEMENT` (informational, non-interactive) | `system@cowatch.grkone.in` | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `ZEPTOMAIL_API_KEY_SYSTEM` |
+| `transactional_system` | `SYSTEM_ANNOUNCEMENT` (non-interactive notices) | `noreply@cowatch.grkone.in` | `EMAIL_PROFILE_NOREPLY_BINDING` (`noreply`) | `EMAIL_PROFILE_NOREPLY_SENDER` | `ZEPTOMAIL_API_KEY_NOREPLY` |
 
-- Note: Supabase Auth currently handles signup confirmation and password-reset emails directly; configure Supabase custom SMTP with ZeptoMail if you want those to send from `noreply@cowatch.grkone.in` as well.
+- Note: Supabase Auth currently handles signup confirmation and password-reset emails directly; configure Supabase custom SMTP with ZeptoMail if you want those to send from `system@cowatch.grkone.in` as well.
 - Set `ZEPTOMAIL_API_URL` to your regional ZeptoMail endpoint (defaults to `https://api.zeptomail.in/v1.1/email`; also supports `.com` and `.eu`). Override per binding with `ZEPTOMAIL_API_URL_<BINDING_UPPER>` if needed.
 - Optionally set `ZEPTOMAIL_BOUNCE_ADDRESS` (or per-binding `ZEPTOMAIL_BOUNCE_ADDRESS_<BINDING_UPPER>`) to match the bounce address configured in your ZeptoMail Mail Agent.
 - Send Mail Tokens may be supplied with or without the `Zoho-enczapikey ` prefix.
 - Keep all configured sender addresses distinct (`EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE`).
-- **Strict per-sender isolation:** Each outbound ZeptoMail sender (`noreply@`, `system@`, `rooms@`) must have its own distinct binding (`EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE`) and its own unique Send Mail Token (`ZEPTOMAIL_API_KEYS_MUST_BE_UNIQUE`). Conflicting token env vars for the same binding are also rejected at startup.
-- **Strict mailbox/alias isolation:** `accounts@`, `support@`, `security@`, `feedback@`, and `report@` have `outboundCapable: false` and cannot be used for outbound ZeptoMail dispatch (`INBOUND_ONLY_IDENTITY`). `rooms@` is both an inbound Zoho mailbox and the outbound ZeptoMail sender for room-related notifications.
-- **Reply-To handling:** Automated outbound-only senders (`noreply@`, `system@`) automatically set `Reply-To` to `support@cowatch.grkone.in` (overridable via `EMAIL_REPLY_TO_ADDRESS`). Room emails from `rooms@` omit the override so replies return directly to the `rooms@` mailbox.
+- **Reply-To handling:** `system@` and `noreply@` automatically set `Reply-To` to `support@cowatch.grkone.in` (overridable via `EMAIL_REPLY_TO_ADDRESS`). All other identities omit the override so replies return directly to the sender address.
 
 ### Verification Requirement
 
-Startup validation confirms configuration shape, uniqueness, and token presence only. It does **not** prove that ZeptoMail has verified `cowatch.grkone.in`, authorized `noreply@cowatch.grkone.in`, `system@cowatch.grkone.in`, or `rooms@cowatch.grkone.in`, or accepted your Send Mail Tokens. Confirm domain/sender verification in ZeptoMail, confirm the 4 mailboxes and 2 aliases in Zoho Mail, and run a live controlled delivery test (verifying `From`, `Reply-To`, authentication, and failure handling) before production traffic.
+Startup validation confirms configuration shape, uniqueness, and token presence only. It does **not** prove that ZeptoMail has verified `cowatch.grkone.in`, authorized each sender identity, or accepted your Send Mail Tokens. Confirm domain/sender verification in ZeptoMail and run a controlled live delivery test before production traffic.
 
 ## Provider Webhooks (on CoWatch Server)
 
