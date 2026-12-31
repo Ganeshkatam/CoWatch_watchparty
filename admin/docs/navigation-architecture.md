@@ -1,80 +1,37 @@
 # CoWatch Admin — Navigation Architecture
 
-Defines the complete **horizontal top-navigation hierarchy** (no permanent sidebar), route conventions, breadcrumbs, global search, and direct-URL rules. Every destination references a stable ID from [screen-inventory.md](./screen-inventory.md).
+**Horizontal top navigation — NO permanent sidebar.** Keeps the header uncluttered with **6 primary destinations** and groups secondary modules under the structured **`More`** dropdown menu.
 
-## 1. Primary Navigation (Sticky Horizontal Top Bar — `60px`)
+## 1. Main Header Structure (`60px` Sticky Top Bar)
 
-Unauthorized items are **excluded from rendering** (never shown disabled).
+- **Left:** `CW` monogram (`#E1642D`) + `CoWatch` + `ADMIN` pill + optional `PROD`/`STAGING` badge.
+- **Center (6 primary destinations, permission-filtered — unauthorized items excluded from render):**
 
-| Slot | Item | Target / Submenu | Required Permission |
-| --- | --- | --- | --- |
-| **Left** | `CW CoWatch ADMIN` + env pill (`PROD`/`STAGING`) | `/` (`DASH-001`) | Any admin |
-| **Center** | `Overview` | `/` (`DASH-001`) | `overview:read` |
-| **Center** | `Users` | `/users` (`USER-001`) | `users:read` |
-| **Center** | `Rooms` | `/rooms` (`ROOM-001`) | `rooms:read` |
-| **Center** | `Moderation ▾` | Abuse Reports (`/moderation/reports`, `MOD-001`), Feedback Triage (`/moderation/feedback`, `MOD-004`), Room Bans (`/moderation/bans`, `MOD-005`) | `moderation:read` |
-| **Center** | `Subscriptions ▾` | Plans (`/subscriptions`, `SUB-001`), Account Entitlements (`/subscriptions/accounts`, `SUB-002`) | `subscriptions:read` |
-| **Center** | `Operations ▾` | Announcements (`/announcements`, `NOTIF-001`), Broadcasts (`/broadcasts`, `NOTIF-004`*), Email Outbox (`/emails/outbox`, `EMAIL-001`), Email Suppressions (`/emails/suppressions`, `EMAIL-005`), System Health (`/system`, `SYS-001`), Audit Logs (`/audit-logs`, `AUD-001`) | Per-item permission (group hidden if 0 items visible) |
-| **Center** | `Access` | `/access` (`ACC-001`) | `access:manage` (`super_admin`) |
-| **Right** | Global Search (`Ctrl+K`) | Opens `OVR-001` | Any admin |
-| **Right** | Alerts Bell | Opens `OVR-002` | Any admin |
-| **Right** | Admin Avatar Menu | Opens `OVR-003` (Theme `Light`/`Dark`/`System`, Account `/account`, Sign Out `OVR-006`) | Any admin |
+| Primary Destination | Secondary Destinations | Required Permission |
+| --- | --- | --- |
+| **Overview** (`/`) | Dashboard (`DASH-001`), activity (`DASH-002..004`), alerts (`DASH-005`), health summary (`DASH-006`) | `overview:read` |
+| **Users** (`/users`) | Directory (`USER-001`), details (`USER-002`), restrictions (`USER-007..009`) | `users:read` |
+| **Rooms** (`/rooms`) | Active (`ROOM-002`), ended (`ROOM-003`), reported (`ROOM-004`), details (`ROOM-005`) | `rooms:read` |
+| **Moderation** (`/moderation`) | Overview (`MOD-001`), report queue (`MOD-002`), feedback triage, enforcement history (`MOD-007`) | `moderation:read` |
+| **Analytics** (`/analytics`) | Overview (`ANL-001`), users (`ANL-002`), rooms (`ANL-003`), platform usage (`ANL-005`) | `overview:read` / `system:read` |
+| **More ▾** | Subscriptions (`SUB-001`), Notifications (`NOT-001`), Email Operations (`MAIL-001`), System Health (`SYS-001`), Audit Logs (`AUD-001`), Access Control (`ACL-001`), Settings (`SET-001`) | Per-item permission (menu hides unauthorized items) |
 
-*\*`Broadcasts` requires `announcements:write`.*
+- **Right global controls:** Search (`OVR-001` / `OVR-011`) · Notifications (`OVR-002`) · Theme (`OVR-004`: Light / Dark / System) · Administrator Profile (`OVR-003`).
 
-## 2. Secondary Navigation & Tab Rules
+## 2. Active State & Visual Rules
+- Active top-level item uses **Burnt Orange** (`--brand-primary-soft` bg, `2px` bottom bar in `#E1642D`, high-contrast text `--brand-text-on-soft`).
+- `More` dropdown stays highlighted whenever the active route belongs to any child module under `More`.
+- Header surface inherits active theme (`--bg-surface`, bottom divider `--divider`). Zero violet or blue branding.
 
-- **No permanent sidebar** on desktop, tablet, or mobile.
-- **Drawer tabs** (inside `USER-003` `/users/:id` and `ROOM-005` `/rooms/:id`): rendered via `<Tabs>` with `?tab=...` query parameter so deep links reopen the exact tab.
-- **List view filters** (`USER-002`, `ROOM-002`, `ROOM-003`, `MOD-002`, `EMAIL-002`): rendered in `<TableToolbar>`, never duplicated as extra top-nav items.
-- **Dropdown active highlighting:** Group button shows Burnt Orange active tint whenever the current route matches any child path prefix.
+## 3. Secondary Navigation, Tabs & Breadcrumbs
+- **Record detail tabs:**
+  - `USER-002`: `Overview` · `Activity` · `Watch Rooms` · `Reports` · `Administrative History`
+  - `ROOM-005`: `Overview` · `Participants` · `Activity` · `Moderation`
+  - `MOD-003`: `Summary` · `Reported Entity` · `Evidence` · `History`
+- **Breadcrumbs:** Positioned directly beneath the top bar (`Parent / Current / Entity ID`) linking to parent destinations.
+- **Directory filters:** Preserved across pagination and synced to URL query parameters (`q`, `status`, `sort`, `page`, `pageSize`).
 
-## 3. Breadcrumb Hierarchy
-
-Displayed directly beneath the top bar inside `<PageHeader>` on nested and detail routes (omitted or single label on top-level `/`):
-
-| Route | Breadcrumb Trail |
-| --- | --- |
-| `/` | `Overview` |
-| `/users` | `Platform / Users` |
-| `/users/:id` | `Platform / Users / <short-uuid>` *(list visible behind drawer on desktop)* |
-| `/rooms` | `Platform / Rooms` |
-| `/rooms/:id` | `Platform / Rooms / <joining_id or short-uuid>` |
-| `/moderation/reports` | `Moderation / Abuse Reports` |
-| `/moderation/feedback` | `Moderation / Feedback Triage` |
-| `/moderation/bans` | `Moderation / Room Bans` |
-| `/subscriptions` | `Subscriptions / Plans` |
-| `/subscriptions/accounts` | `Subscriptions / Account Entitlements` |
-| `/announcements` | `Operations / Announcements` |
-| `/broadcasts` | `Operations / Notification Broadcast` |
-| `/emails/outbox` | `Operations / Email Outbox` |
-| `/emails/suppressions` | `Operations / Email Suppressions` |
-| `/system` | `Operations / System Health` |
-| `/audit-logs` | `Operations / Audit Logs` |
-| `/access` | `Access Control / Administrators` |
-| `/account` | `Account / Settings` |
-
-## 4. Access Channel Matrix
-
-| Channel | Reachable Screens |
-| --- | --- |
-| **1. Main top navigation** | `DASH-001`, `USER-001`, `ROOM-001`, `MOD-001`, `MOD-004`, `MOD-005`, `SUB-001`, `SUB-002`, `NOTIF-001`, `NOTIF-004`, `EMAIL-001`, `EMAIL-005`, `SYS-001`, `AUD-001`, `ACC-001` |
-| **2. Profile menu (`OVR-003`)** | `PROF-001` (`/account`), Theme Switch, `OVR-006` (Sign Out) |
-| **3. Global search (`OVR-001`)** | All permitted top-level pages + direct lookup by user UUID/email (`USER-003`) or room UUID/`joining_id` (`ROOM-005`) |
-| **4. Notifications menu (`OVR-002`)** | `SYS-001`, `MOD-001?status=pending`, `EMAIL-001?status=failed` |
-| **5. Contextual / related records** | `USER-003 ↔ ROOM-005`, `MOD-003 → USER-003 / ROOM-005`, `ACC-001 → AUD-001?targetType=admin_member`, `USER-003 → AUD-001?targetType=user&targetId=:id` |
-| **6. Direct URL & refresh** | Every Full Page and Drawer route (`/users/:id`, `/rooms/:id`, `/moderation/reports/:id`, `/audit-logs/:id`) restores state directly from URL path + query params (`q`, `status`, `sort`, `page`, `pageSize`, `tab`) |
-
-## 5. Back Navigation & Deep-Link Behaviour
-
-- Closing a URL-addressable drawer (`USER-003`, `ROOM-005`, `MOD-003`, `AUD-002`) navigates back to its parent list preserving the active query string (`q`, `status`, `page`, etc.).
-- Direct entry to `/users/:id` with no prior history renders `USER-001` underneath and opens the `USER-003` drawer immediately; closing returns to `/users`.
-- Unauthenticated direct entry to any protected route redirects to `/login?next=<encoded-path>` and restores `<next>` upon successful admin verification.
-- Authenticated non-admin or revoked admin hitting any route redirects to `/access-denied` (`AUTH-008`).
-- Unknown routes redirect safely to `/` (or `/login` when unauthenticated).
-
-## 6. Responsive Adaptation
-
-- **Desktop (`>= 1024px`):** Full center links + `Search Ctrl K` button + alerts + avatar menu.
-- **Tablet (`768px–1023px`):** Tightened link padding; lower-frequency links fold into `Operations ▾`; search collapses to icon button.
-- **Mobile (`< 768px`):** Center links hidden; hamburger opens `OVR-005` slide-over drawer inheriting active Graphite + Burnt Orange theme tokens; detail drawers fill `100vw`.
+## 4. Access Channels & Direct URLs
+- Every full page and nested record route (`/users/:id`, `/rooms/:id`, `/moderation/reports/:id`, `/audit-logs/:id`) checks authentication & permissions on direct load/refresh.
+- Unauthenticated visit redirects to `/login?next=<path>`; unauthorized visit renders `AUTH-008` Access Denied; session expiry redirects cleanly via `AUTH-007`.
+- **Responsive:** Desktop shows all 6 center items; tablet tightens spacing; mobile (`<768px`) collapses center items into a themed slide-over sheet (`AdminApplicationShell` drawer).
