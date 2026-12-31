@@ -15,6 +15,10 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { TwoFactorSetupPage } from "./pages/TwoFactorSetupPage";
+import { TwoFactorVerifyPage } from "./pages/TwoFactorVerifyPage";
+import { RecoveryCodesPage } from "./pages/RecoveryCodesPage";
+import { AccessDeniedPage } from "./pages/AccessDeniedPage";
+import { SessionExpiredPage } from "./pages/SessionExpiredPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -187,19 +191,25 @@ const AdminAppContent: React.FC = () => {
     return <TwoFactorSetupPage />;
   }
 
-  if (isDenied) {
+  if (location.pathname === "/verify-2fa") {
+    return <TwoFactorVerifyPage />;
+  }
+
+  if (location.pathname === "/recovery-codes") {
+    return <RecoveryCodesPage />;
+  }
+
+  if (location.pathname === "/session-expired") {
+    return <SessionExpiredPage />;
+  }
+
+  if (isDenied || location.pathname === "/access-denied") {
     return (
-      <div className="cw-auth-screen">
-        <div className="cw-auth-card" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <h2 style={{ margin: 0, color: "var(--text-heading)" }}>Access Denied</h2>
-          <Alert tone="danger">
-            {authError || "Your account does not have active administrator privileges."}
-          </Alert>
-          <Button variant="primary" onClick={() => void signOut()}>
-            Sign Out
-          </Button>
-        </div>
-      </div>
+      <AccessDeniedPage
+        message={authError}
+        onSignOut={isDenied ? () => void signOut() : undefined}
+        showDashboard={!isDenied && Boolean(principal)}
+      />
     );
   }
 
@@ -210,6 +220,10 @@ const AdminAppContent: React.FC = () => {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/setup-2fa" element={<TwoFactorSetupPage />} />
+        <Route path="/verify-2fa" element={<TwoFactorVerifyPage />} />
+        <Route path="/recovery-codes" element={<RecoveryCodesPage />} />
+        <Route path="/session-expired" element={<SessionExpiredPage />} />
+        <Route path="/access-denied" element={<AccessDeniedPage showDashboard={false} />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     );
