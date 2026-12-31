@@ -99,18 +99,17 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
   },
   system: {
     id: 'system',
-    outboundProfile: 'transactional_default',
     inboundCapable: false,
     outboundCapable: true,
     defaultBinding: 'system',
     bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
-    displayNameSuffix: '',
+    displayNameSuffix: ' Ops',
   },
   noreply: {
     id: 'noreply',
-    outboundProfile: 'transactional_system',
+    outboundProfile: 'transactional_default',
     inboundCapable: false,
     outboundCapable: true,
     defaultBinding: 'noreply',
@@ -122,7 +121,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
 };
 
 export const PROFILE_TO_IDENTITY: Readonly<Record<DeliveryProfileId, SenderIdentityId>> = {
-  transactional_default: 'system',
+  transactional_default: 'noreply',
   transactional_security: 'security',
   transactional_invitation: 'rooms',
   transactional_system: 'noreply',
@@ -343,13 +342,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
 
   const profileBindings: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.system!.binding,
+    transactional_default: identities.noreply!.binding,
     transactional_security: identities.security!.binding,
     transactional_invitation: identities.rooms!.binding,
     transactional_system: identities.noreply!.binding,
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.system!.sender,
+    transactional_default: identities.noreply!.sender,
     transactional_security: identities.security!.sender,
     transactional_invitation: identities.rooms!.sender,
     transactional_system: identities.noreply!.sender,
@@ -372,7 +371,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     workerBatchSize: boundedInteger(env.EMAIL_WORKER_BATCH_SIZE, 10, 1, 50, 'EMAIL_WORKER_BATCH_SIZE'),
     workerConcurrency: boundedInteger(env.EMAIL_WORKER_CONCURRENCY, 5, 1, 20, 'EMAIL_WORKER_CONCURRENCY'),
     defaultProvider: 'zeptomail',
-    fromAddress: identities.system?.sender || env.EMAIL_FROM_ADDRESS || '',
+    fromAddress: identities.noreply?.sender || env.EMAIL_FROM_ADDRESS || '',
     fromName,
     replyToAddress,
     identities,

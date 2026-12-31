@@ -30,8 +30,8 @@ test('configuration maps each delivery profile to its dedicated identity and uni
   assert.equal(config.workerConcurrency, 4);
   assert.equal(config.replyToAddress, 'support@cowatch.grkone.in');
 
-  assert.equal(config.profileSenders.transactional_default, 'system@cowatch.grkone.in');
-  assert.equal(config.profileBindings.transactional_default, 'system');
+  assert.equal(config.profileSenders.transactional_default, 'noreply@cowatch.grkone.in');
+  assert.equal(config.profileBindings.transactional_default, 'noreply');
   assert.equal(config.profileSenders.transactional_security, 'security@cowatch.grkone.in');
   assert.equal(config.profileBindings.transactional_security, 'security');
   assert.equal(config.profileSenders.transactional_invitation, 'rooms@cowatch.grkone.in');

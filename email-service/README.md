@@ -45,19 +45,19 @@ Every configured email identity has its own **unique binding** (`EMAIL_PROFILE_B
 | 4 | `rooms@cowatch.grkone.in` | `rooms` | `ZEPTOMAIL_API_KEY_ROOMS` | Room and property enquiries, room availability and booking coordination, property listing management, host and property-partner communication, room information corrections and updates (`transactional_invitation`). |
 | 5 | `feedback@cowatch.grkone.in` | `feedback` | `ZEPTOMAIL_API_KEY_FEEDBACK` | Product suggestions, feature requests, user experience feedback, general platform feedback, customer improvement suggestions. |
 | 6 | `report@cowatch.grkone.in` | `report` | `ZEPTOMAIL_API_KEY_REPORT` | Suspicious or fraudulent listings, fake accounts, abusive behaviour, platform misuse, trust and safety reports. |
-| 7 | `system@cowatch.grkone.in` | `system` | `ZEPTOMAIL_API_KEY_SYSTEM` | OTP and account verification, password reset notifications, booking confirmations and status updates, payment notifications, automated transactional notifications, platform-generated operational alerts (`transactional_default`). |
-| 8 | `noreply@cowatch.grkone.in` | `noreply` | `ZEPTOMAIL_API_KEY_NOREPLY` | Automated acknowledgements, non-interactive informational notifications, automated completion notices, general announcements that do not require a response (`transactional_system`). |
+| 7 | `system@cowatch.grkone.in` | `system` | `ZEPTOMAIL_API_KEY_SYSTEM` | Internal platform operations only (no customer, guest, host, or external business communication): internal system health alerts, backend service status notifications, database/infrastructure alerts, deployment/release notifications, scheduled maintenance coordination, background job execution alerts, API error/failure notifications, monitoring/performance alerts, internal service configuration notifications, and platform administration alerts. |
+| 8 | `noreply@cowatch.grkone.in` | `noreply` | `ZEPTOMAIL_API_KEY_NOREPLY` | Authentication & automated notifications: account registration confirmation, email verification, OTP delivery, password reset and change confirmations, login/new-device/session/account security notifications, account activation/deactivation notices, automated authentication acknowledgements, and other non-interactive account notifications (`transactional_system`). |
 
 ### Delivery Profile & Application Workflow Mapping
 
 | Delivery Profile | Application Triggers / Templates | ZeptoMail Sender | Binding Env Var | Sender Env Var | ZeptoMail Token Env Var |
 | --- | --- | --- | --- | --- | --- |
-| `transactional_default` | Default transactional emails | `system@cowatch.grkone.in` | `EMAIL_PROFILE_SYSTEM_BINDING` (`system`) | `EMAIL_PROFILE_SYSTEM_SENDER` | `ZEPTOMAIL_API_KEY_SYSTEM` |
+| `transactional_default` | Default automated account notifications | `noreply@cowatch.grkone.in` | `EMAIL_PROFILE_NOREPLY_BINDING` (`noreply`) | `EMAIL_PROFILE_NOREPLY_SENDER` | `ZEPTOMAIL_API_KEY_NOREPLY` |
 | `transactional_security` | Duplicate-signup alert (`/internal/send/duplicate-signup-alert`), moderation actions | `security@cowatch.grkone.in` | `EMAIL_PROFILE_SECURITY_BINDING` (`security`) | `EMAIL_PROFILE_SECURITY_SENDER` | `ZEPTOMAIL_API_KEY_SECURITY` |
 | `transactional_invitation` | `ROOM_INVITATION`, `ROOM_STARTED` | `rooms@cowatch.grkone.in` | `EMAIL_PROFILE_ROOMS_BINDING` (`rooms`) | `EMAIL_PROFILE_ROOMS_SENDER` | `ZEPTOMAIL_API_KEY_ROOMS` |
 | `transactional_system` | `SYSTEM_ANNOUNCEMENT` (non-interactive notices) | `noreply@cowatch.grkone.in` | `EMAIL_PROFILE_NOREPLY_BINDING` (`noreply`) | `EMAIL_PROFILE_NOREPLY_SENDER` | `ZEPTOMAIL_API_KEY_NOREPLY` |
 
-- Note: Supabase Auth currently handles signup confirmation and password-reset emails directly; configure Supabase custom SMTP with ZeptoMail if you want those to send from `system@cowatch.grkone.in` as well.
+- Note: Supabase Auth currently handles signup confirmation and password-reset emails directly; configure Supabase custom SMTP with ZeptoMail if you want those to send from `noreply@cowatch.grkone.in` as well.
 - Set `ZEPTOMAIL_API_URL` to your regional ZeptoMail endpoint (defaults to `https://api.zeptomail.in/v1.1/email`; also supports `.com` and `.eu`). Override per binding with `ZEPTOMAIL_API_URL_<BINDING_UPPER>` if needed.
 - Optionally set `ZEPTOMAIL_BOUNCE_ADDRESS` (or per-binding `ZEPTOMAIL_BOUNCE_ADDRESS_<BINDING_UPPER>`) to match the bounce address configured in your ZeptoMail Mail Agent.
 - Send Mail Tokens may be supplied with or without the `Zoho-enczapikey ` prefix.

@@ -109,7 +109,7 @@ test('ZeptoMailEmailProvider sends REST v1.1 payload with Zoho-enczapikey author
 test('ZeptoMailEmailProvider does not double-prefix Zoho-enczapikey tokens', async () => {
   const config = loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY_SYSTEM: 'Zoho-enczapikey already-prefixed-token',
+    ZEPTOMAIL_API_KEY_NOREPLY: 'Zoho-enczapikey already-prefixed-token',
   });
   let capturedAuth = '';
   const fetcher: typeof fetch = async (_input, init) => {
@@ -144,14 +144,14 @@ test('each delivery profile uses its own dedicated ZeptoMail identity and API ke
   ] as const;
   const providers = profiles.map((profile) => registry.getProviderForProfile(profile));
   assert.deepEqual(providers.map((p) => p.name), [
-    'zeptomail:system',
+    'zeptomail:noreply',
     'zeptomail:security',
     'zeptomail:rooms',
     'zeptomail:noreply',
   ]);
-  assert.equal(new Set(providers).size, 4);
+  assert.equal(new Set(providers).size, 3);
 
-  assert.equal(getDeliveryProfile('transactional_default', config).fromAddress, 'system@cowatch.grkone.in');
+  assert.equal(getDeliveryProfile('transactional_default', config).fromAddress, 'noreply@cowatch.grkone.in');
   assert.equal(getDeliveryProfile('transactional_default', config).replyTo, 'support@cowatch.grkone.in');
   assert.equal(getDeliveryProfile('transactional_security', config).fromAddress, 'security@cowatch.grkone.in');
   assert.equal(getDeliveryProfile('transactional_security', config).replyTo, undefined);
@@ -162,7 +162,7 @@ test('each delivery profile uses its own dedicated ZeptoMail identity and API ke
 
   for (const provider of providers) await provider.send(message);
   assert.deepEqual(authHeaders, [
-    'Zoho-enczapikey system-zeptomail-token',
+    'Zoho-enczapikey noreply-zeptomail-token',
     'Zoho-enczapikey security-zeptomail-token',
     'Zoho-enczapikey rooms-zeptomail-token',
     'Zoho-enczapikey noreply-zeptomail-token',
