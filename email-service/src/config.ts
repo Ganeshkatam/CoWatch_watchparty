@@ -306,6 +306,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     if (providerName !== 'zeptomail') {
       throw new Error('INVALID_CONFIGURATION:EMAIL_BINDING_PROVIDER');
     }
+    if (bindingProviders[binding]) {
+      throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE');
+    }
     bindingProviders[binding] = 'zeptomail';
 
     const bindingKey = (env['ZEPTOMAIL_API_KEY_' + suffix] || '').trim();
@@ -351,6 +354,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
       outboundProfile: spec.outboundProfile,
       displayNameSuffix: spec.displayNameSuffix,
     };
+  }
+
+  const configuredKeys = Object.values(zeptomailKeys);
+  if (new Set(configuredKeys).size !== configuredKeys.length) {
+    throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_API_KEYS_MUST_BE_UNIQUE');
   }
 
   const profileBindings: Record<DeliveryProfileId, string> = {

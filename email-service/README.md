@@ -68,13 +68,13 @@ Configure all ZeptoMail credentials and sender identities in this service's depl
 - Optionally set `ZEPTOMAIL_BOUNCE_ADDRESS` (or per-binding `ZEPTOMAIL_BOUNCE_ADDRESS_<BINDING_UPPER>`) to match the bounce address configured in your ZeptoMail Mail Agent.
 - Send Mail Tokens may be supplied with or without the `Zoho-enczapikey ` prefix.
 - Keep all configured sender addresses distinct (`EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE`).
-- **Shared bindings:** `system@` and `noreply@` may intentionally share the same binding name (e.g. `EMAIL_PROFILE_NOREPLY_BINDING=system`) or use the same ZeptoMail Mail Agent token when both live in one agent; conflicting keys on the same binding are rejected at startup.
+- **Strict per-sender isolation:** Each outbound ZeptoMail sender (`noreply@`, `system@`, `rooms@`) must have its own distinct binding (`EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE`) and its own unique Send Mail Token (`ZEPTOMAIL_API_KEYS_MUST_BE_UNIQUE`). Conflicting token env vars for the same binding are also rejected at startup.
 - **Strict mailbox/alias isolation:** `accounts@`, `support@`, `security@`, `feedback@`, and `report@` have `outboundCapable: false` and cannot be used for outbound ZeptoMail dispatch (`INBOUND_ONLY_IDENTITY`). `rooms@` is both an inbound Zoho mailbox and the outbound ZeptoMail sender for room-related notifications.
 - **Reply-To handling:** Automated outbound-only senders (`noreply@`, `system@`) automatically set `Reply-To` to `support@cowatch.grkone.in` (overridable via `EMAIL_REPLY_TO_ADDRESS`). Room emails from `rooms@` omit the override so replies return directly to the `rooms@` mailbox.
 
 ### Verification Requirement
 
-Startup validation confirms configuration shape, uniqueness, and token presence only. It does **not** prove that ZeptoMail has verified `cowatch.grkone.in`, authorized `system@cowatch.grkone.in` / `noreply@cowatch.grkone.in`, or accepted your Send Mail Token. Confirm domain/sender verification in ZeptoMail, confirm the 4 mailboxes and 2 aliases in Zoho Mail, and run a live controlled delivery test (verifying `From`, `Reply-To`, authentication, and failure handling) before production traffic.
+Startup validation confirms configuration shape, uniqueness, and token presence only. It does **not** prove that ZeptoMail has verified `cowatch.grkone.in`, authorized `noreply@cowatch.grkone.in`, `system@cowatch.grkone.in`, or `rooms@cowatch.grkone.in`, or accepted your Send Mail Tokens. Confirm domain/sender verification in ZeptoMail, confirm the 4 mailboxes and 2 aliases in Zoho Mail, and run a live controlled delivery test (verifying `From`, `Reply-To`, authentication, and failure handling) before production traffic.
 
 ## Provider Webhooks (on CoWatch Server)
 

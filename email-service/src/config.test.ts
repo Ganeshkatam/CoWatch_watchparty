@@ -110,21 +110,25 @@ test('enforces exactly 4 Zoho mailboxes, 2 Zoho aliases, and 2 automated ZeptoMa
   assert.deepEqual(automatedSenders.map((s) => s.id).sort(), ['noreply', 'system']);
 });
 
-test('shared binding rejects conflicting credentials and accepts matching credentials', () => {
+test('each outbound sender requires its own unique binding and unique ZeptoMail API key', () => {
   assert.throws(() => loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY_SYSTEM: 'key-a',
-    ZEPTOMAIL_API_KEY_NOREPLY: 'key-b',
     EMAIL_PROFILE_NOREPLY_BINDING: 'system',
-  }), /ZEPTOMAIL_API_KEY_CONFLICT:system/);
+    ZEPTOMAIL_API_KEY_NOREPLY: 'system-zeptomail-token',
+  }), /EMAIL_PROFILE_BINDINGS_MUST_BE_UNIQUE/);
 
-  const matching = loadConfig({
+  assert.throws(() => loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY_SYSTEM: 'same-shared-key',
-    ZEPTOMAIL_API_KEY_NOREPLY: 'same-shared-key',
-    EMAIL_PROFILE_NOREPLY_BINDING: 'system',
-  });
-  assert.equal(matching.zeptomailKeys.system, 'same-shared-key');
+    ZEPTOMAIL_API_KEY_NOREPLY: 'same-reused-token',
+    ZEPTOMAIL_API_KEY_SYSTEM: 'same-reused-token',
+  }), /ZEPTOMAIL_API_KEYS_MUST_BE_UNIQUE/);
+
+  assert.throws(() => loadConfig({
+    ...baseEnv,
+    EMAIL_PROFILE_ROOMS_BINDING: 'custom_rooms',
+    ZEPTOMAIL_API_KEY_CUSTOM_ROOMS: 'token-a',
+    ZEPTOMAIL_API_KEY_ROOMS: 'token-b',
+  }), /ZEPTOMAIL_API_KEY_CONFLICT:custom_rooms/);
 });
 
 test('validates custom ZeptoMail API URL, bounce address, and reply-to address', () => {
