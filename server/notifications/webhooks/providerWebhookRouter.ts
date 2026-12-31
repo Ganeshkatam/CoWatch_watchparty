@@ -1,19 +1,18 @@
 /**
- * NOTIFY-002 Provider Webhook Router
+ * Provider Webhook Router
  *
- * Universal ingress for provider delivery status webhooks:
+ * Ingress for ZeptoMail delivery status webhooks:
  *   POST /internal/webhooks/email/:provider
  *
+ * ZeptoMail is the sole supported email provider.
  * Enforces adapter authentication, delegates payload normalization, and routes
  * canonical EmailDeliveryEvents to DeliveryStateService.
  */
 
 import type { Request, Response } from 'express';
 import type { ProviderWebhookAdapter } from './providerWebhookAdapter.ts';
-import { BrevoWebhookAdapter } from './brevoWebhookAdapter.ts';
-import { ResendWebhookAdapter } from './resendWebhookAdapter.ts';
+import { ZeptoMailWebhookAdapter } from './brevoWebhookAdapter.ts';
 import { deliveryStateService } from '../deliveryStateService.ts';
-import config from '../../config.ts';
 
 export class ProviderWebhookRouter {
   private adapters: Map<string, ProviderWebhookAdapter> = new Map();
@@ -23,10 +22,7 @@ export class ProviderWebhookRouter {
   }
 
   private registerDefaultAdapters(): void {
-    // 1. Brevo adapter
-    this.registerAdapter(new BrevoWebhookAdapter());
-    // 2. Resend adapter
-    this.registerAdapter(new ResendWebhookAdapter());
+    this.registerAdapter(new ZeptoMailWebhookAdapter());
   }
 
   registerAdapter(adapter: ProviderWebhookAdapter): void {
@@ -34,7 +30,7 @@ export class ProviderWebhookRouter {
   }
 
   async handleWebhook(req: Request, res: Response): Promise<void> {
-    const rawProvider = req.params?.provider || 'brevo';
+    const rawProvider = req.params?.provider || 'zeptomail';
     const providerKey = rawProvider.toLowerCase();
     const adapter = this.adapters.get(providerKey);
 

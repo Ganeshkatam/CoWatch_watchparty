@@ -13,12 +13,10 @@
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "nodemailer": "^8.0.7",
     "tsx": "4.23.11"
   },
   "devDependencies": {
     "@types/node": "25.0.1",
-    "@types/nodemailer": "8.0.1",
     "typescript": "5.9.3"
   }
 }

@@ -63,9 +63,9 @@ async function run(): Promise<void> {
   assert.ok(queries.some((query) => query.sql.includes('email_delivery_suppressions')));
 
   assert.equal(await gateway.markDispatchStarted(jobs[0].id, jobs[0].leaseToken), true);
-  assert.equal(await gateway.markSent(jobs[0].id, jobs[0].leaseToken, 'brevo', 'provider-message-1'), true);
+  assert.equal(await gateway.markSent(jobs[0].id, jobs[0].leaseToken, 'zeptomail', 'provider-message-1'), true);
   assert.equal(await gateway.markFailed(jobs[0].id, jobs[0].leaseToken, 'TEMPORARY_FAILURE', true), true);
-  assert.equal(await gateway.markSent(jobs[0].id, 'stale-lease', 'brevo', 'provider-message-2'), false);
+  assert.equal(await gateway.markSent(jobs[0].id, 'stale-lease', 'zeptomail', 'provider-message-2'), false);
 
   const stateTransitions = queries.filter((query) =>
     query.sql.includes('UPDATE public.email_outbox') && query.sql.includes('WHERE id = $1'),

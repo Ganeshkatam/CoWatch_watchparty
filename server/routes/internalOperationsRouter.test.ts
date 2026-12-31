@@ -90,14 +90,14 @@ test("internalOperationsRouter Suite", async (t) => {
     await new Promise<void>((resolve) => server.listen(0, resolve));
 
     try {
-      const res = await request(server, "/internal/webhooks/email/brevo", {
+      const res = await request(server, "/internal/webhooks/email/zeptomail", {
         method: "POST",
-        body: { event: "delivered", email: "user@example.com" },
+        body: { event_name: ["delivered"], email: "user@example.com" },
       });
 
       assert.equal(res.status, 200);
-      assert.equal(capturedProvider, "brevo");
-      assert.deepEqual(capturedBody, { event: "delivered", email: "user@example.com" });
+      assert.equal(capturedProvider, "zeptomail");
+      assert.deepEqual(capturedBody, { event_name: ["delivered"], email: "user@example.com" });
       assert.equal(res.body.status, "processed");
     } finally {
       server.close();
@@ -109,7 +109,7 @@ test("internalOperationsRouter Suite", async (t) => {
     const mockReport = {
       healthy: true,
       pendingOutbox: 0,
-      activeProvider: "brevo",
+      activeProvider: "zeptomail",
     };
 
     const router = createInternalOperationsRouter({

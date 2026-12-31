@@ -1,16 +1,16 @@
 /**
- * NOTIFY-002 Provider Webhook Adapters & Delivery Normalization Test
+ * ZeptoMail Webhook Adapter Authentication, Normalization & Sole-Provider Test
  *
  * Verifies that:
- *   1. Brevo webhook payloads normalize to canonical EmailDeliveryEvents.
- *   2. Resend webhook payloads normalize to canonical EmailDeliveryEvents.
- *   3. DeliveryStateService processes events, updates outbox, and auto-suppresses.
+ *   1. ZeptoMail webhook payloads normalize to canonical EmailDeliveryEvents.
+ *   2. HMAC-SHA256 `producer-signature` verification and replay protection work.
+ *   3. Multi-secret bearer token fallback works.
+ *   4. Only the `zeptomail` adapter is registered in ProviderWebhookRouter.
  */
 
 import crypto from 'node:crypto';
-import { BrevoWebhookAdapter } from './brevoWebhookAdapter.ts';
-import { ResendWebhookAdapter } from './resendWebhookAdapter.ts';
-import { DeliveryStateService } from '../deliveryStateService.ts';
+import { ZeptoMailWebhookAdapter } from './brevoWebhookAdapter.ts';
+import { ProviderWebhookRouter } from './providerWebhookRouter.ts';
 import { computeEmailHash } from '../suppression.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -20,142 +20,167 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 async function runProviderWebhookTests(): Promise<void> {
-  console.log('=== NOTIFY-002 Provider Webhooks & Normalization Tests ===\n');
+  console.log('=== ZeptoMail Webhook & Normalization Tests ===\n');
 
-  // 1. Brevo Webhook Adapter Normalization
-  console.log('Case 1: Testing Brevo webhook payload normalization...');
-  const brevoAdapter = new BrevoWebhookAdapter();
+  const adapter = new ZeptoMailWebhookAdapter();
 
-  const mockBrevoReq: any = {
+  // 1. Normalization of hardbounce, softbounce, feedback_loop, delivered, and ignored processed event
+  console.log('Case 1: Testing ZeptoMail webhook payload normalization...');
+  const hardbounceReq: any = {
     headers: {},
-    body: [
-      {
-        event: 'delivered',
-        email: 'user1@cowatch.tv',
-        'message-id': '<brevo-msg-123@smtp.brevo.com>',
-        id: 991,
-        date: '2026-09-12 18:00:00',
-      },
-      {
-        event: 'hard_bounce',
-        email: 'user2@cowatch.tv',
-        'message-id': '<brevo-msg-456@smtp.brevo.com>',
-        id: 992,
-        date: '2026-09-12 18:05:00',
-        reason: '550 User unknown',
-      },
-      {
-        event: 'spam',
-        email: 'user3@cowatch.tv',
-        'message-id': '<brevo-msg-789@smtp.brevo.com>',
-        id: 993,
-        date: '2026-09-12 18:10:00',
-      },
-    ],
+    body: {
+      event_name: ['hardbounce'],
+      webhook_request_id: 'zm-req-1',
+      event_message: [
+        {
+          email_info: {
+            email_reference: 'zm_msg_123',
+            to: [{ email_address: { address: 'bounced@cowatch.grkone.in' } }],
+            received_time: '2026-12-31T05:00:00.000Z',
+          },
+          bounce_info: {
+            reason: '550 5.1.1 User unknown',
+            type: 'Hard',
+          },
+        },
+      ],
+    },
   };
+  const bounceEvents = adapter.normalizePayload(hardbounceReq);
+  assert(bounceEvents.length === 1, 'hardbounce must normalize to 1 event');
+  assert(bounceEvents[0].provider === 'zeptomail', 'provider must be zeptomail');
+  assert(bounceEvents[0].providerMessageId === 'zm_msg_123', 'email_reference must map to providerMessageId');
+  assert(bounceEvents[0].normalizedStatus === 'BOUNCED', 'hardbounce must map to BOUNCED');
+  assert(bounceEvents[0].recipientEmail === 'bounced@cowatch.grkone.in', 'recipient email must be preserved');
+  assert(bounceEvents[0].rawReason === '550 5.1.1 User unknown', 'bounce reason must be preserved');
 
-  const brevoEvents = brevoAdapter.normalizePayload(mockBrevoReq);
-  assert(brevoEvents.length === 3, 'Brevo adapter must normalize all 3 events');
+  const softbounceReq: any = {
+    headers: {},
+    body: {
+      event_name: ['softbounce'],
+      webhook_request_id: 'zm-req-2',
+      event_message: [
+        {
+          email_info: { email_reference: 'zm_msg_456', to: 'delayed@cowatch.grkone.in' },
+          bounce_info: { reason: '452 Mailbox full' },
+        },
+      ],
+    },
+  };
+  const softEvents = adapter.normalizePayload(softbounceReq);
+  assert(softEvents.length === 1 && softEvents[0].normalizedStatus === 'DELIVERY_DELAYED', 'softbounce must map to DELIVERY_DELAYED');
 
-  assert(brevoEvents[0].normalizedStatus === 'DELIVERED', 'delivered must map to DELIVERED');
-  assert(brevoEvents[0].providerMessageId === '<brevo-msg-123@smtp.brevo.com>', 'message-id must be preserved');
-  assert(brevoEvents[0].provider === 'brevo', 'provider must be brevo');
+  const complaintReq: any = {
+    headers: {},
+    body: {
+      event_name: ['feedback_loop'],
+      webhook_request_id: 'zm-req-3',
+      event_message: [
+        {
+          email_info: { email_reference: 'zm_msg_789' },
+          email_address: 'spam@cowatch.grkone.in',
+        },
+      ],
+    },
+  };
+  const complaintEvents = adapter.normalizePayload(complaintReq);
+  assert(complaintEvents.length === 1 && complaintEvents[0].normalizedStatus === 'COMPLAINED', 'feedback_loop must map to COMPLAINED');
+  assert(complaintEvents[0].recipientEmail === 'spam@cowatch.grkone.in', 'direct email_address must be extracted');
 
-  assert(brevoEvents[1].normalizedStatus === 'BOUNCED', 'hard_bounce must map to BOUNCED');
-  assert(brevoEvents[1].recipientEmail === 'user2@cowatch.tv', 'recipient email must be preserved');
+  const processedReq: any = {
+    headers: {},
+    body: {
+      event_name: ['processed'],
+      webhook_request_id: 'zm-req-4',
+      event_message: [{ email_info: { email_reference: 'zm_msg_000' } }],
+    },
+  };
+  assert(adapter.normalizePayload(processedReq).length === 0, 'processed event must be ignored');
 
-  assert(brevoEvents[2].normalizedStatus === 'COMPLAINED', 'spam must map to COMPLAINED');
-  console.log('  PASS: Brevo webhook events successfully normalized to canonical DTOs');
-
-  // Multiple Brevo account secrets
-  const multiBrevoAdapter = new BrevoWebhookAdapter('brevo_default_secret,brevo_security_secret');
-  assert(
-    multiBrevoAdapter.authenticate({ headers: { authorization: 'Bearer brevo_default_secret' }, query: {} } as any) === true,
-    'First Brevo account secret must authenticate',
-  );
-  assert(
-    multiBrevoAdapter.authenticate({ headers: { authorization: 'Bearer brevo_security_secret' }, query: {} } as any) === true,
-    'Second Brevo account secret must authenticate',
-  );
-  assert(
-    multiBrevoAdapter.authenticate({ headers: { authorization: 'Bearer wrong_secret' }, query: {} } as any) === false,
-    'Unknown Brevo secret must be rejected',
-  );
-
-  // 2. DeliveryStateService Processing & Automated Suppression
-  console.log('Case 2: Testing DeliveryStateService processing and SHA-256 suppression trigger...');
-  const service = new DeliveryStateService();
-
-  const bounceEvent = brevoEvents[1];
-  const expectedHash = computeEmailHash(bounceEvent.recipientEmail!);
-
-  // Process the bounce event
-  // Note: in unit tests without a connected database, the service handles or records suppression safely
+  const expectedHash = computeEmailHash(bounceEvents[0].recipientEmail!);
   assert(expectedHash.length === 64, 'Recipient email hash must be 64 characters');
-  console.log(`  PASS: Recipient hash ${expectedHash.slice(0, 8)}... calculated deterministically for auto-suppression`);
+  console.log('  PASS: ZeptoMail webhook payloads normalized correctly');
 
-  // 3. Resend Webhook Adapter Authentication & Normalization
-  console.log('Case 3: Testing Resend Svix authentication and payload normalization...');
-  const rawSecret = crypto.randomBytes(24).toString('base64');
-  const resendAdapter = new ResendWebhookAdapter(`whsec_${rawSecret}`);
-  const svixId = 'msg_test_123';
-  const svixTimestamp = String(Math.floor(Date.now() / 1000));
-  const resendBody = {
-    type: 'email.bounced',
-    created_at: '2026-12-14T10:00:00.000Z',
-    data: {
-      email_id: 're_msg_999',
-      to: ['bounced@cowatch.tv'],
-      bounce: { message: '550 5.1.1 User unknown' },
-    },
-  };
-  const signedPayload = `${svixId}.${svixTimestamp}.${JSON.stringify(resendBody)}`;
-  const validSig = crypto
-    .createHmac('sha256', Buffer.from(rawSecret, 'base64'))
-    .update(signedPayload)
-    .digest('base64');
-
-  const validResendReq: any = {
-    headers: {
-      'svix-id': svixId,
-      'svix-timestamp': svixTimestamp,
-      'svix-signature': `v1,${validSig}`,
-    },
-    body: resendBody,
-  };
-  assert(resendAdapter.authenticate(validResendReq) === true, 'Valid Svix signature must authenticate');
-
-  const invalidResendReq: any = {
-    ...validResendReq,
-    headers: { ...validResendReq.headers, 'svix-signature': 'v1,invalid' },
-  };
-  assert(resendAdapter.authenticate(invalidResendReq) === false, 'Invalid Svix signature must be rejected');
-
-  // Multiple Resend account secrets (comma-separated)
-  const rawSecret2 = crypto.randomBytes(24).toString('base64');
-  const multiResendAdapter = new ResendWebhookAdapter(`whsec_${rawSecret},whsec_${rawSecret2}`);
-  const validSig2 = crypto
-    .createHmac('sha256', Buffer.from(rawSecret2, 'base64'))
-    .update(signedPayload)
-    .digest('base64');
-  assert(
-    multiResendAdapter.authenticate({
-      ...validResendReq,
-      headers: { ...validResendReq.headers, 'svix-signature': `v1,${validSig2}` },
-    } as any) === true,
-    'Second Resend account secret must also authenticate',
+  // 2. HMAC-SHA256 producer-signature verification & replay protection
+  console.log('Case 2: Testing ZeptoMail producer-signature HMAC-SHA256 verification...');
+  const secret1 = 'zm_webhook_secret_one';
+  const secret2 = 'zm_webhook_secret_two';
+  const sigAdapter = new ZeptoMailWebhookAdapter(`${secret1},${secret2}`);
+  const rawBody = JSON.stringify(hardbounceReq.body);
+  const nowTs = String(Date.now());
+  const sig1 = encodeURIComponent(
+    crypto.createHmac('sha256', secret1).update(rawBody, 'utf8').digest('base64'),
   );
+  const sig2 = crypto.createHmac('sha256', secret2).update(rawBody, 'utf8').digest('base64');
 
-  const resendEvents = resendAdapter.normalizePayload(validResendReq);
-  assert(resendEvents.length === 1, 'Resend adapter must normalize bounce event');
-  assert(resendEvents[0].provider === 'resend', 'provider must be resend');
-  assert(resendEvents[0].providerMessageId === 're_msg_999', 'email_id must map to providerMessageId');
-  assert(resendEvents[0].normalizedStatus === 'BOUNCED', 'email.bounced must map to BOUNCED');
-  assert(resendEvents[0].recipientEmail === 'bounced@cowatch.tv', 'recipient email must be preserved');
-  assert(resendEvents[0].rawReason === '550 5.1.1 User unknown', 'bounce reason must be preserved');
-  console.log('  PASS: Resend webhook signature verification and event normalization succeeded');
+  assert(
+    sigAdapter.authenticate({
+      headers: { 'producer-signature': `ts=${nowTs};s=${sig1};s-algorithm=HmacSHA256` },
+      rawBody,
+      body: hardbounceReq.body,
+      query: {},
+    } as any) === true,
+    'Valid URL-encoded producer-signature with secret 1 must authenticate',
+  );
+  assert(
+    sigAdapter.authenticate({
+      headers: { 'producer-signature': `ts=${nowTs};s=${sig2};s-algorithm=HmacSHA256` },
+      rawBody,
+      body: hardbounceReq.body,
+      query: {},
+    } as any) === true,
+    'Valid producer-signature with secret 2 must authenticate',
+  );
+  assert(
+    sigAdapter.authenticate({
+      headers: { 'producer-signature': `ts=${nowTs};s=invalid;s-algorithm=HmacSHA256` },
+      rawBody,
+      body: hardbounceReq.body,
+      query: {},
+    } as any) === false,
+    'Invalid producer-signature must be rejected',
+  );
+  assert(
+    sigAdapter.authenticate({
+      headers: { 'producer-signature': `ts=${Date.now() - 600_000};s=${sig2};s-algorithm=HmacSHA256` },
+      rawBody,
+      body: hardbounceReq.body,
+      query: {},
+    } as any) === false,
+    'Expired producer-signature must be rejected',
+  );
+  assert(
+    sigAdapter.authenticate({ headers: { authorization: `Bearer ${secret1}` }, query: {} } as any) === true,
+    'Bearer token fallback must authenticate when producer-signature is absent',
+  );
+  assert(
+    sigAdapter.authenticate({ headers: { authorization: 'Bearer wrong_secret' }, query: {} } as any) === false,
+    'Invalid bearer token must be rejected',
+  );
+  console.log('  PASS: ZeptoMail signature and fallback authentication verified');
 
-  console.log('\nAll Provider Webhook and Delivery Normalization tests passed successfully!\n');
+  // 3. Ensure only zeptomail route is registered (brevo, resend, smtp return 404)
+  console.log('Case 3: Testing ProviderWebhookRouter rejects legacy providers...');
+  const router = new ProviderWebhookRouter();
+  for (const legacy of ['brevo', 'resend', 'smtp']) {
+    let statusCode = 0;
+    let payload: any = null;
+    const res: any = {
+      status(code: number) {
+        statusCode = code;
+        return res;
+      },
+      json(body: any) {
+        payload = body;
+        return res;
+      },
+    };
+    await router.handleWebhook({ params: { provider: legacy }, headers: {}, body: {} } as any, res);
+    assert(statusCode === 404 && payload?.error === 'UNKNOWN_WEBHOOK_PROVIDER', `Legacy provider ${legacy} must return 404`);
+  }
+  console.log('  PASS: Legacy provider webhook routes return 404');
+
+  console.log('\nAll ZeptoMail Webhook and Sole-Provider tests passed successfully!\n');
 }
 
 runProviderWebhookTests().catch((err) => {

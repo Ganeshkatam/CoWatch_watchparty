@@ -26,9 +26,9 @@ async function runFailureInjectionTests(): Promise<void> {
     webhookEventIds.add(key);
     return true;
   };
-  assert(acceptWebhook('brevo', 'evt_100'), 'First webhook delivery must be accepted');
-  assert(!acceptWebhook('brevo', 'evt_100'), 'Duplicate webhook delivery must be rejected');
-  assert(acceptWebhook('smtp', 'evt_100'), 'Provider namespaces must remain isolated');
+  assert(acceptWebhook('zeptomail', 'evt_100'), 'First webhook delivery must be accepted');
+  assert(!acceptWebhook('zeptomail', 'evt_100'), 'Duplicate webhook delivery must be rejected');
+  assert(acceptWebhook('other', 'evt_100'), 'Provider namespaces must remain isolated');
 
   console.log('CoWatch database fallback and webhook idempotency tests passed.');
 }

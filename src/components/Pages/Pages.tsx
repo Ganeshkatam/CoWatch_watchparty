@@ -55,7 +55,7 @@ export const Privacy = () => {
           <List.Item>An account is required to host rooms or save preferences. Your username, display name, and avatar are displayed to participants in rooms you join.</List.Item>
           <List.Item>We never sell your personal information or email address to third parties.</List.Item>
           <List.Item>
-            You can delete your account and associated profile data at any time from your Account Settings, or by contacting <Anchor href="mailto:support@cowatch.me" c="var(--color-violet)">support@cowatch.me</Anchor>.
+            You can delete your account and associated profile data at any time from your Account Settings, or by contacting <Anchor href="mailto:support@cowatch.grkone.in" c="var(--color-violet)">support@cowatch.grkone.in</Anchor>.
           </List.Item>
         </List>
 

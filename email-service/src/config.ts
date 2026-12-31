@@ -17,6 +17,8 @@ export type SenderIdentityId =
   | 'feedback'
   | 'report';
 
+export type EmailProviderId = 'zeptomail';
+
 export interface SenderIdentitySpec {
   readonly id: SenderIdentityId;
   readonly outboundProfile?: DeliveryProfileId;
@@ -25,10 +27,12 @@ export interface SenderIdentitySpec {
   readonly defaultBinding: string;
   readonly bindingEnvVar: string;
   readonly senderEnvVar: string;
-  readonly brevoKeyEnvVar: string;
-  readonly resendKeyEnvVar: string;
+  readonly zeptomailKeyEnvVar: string;
   readonly displayNameSuffix: string;
 }
+
+export const DEFAULT_ZEPTOMAIL_API_URL = 'https://api.zeptomail.in/v1.1/email';
+export const DEFAULT_REPLY_TO_ADDRESS = 'support@cowatch.grkone.in';
 
 export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentitySpec>> = {
   accounts: {
@@ -39,8 +43,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'default',
     bindingEnvVar: 'EMAIL_PROFILE_DEFAULT_BINDING',
     senderEnvVar: 'EMAIL_FROM_ADDRESS',
-    brevoKeyEnvVar: 'BREVO_API_KEY',
-    resendKeyEnvVar: 'RESEND_API_KEY',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY',
     displayNameSuffix: '',
   },
   security: {
@@ -51,8 +54,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'security',
     bindingEnvVar: 'EMAIL_PROFILE_SECURITY_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_SECURITY_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_SECURITY',
-    resendKeyEnvVar: 'RESEND_API_KEY_SECURITY',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SECURITY',
     displayNameSuffix: ' Security',
   },
   rooms: {
@@ -63,8 +65,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'rooms',
     bindingEnvVar: 'EMAIL_PROFILE_ROOMS_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_ROOMS_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_ROOMS',
-    resendKeyEnvVar: 'RESEND_API_KEY_ROOMS',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_ROOMS',
     displayNameSuffix: ' Invites',
   },
   system: {
@@ -75,8 +76,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'system',
     bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_SYSTEM',
-    resendKeyEnvVar: 'RESEND_API_KEY_SYSTEM',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
     displayNameSuffix: ' Updates',
   },
   support: {
@@ -86,8 +86,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'support',
     bindingEnvVar: 'EMAIL_PROFILE_SUPPORT_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_SUPPORT_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_SUPPORT',
-    resendKeyEnvVar: 'RESEND_API_KEY_SUPPORT',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SUPPORT',
     displayNameSuffix: ' Support',
   },
   // Reserved outbound-capable identity for future automated workflows (not yet mapped to an active outbox profile).
@@ -98,8 +97,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'noreply',
     bindingEnvVar: 'EMAIL_PROFILE_NOREPLY_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_NOREPLY_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_NOREPLY',
-    resendKeyEnvVar: 'RESEND_API_KEY_NOREPLY',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_NOREPLY',
     displayNameSuffix: '',
   },
   feedback: {
@@ -109,8 +107,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'feedback',
     bindingEnvVar: 'EMAIL_PROFILE_FEEDBACK_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_FEEDBACK_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_FEEDBACK',
-    resendKeyEnvVar: 'RESEND_API_KEY_FEEDBACK',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_FEEDBACK',
     displayNameSuffix: ' Feedback',
   },
   report: {
@@ -120,8 +117,7 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     defaultBinding: 'report',
     bindingEnvVar: 'EMAIL_PROFILE_REPORT_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_REPORT_SENDER',
-    brevoKeyEnvVar: 'BREVO_API_KEY_REPORT',
-    resendKeyEnvVar: 'RESEND_API_KEY_REPORT',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_REPORT',
     displayNameSuffix: ' Moderation',
   },
 };
@@ -158,22 +154,18 @@ export interface EmailServiceConfig {
   workerIntervalMs: number;
   workerBatchSize: number;
   workerConcurrency: number;
-  defaultProvider: 'smtp' | 'brevo' | 'resend';
+  defaultProvider: EmailProviderId;
   fromAddress: string;
   fromName: string;
+  replyToAddress?: string;
   identities: Partial<Record<SenderIdentityId, ConfiguredIdentity>>;
   profileSenders: Record<DeliveryProfileId, string>;
   profileBindings: Record<DeliveryProfileId, string>;
-  bindingProviders: Record<string, string>;
-  brevoKeys: Record<string, string>;
-  resendKeys: Record<string, string>;
-  smtp: {
-    host: string;
-    port: number;
-    username: string;
-    password: string;
-    secure: boolean;
-  };
+  bindingProviders: Record<string, EmailProviderId>;
+  zeptomailApiUrl: string;
+  zeptomailKeys: Record<string, string>;
+  zeptomailApiUrls: Record<string, string>;
+  zeptomailBounceAddresses: Record<string, string>;
 }
 
 function boundedInteger(value: string | undefined, fallback: number, min: number, max: number, key: string): number {
@@ -221,11 +213,37 @@ function appBaseUrl(value: string | undefined, nodeEnv: string): string {
   return parsed.toString().replace(/\/+$/, '');
 }
 
+function zeptomailEndpointUrl(value: string, nodeEnv: string, key: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('INVALID_CONFIGURATION:' + key);
+  }
+  if (nodeEnv === 'production' && parsed.protocol !== 'https:') {
+    throw new Error('INVALID_CONFIGURATION:' + key + '_REQUIRES_HTTPS');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('INVALID_CONFIGURATION:' + key);
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('INVALID_CONFIGURATION:' + key);
+  }
+  return parsed.toString();
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceConfig {
   const nodeEnv = env.NODE_ENV || 'production';
-  const provider = (env.EMAIL_PROVIDER || 'smtp').toLowerCase();
-  if (provider !== 'smtp' && provider !== 'brevo' && provider !== 'resend') {
+  const provider = (env.EMAIL_PROVIDER || 'zeptomail').toLowerCase();
+  if (provider !== 'zeptomail') {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROVIDER');
+  }
+
+  const defaultApiUrlRaw = (env.ZEPTOMAIL_API_URL || DEFAULT_ZEPTOMAIL_API_URL).trim();
+  const zeptomailApiUrl = zeptomailEndpointUrl(defaultApiUrlRaw, nodeEnv, 'ZEPTOMAIL_API_URL');
+  const defaultBounceAddress = (env.ZEPTOMAIL_BOUNCE_ADDRESS || '').trim();
+  if (defaultBounceAddress && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(defaultBounceAddress)) {
+    throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_BOUNCE_ADDRESS');
   }
 
   const allIdentityIds = Object.keys(SENDER_IDENTITIES) as SenderIdentityId[];
@@ -239,9 +257,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
 
   const identities: Partial<Record<SenderIdentityId, ConfiguredIdentity>> = {};
-  const bindingProviders: Record<string, string> = {};
-  const brevoKeys: Record<string, string> = {};
-  const resendKeys: Record<string, string> = {};
+  const bindingProviders: Record<string, EmailProviderId> = {};
+  const zeptomailKeys: Record<string, string> = {};
+  const zeptomailApiUrls: Record<string, string> = {};
+  const zeptomailBounceAddresses: Record<string, string> = {};
   const seenSenders = new Set<string>();
 
   for (const spec of activeIdentities) {
@@ -278,44 +297,43 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
 
     const suffix = binding.toUpperCase();
     const providerName = (env['EMAIL_BINDING_' + suffix + '_PROVIDER'] || provider).toLowerCase();
-    if (providerName !== 'smtp' && providerName !== 'brevo' && providerName !== 'resend') {
+    if (providerName !== 'zeptomail') {
       throw new Error('INVALID_CONFIGURATION:EMAIL_BINDING_PROVIDER');
     }
+    bindingProviders[binding] = 'zeptomail';
 
-    if (bindingProviders[binding] && bindingProviders[binding] !== providerName) {
-      throw new Error('INVALID_CONFIGURATION:EMAIL_BINDING_PROVIDER_CONFLICT');
+    const bindingKey = (env['ZEPTOMAIL_API_KEY_' + suffix] || '').trim();
+    const specKey = (env[spec.zeptomailKeyEnvVar] || '').trim();
+    if (bindingKey && specKey && bindingKey !== specKey) {
+      throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_CONFLICT:' + binding);
     }
-    bindingProviders[binding] = providerName;
+    const resolvedKey = bindingKey || specKey;
+    if (zeptomailKeys[binding] && resolvedKey && zeptomailKeys[binding] !== resolvedKey) {
+      throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_CONFLICT:' + binding);
+    }
+    if (resolvedKey) zeptomailKeys[binding] = resolvedKey;
+    if (zeptomailKeys[binding] === undefined) zeptomailKeys[binding] = '';
 
-    const bindingBrevoKey = (env['BREVO_API_KEY_' + suffix] || '').trim();
-    const specBrevoKey = (env[spec.brevoKeyEnvVar] || '').trim();
-    if (bindingBrevoKey && specBrevoKey && bindingBrevoKey !== specBrevoKey) {
-      throw new Error('INVALID_CONFIGURATION:BREVO_API_KEY_CONFLICT:' + binding);
+    if (!zeptomailKeys[binding]) {
+      throw new Error('INVALID_CONFIGURATION:' + spec.zeptomailKeyEnvVar);
     }
-    const resolvedBrevoKey = bindingBrevoKey || specBrevoKey;
-    if (brevoKeys[binding] && resolvedBrevoKey && brevoKeys[binding] !== resolvedBrevoKey) {
-      throw new Error('INVALID_CONFIGURATION:BREVO_API_KEY_CONFLICT:' + binding);
-    }
-    if (resolvedBrevoKey) brevoKeys[binding] = resolvedBrevoKey;
-    if (brevoKeys[binding] === undefined) brevoKeys[binding] = '';
 
-    const bindingResendKey = (env['RESEND_API_KEY_' + suffix] || '').trim();
-    const specResendKey = (env[spec.resendKeyEnvVar] || '').trim();
-    if (bindingResendKey && specResendKey && bindingResendKey !== specResendKey) {
-      throw new Error('INVALID_CONFIGURATION:RESEND_API_KEY_CONFLICT:' + binding);
+    const bindingUrlRaw = (env['ZEPTOMAIL_API_URL_' + suffix] || '').trim();
+    const resolvedApiUrl = bindingUrlRaw
+      ? zeptomailEndpointUrl(bindingUrlRaw, nodeEnv, 'ZEPTOMAIL_API_URL_' + suffix)
+      : zeptomailApiUrl;
+    if (zeptomailApiUrls[binding] && zeptomailApiUrls[binding] !== resolvedApiUrl) {
+      throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_API_URL_CONFLICT:' + binding);
     }
-    const resolvedResendKey = bindingResendKey || specResendKey;
-    if (resendKeys[binding] && resolvedResendKey && resendKeys[binding] !== resolvedResendKey) {
-      throw new Error('INVALID_CONFIGURATION:RESEND_API_KEY_CONFLICT:' + binding);
-    }
-    if (resolvedResendKey) resendKeys[binding] = resolvedResendKey;
-    if (resendKeys[binding] === undefined) resendKeys[binding] = '';
+    zeptomailApiUrls[binding] = resolvedApiUrl;
 
-    if (providerName === 'brevo' && !brevoKeys[binding]) {
-      throw new Error('INVALID_CONFIGURATION:' + spec.brevoKeyEnvVar);
+    const bindingBounce = (env['ZEPTOMAIL_BOUNCE_ADDRESS_' + suffix] || '').trim();
+    if (bindingBounce && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(bindingBounce)) {
+      throw new Error('INVALID_CONFIGURATION:ZEPTOMAIL_BOUNCE_ADDRESS_' + suffix);
     }
-    if (providerName === 'resend' && !resendKeys[binding]) {
-      throw new Error('INVALID_CONFIGURATION:' + spec.resendKeyEnvVar);
+    const resolvedBounce = bindingBounce || defaultBounceAddress;
+    if (resolvedBounce) {
+      zeptomailBounceAddresses[binding] = resolvedBounce;
     }
 
     identities[spec.id] = {
@@ -327,14 +345,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
       outboundProfile: spec.outboundProfile,
       displayNameSuffix: spec.displayNameSuffix,
     };
-  }
-
-  // Require unique Brevo API keys across distinct Brevo bindings (shared bindings intentionally share one key)
-  const brevoBindings = Object.entries(bindingProviders)
-    .filter(([, p]) => p === 'brevo')
-    .map(([b]) => brevoKeys[b]);
-  if (new Set(brevoBindings).size !== brevoBindings.length) {
-    throw new Error('INVALID_CONFIGURATION:BREVO_API_KEYS_MUST_BE_UNIQUE');
   }
 
   const profileBindings: Record<DeliveryProfileId, string> = {
@@ -349,11 +359,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     transactional_invitation: identities.rooms!.sender,
     transactional_system: identities.system!.sender,
   };
-  const smtpPort = boundedInteger(env.EMAIL_SMTP_PORT, 587, 1, 65535, 'EMAIL_SMTP_PORT');
   const fromName = env.EMAIL_FROM_NAME || 'CoWatch';
   if (fromName.includes('\r') || fromName.includes('\n') || fromName.length > 80) throw new Error('INVALID_CONFIGURATION:EMAIL_FROM_NAME');
-  if (Boolean(env.EMAIL_SMTP_USERNAME) !== Boolean(env.EMAIL_SMTP_PASSWORD)) {
-    throw new Error('INVALID_CONFIGURATION:EMAIL_SMTP_CREDENTIAL_PAIR');
+  const replyToAddress = (env.EMAIL_REPLY_TO_ADDRESS || identities.support?.sender || DEFAULT_REPLY_TO_ADDRESS).trim();
+  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(replyToAddress)) {
+    throw new Error('INVALID_CONFIGURATION:EMAIL_REPLY_TO_ADDRESS');
   }
   return {
     nodeEnv,
@@ -366,22 +376,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     workerIntervalMs: boundedInteger(env.EMAIL_WORKER_INTERVAL_MS, 15000, 1000, 300000, 'EMAIL_WORKER_INTERVAL_MS'),
     workerBatchSize: boundedInteger(env.EMAIL_WORKER_BATCH_SIZE, 10, 1, 50, 'EMAIL_WORKER_BATCH_SIZE'),
     workerConcurrency: boundedInteger(env.EMAIL_WORKER_CONCURRENCY, 5, 1, 20, 'EMAIL_WORKER_CONCURRENCY'),
-    defaultProvider: provider,
+    defaultProvider: 'zeptomail',
     fromAddress: env.EMAIL_FROM_ADDRESS || '',
     fromName,
+    replyToAddress,
     identities,
     profileSenders,
     profileBindings,
     bindingProviders,
-    brevoKeys,
-    resendKeys,
-    smtp: {
-      host: env.EMAIL_SMTP_HOST || '',
-      port: smtpPort,
-      username: env.EMAIL_SMTP_USERNAME || '',
-      password: env.EMAIL_SMTP_PASSWORD || '',
-      secure: smtpPort === 465 || booleanValue(env.EMAIL_SMTP_SECURE, false, 'EMAIL_SMTP_SECURE'),
-    },
+    zeptomailApiUrl,
+    zeptomailKeys,
+    zeptomailApiUrls,
+    zeptomailBounceAddresses,
   };
 }
 

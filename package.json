@@ -31,7 +31,7 @@
     "test:provider-contract": "npm --prefix email-service test",
     "test:provider-leakage": "tsx server/notifications/providerLeakage.test.ts",
     "test:provider-webhooks": "tsx server/notifications/webhooks/providerWebhooks.test.ts",
-    "test:brevo-e2e": "tsx server/notifications/brevoE2E.test.ts",
+    "test:zeptomail-e2e": "tsx server/notifications/brevoE2E.test.ts",
     "test:action-contract": "tsx src/utils/notificationAction.test.ts",
     "test:domain-events": "tsx server/notifications/domainEvents.integration.test.ts",
     "test:reports": "tsx server/reports.adversarial.test.ts",

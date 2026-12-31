@@ -7,21 +7,24 @@ const config: EmailServiceConfig = {
   nodeEnv: 'test', host: '127.0.0.1', port: 8090, appUrl: 'https://cowatch.example',
   hostApiUrl: 'https://api.cowatch.example', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
-  workerConcurrency: 5, defaultProvider: 'smtp',
-  fromAddress: 'noreply@cowatch.example', fromName: 'CoWatch',
+  workerConcurrency: 5, defaultProvider: 'zeptomail',
+  fromAddress: 'accounts@cowatch.grkone.in', fromName: 'CoWatch',
   identities: {},
   profileSenders: {
-    transactional_default: 'noreply@cowatch.example',
-    transactional_security: 'security@cowatch.example',
-    transactional_invitation: 'invites@cowatch.example',
-    transactional_system: 'updates@cowatch.example',
+    transactional_default: 'accounts@cowatch.grkone.in',
+    transactional_security: 'security@cowatch.grkone.in',
+    transactional_invitation: 'rooms@cowatch.grkone.in',
+    transactional_system: 'system@cowatch.grkone.in',
   },
   profileBindings: {
     transactional_default: 'default', transactional_security: 'security',
-    transactional_invitation: 'invitation', transactional_system: 'system',
+    transactional_invitation: 'rooms', transactional_system: 'system',
   },
-  bindingProviders: {}, brevoKeys: {}, resendKeys: {},
-  smtp: { host: '', port: 587, username: '', password: '', secure: false },
+  bindingProviders: {},
+  zeptomailApiUrl: 'https://api.zeptomail.in/v1.1/email',
+  zeptomailKeys: {},
+  zeptomailApiUrls: {},
+  zeptomailBounceAddresses: {},
 };
 
 test('room invitation escapes user content and rejects unsafe URLs', () => {

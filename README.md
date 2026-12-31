@@ -68,7 +68,7 @@ CoWatch is a private, real-time synchronized video streaming and collaborative w
 - **In-App Notification Center**: Slide-out notification drawer with live unread counter badges, WebSocket push updates, and persistent PostgreSQL storage.
 - **Canonical Action Contract**: Deterministic routing resolver (`open_room`, `join_room`, `go_home`, `dismiss`) guaranteeing safe user navigation across expired sessions and moderation actions.
 - **Direct Username Invitations**: Authoritative server-side dispatch (`POST /api/notifications/invite`) with caller authorization, anti-enumeration safeguards, and rate limiting.
-- **Remote Standalone Email Service**: SMTP and Brevo adapters run in the independently deployed `email-service/` process.
+- **Remote Standalone Email Service**: ZeptoMail-only delivery adapter runs in the independently deployed `email-service/` process.
 - **Durable PostgreSQL Outbox**: CoWatch atomically creates notification and email-outbox records, then exposes lease-fenced claim and acknowledgement operations over authenticated HTTPS.
 - **Delivery Reliability**: Per-job leases, bounded worker concurrency, retry scheduling, stalled-lease recovery, and SHA-256 hashed recipient suppression.
 - **Credential Isolation**: Provider credentials and sender identities exist only in the remote email-service environment; CoWatch retains webhook signing secrets and delivery state.
@@ -99,7 +99,7 @@ CoWatch is a private, real-time synchronized video streaming and collaborative w
 - **WebSockets**: Socket.IO 4
 - **Database**: PostgreSQL (via Supabase) with `pg` connection pool
 - **Cache & Message Broker**: Redis / Upstash (via `ioredis`)
-- **Email Delivery**: Independently deployed `email-service/` (SMTP and Brevo adapters)
+- **Email Delivery**: Independently deployed `email-service/` (ZeptoMail-only REST API adapter)
 - **Process Manager**: PM2
 
 ---
@@ -157,8 +157,8 @@ EMAIL_WORKER_LEASE_SECONDS=600
 EMAIL_MAX_ATTEMPTS=5
 EMAIL_RETRY_DELAYS_MS=60000,300000,1800000,3600000
 
-# Provider webhook verification remains on CoWatch
-BREVO_WEBHOOK_SECRET=replace_with_brevo_webhook_secret
+# ZeptoMail webhook verification remains on CoWatch
+ZEPTOMAIL_WEBHOOK_SECRET=replace_with_zeptomail_webhook_secret
 
 # Optional: Redis Architecture
 REDIS_URL=rediss://default:[PASSWORD]@[ENDPOINT].upstash.io:6379
@@ -190,7 +190,7 @@ npm test
 npm start
 ```
 
-Configure `HOST_API_URL` and `HOST_API_SECRET` on the email service to point to the host application's API and match `EMAIL_SERVICE_WORKER_SECRET`. Configure `EMAIL_SERVICE_API_SECRET` on both sides for CoWatch-to-email-service security alerts. Use separate high-entropy secrets. Configure SMTP/Brevo credentials, sender identities, and provider bindings only in the email service environment.
+Configure `HOST_API_URL` and `HOST_API_SECRET` on the email service to point to the host application's API and match `EMAIL_SERVICE_WORKER_SECRET`. Configure `EMAIL_SERVICE_API_SECRET` on both sides for CoWatch-to-email-service security alerts. Use separate high-entropy secrets. Configure ZeptoMail Send Mail Tokens, API URL, sender identities, and profile bindings only in the email service environment.
 
 In production, deploy `email-service/` on a separate host, expose it through HTTPS, and set CoWatch's `EMAIL_SERVICE_URL` to that address. Provider webhooks continue to reach CoWatch because delivery and suppression records remain in the CoWatch database.
 
@@ -243,12 +243,12 @@ npm run test:delivery-profiles        # CoWatch notification-to-delivery-profile
 npm run test:durable-rate-limit       # Sliding-window rate limit durability and sliding recovery
 
 # Email & Outbox Worker Verification
-npm run test:provider-contract        # Standalone SMTP and Brevo provider contracts
+npm run test:provider-contract        # Standalone ZeptoMail provider contract
 npm run test:provider-leakage         # Verifies zero provider adapter leakage into domain business logic
 npm run test:provider-webhooks        # Webhook payload normalization and auto-suppression verification
 npm run test:worker-adversarial       # Outbox worker resilience, backoff, and lease recovery tests
 npm run test:webhook-adversarial      # Cryptographic webhook signature and anti-replay tests
-npm run test:brevo-e2e                # Brevo end-to-end delivery and bounce simulation
+npm run test:zeptomail-e2e            # ZeptoMail end-to-end delivery and bounce simulation
 
 # Security & Authorization Matrices
 npm run test:gate1-auth               # Gate 1 authentication boundary tests

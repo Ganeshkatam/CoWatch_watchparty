@@ -80,7 +80,7 @@ export function createEmailServiceRouter(
     const body: unknown = req.body;
     if (!validId(id) || !isRecord(body) ||
         typeof body.leaseToken !== 'string' || body.leaseToken.length > 160 ||
-        (body.provider !== 'smtp' && body.provider !== 'brevo') ||
+        (body.provider !== 'zeptomail') ||
         typeof body.messageId !== 'string' || !body.messageId.trim() || body.messageId.length > 500) {
       res.status(400).json({ error: 'INVALID_SENT_REQUEST' });
       return;

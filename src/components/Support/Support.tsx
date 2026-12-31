@@ -199,12 +199,12 @@ export const Support: React.FC = () => {
         <div className={styles.contactActions}>
           <Button
             component="a"
-            href="mailto:support@cowatch.me"
+            href="mailto:support@cowatch.grkone.in"
             variant="gradient"
             gradient={{ from: "violet", to: "cyan", deg: 135 }}
             leftSection={<IconMail size={18} />}
           >
-            Email Support (support@cowatch.me)
+            Email Support (support@cowatch.grkone.in)
           </Button>
           <Button
             component={Link}

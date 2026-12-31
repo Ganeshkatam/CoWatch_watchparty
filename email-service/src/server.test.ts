@@ -1,39 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import type { EmailServiceConfig } from './config.ts';
 import { createEmailServiceServer, createUnconfiguredEmailServiceServer } from './server.ts';
 
 const config: EmailServiceConfig = {
-  nodeEnv: 'test', host: '127.0.0.1', port: 0, appUrl: 'https://cowatch.example',
-  hostApiUrl: 'https://api.cowatch.example', hostApiSecret: 'x'.repeat(32),
+  nodeEnv: 'test', host: '127.0.0.1', port: 0, appUrl: 'https://cowatch.grkone.in',
+  hostApiUrl: 'https://api.cowatch.grkone.in', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
-  workerConcurrency: 5, defaultProvider: 'smtp',
-  fromAddress: 'noreply@cowatch.example', fromName: 'CoWatch',
+  workerConcurrency: 5, defaultProvider: 'zeptomail',
+  fromAddress: 'accounts@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
   identities: {},
   profileSenders: {
-    transactional_default: 'noreply@cowatch.example',
-    transactional_security: 'security@cowatch.example',
-    transactional_invitation: 'invites@cowatch.example',
-    transactional_system: 'updates@cowatch.example',
+    transactional_default: 'accounts@cowatch.grkone.in',
+    transactional_security: 'security@cowatch.grkone.in',
+    transactional_invitation: 'rooms@cowatch.grkone.in',
+    transactional_system: 'system@cowatch.grkone.in',
   },
   profileBindings: {
     transactional_default: 'default', transactional_security: 'security',
-    transactional_invitation: 'invitation', transactional_system: 'system',
+    transactional_invitation: 'rooms', transactional_system: 'system',
   },
-  bindingProviders: {}, brevoKeys: {}, resendKeys: {},
-  smtp: { host: '', port: 587, username: '', password: '', secure: false },
+  bindingProviders: {},
+  zeptomailApiUrl: 'https://api.zeptomail.in/v1.1/email',
+  zeptomailKeys: {},
+  zeptomailApiUrls: {},
+  zeptomailBounceAddresses: {},
 };
 
 test('service API rejects unauthenticated and malformed security alert requests', async () => {
   let sent = 0;
+  let capturedReplyTo: string | undefined;
   const provider = {
-    name: 'brevo:security',
-    providerId: 'brevo' as const,
+    name: 'zeptomail:security',
+    providerId: 'zeptomail' as const,
     verifyConfiguration: async () => {},
-    send: async () => {
+    send: async (msg: { replyTo?: string }) => {
       sent += 1;
-      return { accepted: true, provider: 'brevo', providerMessageId: 'msg-security-1' };
+      capturedReplyTo = msg.replyTo;
+      return { accepted: true, provider: 'zeptomail', providerMessageId: 'zm-security-1' };
     },
     classifyError: (error: unknown) => error,
   };
@@ -87,17 +91,18 @@ test('service API rejects unauthenticated and malformed security alert requests'
     assert.equal(accepted.status, 200);
     assert.deepEqual(await accepted.json(), {
       accepted: true,
-      provider: 'brevo',
-      providerMessageId: 'msg-security-1',
+      provider: 'zeptomail',
+      providerMessageId: 'zm-security-1',
     });
     assert.equal(sent, 1);
+    assert.equal(capturedReplyTo, 'support@cowatch.grkone.in');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
 test('unconfigured service server stays healthy on /healthz and returns 503 for alerts', async () => {
-  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS');
+  const server = createUnconfiguredEmailServiceServer('INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_ROOMS');
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
@@ -109,7 +114,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.deepEqual(await health.json(), {
       status: 'degraded',
       configured: false,
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
+      reason: 'INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_ROOMS',
     });
 
     const alert = await fetch(baseUrl + '/internal/send/duplicate-signup-alert', {
@@ -120,7 +125,7 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
     assert.equal(alert.status, 503);
     assert.deepEqual(await alert.json(), {
       error: 'EMAIL_SERVICE_NOT_CONFIGURED',
-      reason: 'INVALID_CONFIGURATION:BREVO_API_KEY_ROOMS',
+      reason: 'INVALID_CONFIGURATION:ZEPTOMAIL_API_KEY_ROOMS',
     });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

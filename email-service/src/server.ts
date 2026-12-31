@@ -88,6 +88,7 @@ export function createEmailServiceServer(
       const result = await provider.send({
         to: email,
         from: '"' + profile.fromName + '" <' + profile.fromAddress + '>',
+        ...(profile.replyTo ? { replyTo: profile.replyTo } : {}),
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,

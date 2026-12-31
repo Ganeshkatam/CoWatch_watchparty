@@ -55,10 +55,22 @@ test('remote worker API authenticates requests and fences stale leases', async (
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        leaseToken: 'stale-lease', provider: 'brevo', messageId: 'msg-1',
+        leaseToken: 'stale-lease', provider: 'zeptomail', messageId: 'zm-msg-1',
       }),
     });
     assert.equal(stale.status, 409);
+
+    const rejectedLegacy = await fetch(baseUrl + '/internal/email/jobs/00000000-0000-4000-8000-000000000001/sent', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + config.EMAIL_SERVICE_WORKER_SECRET,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        leaseToken: 'valid-lease', provider: 'brevo', messageId: 'msg-1',
+      }),
+    });
+    assert.equal(rejectedLegacy.status, 400);
 
     const valid = await fetch(baseUrl + '/internal/email/jobs/00000000-0000-4000-8000-000000000001/sent', {
       method: 'POST',
@@ -67,7 +79,7 @@ test('remote worker API authenticates requests and fences stale leases', async (
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        leaseToken: 'valid-lease', provider: 'brevo', messageId: 'msg-1',
+        leaseToken: 'valid-lease', provider: 'zeptomail', messageId: 'zm-msg-1',
       }),
     });
     assert.equal(valid.status, 204);

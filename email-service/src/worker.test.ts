@@ -9,21 +9,24 @@ const config: EmailServiceConfig = {
   nodeEnv: 'test', host: '127.0.0.1', port: 8090, appUrl: 'https://cowatch.example',
   hostApiUrl: 'https://api.cowatch.example', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
-  workerConcurrency: 2, defaultProvider: 'smtp',
-  fromAddress: 'noreply@cowatch.example', fromName: 'CoWatch',
+  workerConcurrency: 2, defaultProvider: 'zeptomail',
+  fromAddress: 'accounts@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
   identities: {},
   profileSenders: {
-    transactional_default: 'noreply@cowatch.example',
-    transactional_security: 'security@cowatch.example',
-    transactional_invitation: 'invites@cowatch.example',
-    transactional_system: 'updates@cowatch.example',
+    transactional_default: 'accounts@cowatch.grkone.in',
+    transactional_security: 'security@cowatch.grkone.in',
+    transactional_invitation: 'rooms@cowatch.grkone.in',
+    transactional_system: 'system@cowatch.grkone.in',
   },
   profileBindings: {
     transactional_default: 'default', transactional_security: 'security',
-    transactional_invitation: 'invitation', transactional_system: 'system',
+    transactional_invitation: 'rooms', transactional_system: 'system',
   },
-  bindingProviders: {}, brevoKeys: {}, resendKeys: {},
-  smtp: { host: '', port: 587, username: '', password: '', secure: false },
+  bindingProviders: {},
+  zeptomailApiUrl: 'https://api.zeptomail.in/v1.1/email',
+  zeptomailKeys: {},
+  zeptomailApiUrls: {},
+  zeptomailBounceAddresses: {},
 };
 
 function job(id: string, deliveryProfile: string, templateKey = 'ROOM_STARTED'): EmailJob {
@@ -37,8 +40,9 @@ function job(id: string, deliveryProfile: string, templateKey = 'ROOM_STARTED'):
 function dependencies(
   jobs: EmailJob[],
   overrides: Partial<EmailWorkerDependencies['api']> = {},
-): { deps: EmailWorkerDependencies; sends: string[]; failures: Array<{ id: string; code: string; retryable: boolean }> } {
+): { deps: EmailWorkerDependencies; sends: string[]; replyTos: Array<string | undefined>; failures: Array<{ id: string; code: string; retryable: boolean }> } {
   const sends: string[] = [];
+  const replyTos: Array<string | undefined> = [];
   const failures: Array<{ id: string; code: string; retryable: boolean }> = [];
   const api: EmailWorkerDependencies['api'] = {
     claimJobs: async () => jobs,
@@ -53,12 +57,13 @@ function dependencies(
     providers: {
       getProviderForProfile: (profile) => ({
         name: 'provider-' + profile,
-        providerId: 'brevo' as const,
+        providerId: 'zeptomail' as const,
         verifyConfiguration: async () => {},
         close: async () => {},
         send: async (message) => {
           sends.push(profile + ':' + message.to);
-          return { accepted: true, provider: 'brevo', providerMessageId: 'msg-' + profile };
+          replyTos.push(message.replyTo);
+          return { accepted: true, provider: 'zeptomail', providerMessageId: 'zm-' + profile };
         },
         classifyError: (error) => error instanceof EmailProviderError
           ? error
@@ -68,7 +73,7 @@ function dependencies(
     config,
     workerId: 'test-worker',
   };
-  return { deps, sends, failures };
+  return { deps, sends, replyTos, failures };
 }
 
 test('worker routes each job using its own delivery profile', async () => {
@@ -80,6 +85,10 @@ test('worker routes each job using its own delivery profile', async () => {
   assert.deepEqual(state.sends, [
     'transactional_invitation:person@example.com',
     'transactional_system:person@example.com',
+  ]);
+  assert.deepEqual(state.replyTos, [
+    'support@cowatch.grkone.in',
+    'support@cowatch.grkone.in',
   ]);
   assert.equal(state.failures.length, 0);
 });
@@ -108,7 +117,7 @@ test('provider failure is classified and reported for retry', async () => {
   const state = dependencies([job('4', 'transactional_invitation')]);
   state.deps.providers.getProviderForProfile = () => ({
     name: 'mock',
-    providerId: 'smtp' as const,
+    providerId: 'zeptomail' as const,
     verifyConfiguration: async () => {},
     close: async () => {},
     send: async () => { throw new EmailProviderError('temporary', 'TEMPORARY', true); },

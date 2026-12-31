@@ -5,7 +5,7 @@
  *   - Atomic CTE + FOR UPDATE SKIP LOCKED claim pattern.
  *   - Horizontal worker lease lock (locked_at, locked_by).
  *   - SHA-256 hash-based email suppression checks.
- *   - Resend delivery matching strictly by provider_message_id.
+ *   - ZeptoMail delivery matching strictly by provider_message_id.
  *   - Webhook idempotency via public.webhook_events.
  *   - Authoritative retention cleanup routines.
  */
@@ -273,7 +273,7 @@ export async function updateDeliveryStatusByProviderMessageId(
     ? [providerMessageId, status, timestamp]
     : [providerMessageId, status];
 
-  if (provider === 'brevo') {
+  if (provider === 'zeptomail') {
     const providerParamIdx = params.length + 1;
     whereClause += ` AND (provider = ${providerParamIdx} OR provider LIKE ${providerParamIdx + 1})`;
     params.push(provider, provider + ':%');

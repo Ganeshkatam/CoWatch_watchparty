@@ -17,6 +17,7 @@ function assert(condition: unknown, message: string): asserts condition {
 const FORBIDDEN_IMPORTS = [
   'nodemailer',
   '@resend',
+  'ZeptoMailEmailProvider',
   'BrevoEmailProvider',
   'ResendEmailProvider',
   'SMTPEmailProvider',

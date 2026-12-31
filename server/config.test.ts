@@ -33,6 +33,7 @@ const configured = createConfig({
   EMAIL_WORKER_LEASE_SECONDS: '120',
   EMAIL_MAX_ATTEMPTS: '4',
   EMAIL_SERVICE_API_SECRET: 'service-secret',
+  ZEPTOMAIL_API_KEY: 'must-not-enter-cowatch-config',
   BREVO_API_KEY: 'must-not-enter-cowatch-config',
   EMAIL_SMTP_PASSWORD: 'must-not-enter-cowatch-config',
 });
@@ -42,6 +43,7 @@ assert.equal(configured.ROOM_CAPACITY, 25);
 assert.equal(configured.EMAIL_WORKER_LEASE_SECONDS, 120);
 assert.equal(configured.EMAIL_MAX_ATTEMPTS, 4);
 assert.equal(configured.EMAIL_SERVICE_API_SECRET, 'service-secret');
+assert.equal('ZEPTOMAIL_API_KEY' in configured, false);
 assert.equal('BREVO_API_KEY' in configured, false);
 assert.equal('EMAIL_SMTP_PASSWORD' in configured, false);
 

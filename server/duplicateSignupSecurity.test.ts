@@ -22,7 +22,7 @@ async function runDuplicateSignupSecurityTests(): Promise<void> {
     requestedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
     return new Response(JSON.stringify({
       accepted: true,
-      provider: "brevo",
+      provider: "zeptomail",
       providerMessageId: "security-message-1",
     }), { status: 200, headers: { "content-type": "application/json" } });
   }, {
@@ -32,7 +32,7 @@ async function runDuplicateSignupSecurityTests(): Promise<void> {
 
   assert.deepEqual(result, {
     accepted: true,
-    provider: "brevo",
+    provider: "zeptomail",
     providerMessageId: "security-message-1",
   });
   assert.equal(requestedUrl, "https://email.example.test/internal/send/duplicate-signup-alert");
