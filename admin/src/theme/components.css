@@ -569,6 +569,121 @@
   }
 }
 
+/* ── Two-Factor Setup (AUTH-005) ─────────────────────────────────────────── */
+.cw-mfa-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  max-width: 480px;
+  width: 100%;
+}
+
+.cw-mfa-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.cw-mfa-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.cw-mfa-option:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
+}
+
+.cw-mfa-option.is-selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+}
+
+.cw-mfa-option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.cw-mfa-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--border-strong, var(--border-hover));
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast);
+}
+
+.cw-mfa-option.is-selected .cw-mfa-radio {
+  border-color: var(--brand-primary);
+}
+
+.cw-mfa-option.is-selected .cw-mfa-radio::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-primary);
+}
+
+.cw-mfa-option-icon {
+  color: var(--text-heading);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.cw-mfa-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cw-mfa-option-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text-heading);
+}
+
+.cw-mfa-option-desc {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.cw-mfa-qr-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .cw-mfa-content {
+    align-items: center;
+    text-align: center;
+    margin: 0 auto;
+  }
+}
+
 .cw-mobile-menu-btn {
   display: none;
 }

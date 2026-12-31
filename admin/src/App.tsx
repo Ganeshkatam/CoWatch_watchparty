@@ -14,6 +14,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+import { TwoFactorSetupPage } from "./pages/TwoFactorSetupPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -182,6 +183,10 @@ const AdminAppContent: React.FC = () => {
     return <VerifyEmailPage />;
   }
 
+  if (location.pathname === "/setup-2fa") {
+    return <TwoFactorSetupPage />;
+  }
+
   if (isDenied) {
     return (
       <div className="cw-auth-screen">
@@ -204,6 +209,7 @@ const AdminAppContent: React.FC = () => {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/setup-2fa" element={<TwoFactorSetupPage />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     );
