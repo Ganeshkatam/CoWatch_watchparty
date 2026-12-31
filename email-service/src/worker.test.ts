@@ -10,7 +10,7 @@ const config: EmailServiceConfig = {
   hostApiUrl: 'https://api.cowatch.example', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
   workerConcurrency: 2, defaultProvider: 'zeptomail',
-  fromAddress: 'noreply@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
+  fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
   identities: {},
   profileSenders: {
     transactional_default: 'noreply@cowatch.grkone.in',

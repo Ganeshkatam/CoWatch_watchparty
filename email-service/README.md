@@ -39,7 +39,7 @@ Every configured email identity has its own **unique binding** (`EMAIL_PROFILE_B
 
 | # | Address | Binding | Token Env Var | Role & Responsibilities |
 | --- | --- | --- | --- | --- |
-| 1 | `accounts@cowatch.grkone.in` | `accounts` | `ZEPTOMAIL_API_KEY` | Business administration and account management, vendor and partner communication, billing and financial correspondence, business-related enquiries, administrative notifications. |
+| 1 | `accounts@cowatch.grkone.in` | `accounts` | `ZEPTOMAIL_API_KEY_ACCOUNTS` | Business administration and account management, vendor and partner communication, billing and financial correspondence, business-related enquiries, administrative notifications. |
 | 2 | `support@cowatch.grkone.in` | `support` | `ZEPTOMAIL_API_KEY_SUPPORT` | Customer support and assistance, login and account-access issues, booking-related enquiries, payment and refund assistance, customer complaints and resolutions. Default `Reply-To` for `system@` and `noreply@`. |
 | 3 | `security@cowatch.grkone.in` | `security` | `ZEPTOMAIL_API_KEY_SECURITY` | Security incident management, vulnerability disclosures, account compromise reports, suspicious activities, fraud and abuse investigations, security-related notifications (`transactional_security`). |
 | 4 | `rooms@cowatch.grkone.in` | `rooms` | `ZEPTOMAIL_API_KEY_ROOMS` | Room and property enquiries, room availability and booking coordination, property listing management, host and property-partner communication, room information corrections and updates (`transactional_invitation`). |

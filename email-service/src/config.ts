@@ -32,7 +32,6 @@ export interface SenderIdentitySpec {
 }
 
 export const DEFAULT_ZEPTOMAIL_API_URL = 'https://api.zeptomail.in/v1.1/email';
-export const DEFAULT_REPLY_TO_ADDRESS = 'support@cowatch.grkone.in';
 
 export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentitySpec>> = {
   accounts: {
@@ -40,9 +39,9 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     inboundCapable: true,
     outboundCapable: true,
     defaultBinding: 'accounts',
-    bindingEnvVar: 'EMAIL_PROFILE_DEFAULT_BINDING',
-    senderEnvVar: 'EMAIL_FROM_ADDRESS',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY',
+    bindingEnvVar: 'EMAIL_PROFILE_ACCOUNTS_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_ACCOUNTS_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_ACCOUNTS',
     displayNameSuffix: ' Accounts',
   },
   support: {
@@ -153,7 +152,6 @@ export interface EmailServiceConfig {
   workerBatchSize: number;
   workerConcurrency: number;
   defaultProvider: EmailProviderId;
-  fromAddress: string;
   fromName: string;
   replyToAddress?: string;
   identities: Partial<Record<SenderIdentityId, ConfiguredIdentity>>;
@@ -355,8 +353,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   };
   const fromName = env.EMAIL_FROM_NAME || 'CoWatch';
   if (fromName.includes('\r') || fromName.includes('\n') || fromName.length > 80) throw new Error('INVALID_CONFIGURATION:EMAIL_FROM_NAME');
-  const replyToAddress = (env.EMAIL_REPLY_TO_ADDRESS || identities.support?.sender || DEFAULT_REPLY_TO_ADDRESS).trim();
-  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(replyToAddress)) {
+  const replyToAddress = (env.EMAIL_REPLY_TO_ADDRESS || identities.support?.sender || '').trim();
+  if (replyToAddress && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(replyToAddress)) {
     throw new Error('INVALID_CONFIGURATION:EMAIL_REPLY_TO_ADDRESS');
   }
   return {
@@ -371,9 +369,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     workerBatchSize: boundedInteger(env.EMAIL_WORKER_BATCH_SIZE, 10, 1, 50, 'EMAIL_WORKER_BATCH_SIZE'),
     workerConcurrency: boundedInteger(env.EMAIL_WORKER_CONCURRENCY, 5, 1, 20, 'EMAIL_WORKER_CONCURRENCY'),
     defaultProvider: 'zeptomail',
-    fromAddress: identities.noreply?.sender || env.EMAIL_FROM_ADDRESS || '',
     fromName,
-    replyToAddress,
+    ...(replyToAddress ? { replyToAddress } : {}),
     identities,
     profileSenders,
     profileBindings,

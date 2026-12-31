@@ -22,6 +22,8 @@ const baseEnv: NodeJS.ProcessEnv = {
   ZEPTOMAIL_API_KEY_ROOMS: 'rooms-zeptomail-token',
   EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
   ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-zeptomail-token',
+  EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
+  ZEPTOMAIL_API_KEY_SUPPORT: 'support-zeptomail-token',
   EMAIL_FROM_NAME: 'CoWatch',
 };
 
@@ -174,10 +176,8 @@ test('each delivery profile uses its own dedicated ZeptoMail identity and API ke
 test('all 8 identities resolve independent ZeptoMail provider instances', async () => {
   const config = loadConfig({
     ...baseEnv,
-    EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
-    ZEPTOMAIL_API_KEY: 'accounts-zeptomail-token',
-    EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
-    ZEPTOMAIL_API_KEY_SUPPORT: 'support-zeptomail-token',
+    EMAIL_PROFILE_ACCOUNTS_SENDER: 'accounts@cowatch.grkone.in',
+    ZEPTOMAIL_API_KEY_ACCOUNTS: 'accounts-zeptomail-token',
     EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@cowatch.grkone.in',
     ZEPTOMAIL_API_KEY_FEEDBACK: 'feedback-zeptomail-token',
     EMAIL_PROFILE_REPORT_SENDER: 'report@cowatch.grkone.in',

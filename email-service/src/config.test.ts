@@ -28,7 +28,7 @@ test('configuration maps each delivery profile to its dedicated identity and uni
   assert.equal(config.zeptomailApiUrl, DEFAULT_ZEPTOMAIL_API_URL);
   assert.equal(config.workerBatchSize, 12);
   assert.equal(config.workerConcurrency, 4);
-  assert.equal(config.replyToAddress, 'support@cowatch.grkone.in');
+  assert.equal(config.replyToAddress, undefined);
 
   assert.equal(config.profileSenders.transactional_default, 'noreply@cowatch.grkone.in');
   assert.equal(config.profileBindings.transactional_default, 'noreply');
@@ -78,8 +78,8 @@ test('defaults NODE_ENV to production when omitted', () => {
 test('all 8 identities require their own dedicated ZeptoMail API key and unique binding', () => {
   const allEightEnv: NodeJS.ProcessEnv = {
     ...baseEnv,
-    EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
-    ZEPTOMAIL_API_KEY: 'accounts-zeptomail-token',
+    EMAIL_PROFILE_ACCOUNTS_SENDER: 'accounts@cowatch.grkone.in',
+    ZEPTOMAIL_API_KEY_ACCOUNTS: 'accounts-zeptomail-token',
     EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
     ZEPTOMAIL_API_KEY_SUPPORT: 'support-zeptomail-token',
     EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@cowatch.grkone.in',
@@ -90,6 +90,7 @@ test('all 8 identities require their own dedicated ZeptoMail API key and unique 
   const loaded = loadConfig(allEightEnv);
   assert.equal(Object.keys(loaded.identities).length, 8);
   assert.equal(Object.keys(loaded.bindingProviders).length, 8);
+  assert.equal(loaded.replyToAddress, 'support@cowatch.grkone.in');
   assert.equal(new Set(Object.values(loaded.zeptomailKeys)).size, 8);
   for (const id of Object.values(loaded.identities)) {
     assert.equal(id.outboundCapable, true);
