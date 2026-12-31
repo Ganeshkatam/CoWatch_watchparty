@@ -53,6 +53,10 @@ test('service API rejects unauthenticated and malformed security alert requests'
   const baseUrl = 'http://127.0.0.1:' + address.port;
 
   try {
+    const headHealthy = await fetch(baseUrl + '/healthz', { method: 'HEAD' });
+    assert.equal(headHealthy.status, 200);
+    assert.equal(await headHealthy.text(), '');
+
     const unauthorized = await fetch(baseUrl + '/internal/send/duplicate-signup-alert', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -112,6 +116,10 @@ test('unconfigured service server stays healthy on /healthz and returns 503 for 
   const baseUrl = 'http://127.0.0.1:' + address.port;
 
   try {
+    const headHealth = await fetch(baseUrl + '/healthz', { method: 'HEAD' });
+    assert.equal(headHealth.status, 200);
+    assert.equal(await headHealth.text(), '');
+
     const health = await fetch(baseUrl + '/healthz');
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), {

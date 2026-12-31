@@ -6,7 +6,7 @@ import { renderDuplicateSignupSecurityAlert } from './templates.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 
-function json(res: ServerResponse, status: number, payload: unknown): void {
+function json(res: ServerResponse, status: number, payload: unknown, headOnly = false): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -14,7 +14,7 @@ function json(res: ServerResponse, status: number, payload: unknown): void {
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
   });
-  res.end(body);
+  res.end(headOnly ? undefined : body);
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
@@ -52,8 +52,8 @@ export function createEmailServiceServer(
 ): Server {
   const server = createServer(async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    if (req.method === 'GET' && pathname === '/healthz') {
-      json(res, 200, { status: 'healthy' });
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/healthz') {
+      json(res, 200, { status: 'healthy' }, req.method === 'HEAD');
       return;
     }
     if (req.method !== 'POST' || pathname !== '/internal/send/duplicate-signup-alert') {
@@ -117,8 +117,8 @@ export function createEmailServiceServer(
 export function createUnconfiguredEmailServiceServer(reason: string): Server {
   const server = createServer((req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    if (req.method === 'GET' && pathname === '/healthz') {
-      json(res, 200, { status: 'degraded', configured: false, reason });
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/healthz') {
+      json(res, 200, { status: 'degraded', configured: false, reason }, req.method === 'HEAD');
       return;
     }
     if (req.method === 'POST' && pathname === '/internal/send/duplicate-signup-alert') {
