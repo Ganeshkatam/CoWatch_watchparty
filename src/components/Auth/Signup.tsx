@@ -15,6 +15,7 @@ import {
 } from "@mantine/core";
 import { IconPhoto, IconX, IconBrandGoogleFilled } from "@tabler/icons-react";
 import { supabase } from "../../utils/supabaseClient";
+import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
 import { updateUserProfile } from "../../api/profile";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
@@ -256,6 +257,10 @@ export const Signup = () => {
       const redirectTarget = getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/");
       const redirectTo = `${window.location.origin}${redirectTarget}`;
 
+      if (isCustomAuthEnabled()) {
+        window.location.assign(authClient.getGoogleSignInUrl());
+        return;
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -325,6 +330,17 @@ export const Signup = () => {
     try {
       const avatarUrlPayload = selectedAvatarUrl ? selectedAvatarUrl : undefined;
       const cleanEmail = email.trim().toLowerCase();
+      if (isCustomAuthEnabled()) {
+        await authClient.register({
+          email: cleanEmail,
+          password,
+          displayName: name.trim(),
+          username: autoUsername,
+          termsAgreed: true,
+        });
+        setSuccess("Account created! Please check your email inbox to verify your address.");
+        return;
+      }
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,

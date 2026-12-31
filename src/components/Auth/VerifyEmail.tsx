@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import { MetadataContext } from "../../MetadataContext";
 import { supabase } from "../../utils/supabaseClient";
+import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
 import { getSafeRedirectUrl } from "../../utils/redirect";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import {
@@ -62,15 +63,19 @@ export const VerifyEmail = () => {
     setSuccess(null);
 
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: user.email,
-        options: {
-          emailRedirectTo: `${window.location.origin}${getSafeRedirectUrl(next)}`,
-        },
-      });
+      if (isCustomAuthEnabled()) {
+        await authClient.resendVerification(user.email);
+      } else {
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: user.email,
+          options: {
+            emailRedirectTo: `${window.location.origin}${getSafeRedirectUrl(next)}`,
+          },
+        });
 
-      if (error) throw error;
+        if (error) throw error;
+      }
       setSuccess("Verification email has been resent! Please check your inbox and spam folder.");
       setCooldown(60);
     } catch (err: any) {
@@ -84,8 +89,13 @@ export const VerifyEmail = () => {
     setLoading(true);
     setError(null);
     try {
-      const { error } = await supabase.auth.refreshSession();
-      if (error) throw error;
+      if (isCustomAuthEnabled()) {
+        const token = new URLSearchParams(window.location.search).get("token");
+        if (token) await authClient.verifyEmail(token);
+      } else {
+        const { error } = await supabase.auth.refreshSession();
+        if (error) throw error;
+      }
       history.replace(getSafeRedirectUrl(next));
     } catch (err: any) {
       setError(err.message || "Failed to refresh verification status.");
@@ -95,6 +105,10 @@ export const VerifyEmail = () => {
   };
 
   const handleSignOut = async () => {
+    if (isCustomAuthEnabled()) {
+      await authClient.logout();
+      return;
+    }
     await supabase.auth.signOut();
   };
 
