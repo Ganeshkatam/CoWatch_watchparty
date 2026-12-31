@@ -15,11 +15,13 @@ export interface NavLinkSpec {
   label: string;
   to: string;
   end?: boolean;
+  icon?: React.ReactNode;
 }
 
 export interface NavGroupSpec {
   id: string;
   label: string;
+  icon?: React.ReactNode;
   items: NavLinkSpec[];
 }
 
@@ -32,24 +34,27 @@ export const NavigationItem: React.FC<{
   to: string;
   label: string;
   end?: boolean;
+  icon?: React.ReactNode;
   onClick?: () => void;
-}> = ({ to, label, end, onClick }) => (
+}> = ({ to, label, end, icon, onClick }) => (
   <NavLink
     to={to}
     end={end}
     onClick={onClick}
     className={({ isActive }) => `cw-nav-item${isActive ? " is-active" : ""}`}
   >
-    {label}
+    {icon && <span className="cw-nav-icon" aria-hidden="true">{icon}</span>}
+    <span>{label}</span>
   </NavLink>
 );
 
 export const NavigationDropdown: React.FC<{
   label: string;
+  icon?: React.ReactNode;
   active?: boolean;
   items: NavLinkSpec[];
   onNavigate?: (to: string) => void;
-}> = ({ label, active, items, onNavigate }) => (
+}> = ({ label, icon, active, items, onNavigate }) => (
   <Dropdown
     align="left"
     ariaLabel={`${label} menu`}
@@ -61,6 +66,7 @@ export const NavigationDropdown: React.FC<{
         className={`cw-nav-item${active ? " is-active" : ""}`}
         onClick={toggle}
       >
+        {icon && <span className="cw-nav-icon" aria-hidden="true">{icon}</span>}
         <span>{label}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
@@ -68,6 +74,7 @@ export const NavigationDropdown: React.FC<{
     items={items.map((item) => ({
       id: item.id,
       label: item.label,
+      icon: item.icon,
       onSelect: () => onNavigate?.(item.to),
     }))}
   />
@@ -304,7 +311,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     <nav className="cw-topnav-center" aria-label="Primary navigation">
       {entries.map((entry) => {
         if (entry.kind === "link") {
-          return <NavigationItem key={entry.id} to={entry.to} label={entry.label} end={entry.end} />;
+          return <NavigationItem key={entry.id} to={entry.to} label={entry.label} end={entry.end} icon={entry.icon} />;
         }
         const groupActive = entry.items.some((item) =>
           item.to === "/" ? activePath === "/" : activePath.startsWith(item.to),
@@ -313,6 +320,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           <NavigationDropdown
             key={entry.id}
             label={entry.label}
+            icon={entry.icon}
             active={groupActive}
             items={entry.items}
             onNavigate={onNavigate}

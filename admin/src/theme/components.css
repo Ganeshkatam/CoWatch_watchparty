@@ -52,14 +52,57 @@
   min-width: 0;
 }
 
+.cw-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .cw-topnav-center {
   flex: 0 1 auto;
   justify-content: center;
-  gap: 2px;
-  padding: 4px;
+  gap: var(--space-1);
+}
+
+.cw-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.cw-nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-heading);
+}
+
+.cw-nav-item.is-active {
+  color: var(--brand-link);
+  font-weight: var(--weight-semibold);
+}
+
+.cw-nav-item.is-active::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -12px;
+  height: 2px;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: var(--brand-primary);
 }
 
 .cw-brand {
@@ -1243,18 +1286,49 @@
   color: var(--text-heading);
 }
 
+.cw-dash-mid-v2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--space-4);
+}
+
+.cw-dash-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.cw-dash-summary-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--divider);
+  background: var(--bg-elevated);
+}
+
+.cw-dash-summary-val {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  color: var(--text-heading);
+  line-height: 1.2;
+}
+
 @media (max-width: 1100px) {
   .cw-dash-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .cw-dash-mid-grid,
+  .cw-dash-mid-v2,
   .cw-dash-bot-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 560px) {
-  .cw-dash-kpi-grid {
+  .cw-dash-kpi-grid,
+  .cw-dash-summary-grid {
     grid-template-columns: 1fr;
   }
 }

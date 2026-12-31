@@ -1,3 +1,20 @@
+import React from "react";
+import {
+  Activity,
+  BarChart2,
+  Bell,
+  CreditCard,
+  Home,
+  LayoutGrid,
+  Mail,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Tv,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import type { AdminPermission, AdminRole } from "../types";
 import type { NavLinkSpec, TopNavEntry } from "../components/navigation";
 
@@ -27,53 +44,54 @@ export function hasBackendPermission(
 }
 
 /**
- * Builds the 6-item horizontal primary navigation (Overview, Users, Rooms,
+ * Builds the documented 6-item horizontal primary navigation (Overview, Users, Rooms,
  * Moderation, Analytics, More) strictly from permissions returned by the backend.
  * Unauthorized items are excluded from render (presentation only — backend enforces RBAC).
  */
 export function buildAdminNavEntries(granted: readonly AdminPermission[]): TopNavEntry[] {
   const can = (p: AdminPermission) => hasBackendPermission(granted, p);
+  const icon = (Comp: LucideIcon) => React.createElement(Comp, { size: 15 });
   const entries: TopNavEntry[] = [];
 
   if (can("overview:read")) {
-    entries.push({ kind: "link", id: "overview", label: "Overview", to: "/", end: true });
+    entries.push({ kind: "link", id: "overview", label: "Overview", to: "/", end: true, icon: icon(Home) });
   }
   if (can("users:read")) {
-    entries.push({ kind: "link", id: "users", label: "Users", to: "/users" });
+    entries.push({ kind: "link", id: "users", label: "Users", to: "/users", icon: icon(Users) });
   }
   if (can("rooms:read")) {
-    entries.push({ kind: "link", id: "rooms", label: "Rooms", to: "/rooms" });
+    entries.push({ kind: "link", id: "rooms", label: "Rooms", to: "/rooms", icon: icon(Tv) });
   }
   if (can("moderation:read")) {
-    entries.push({ kind: "link", id: "moderation", label: "Moderation", to: "/moderation" });
+    entries.push({ kind: "link", id: "moderation", label: "Moderation", to: "/moderation", icon: icon(ShieldCheck) });
   }
   if (can("overview:read") || can("system:read")) {
-    entries.push({ kind: "link", id: "analytics", label: "Analytics", to: "/analytics" });
+    entries.push({ kind: "link", id: "analytics", label: "Analytics", to: "/analytics", icon: icon(BarChart2) });
   }
 
   const moreItems: NavLinkSpec[] = [];
   if (can("subscriptions:read")) {
-    moreItems.push({ id: "subscriptions", label: "Subscriptions", to: "/subscriptions" });
+    moreItems.push({ id: "subscriptions", label: "Subscriptions", to: "/subscriptions", icon: icon(CreditCard) });
   }
   if (can("announcements:read")) {
-    moreItems.push({ id: "notifications", label: "Notifications", to: "/notifications" });
+    moreItems.push({ id: "notifications", label: "Notifications", to: "/notifications", icon: icon(Bell) });
   }
   if (can("emails:read")) {
-    moreItems.push({ id: "emails", label: "Email Operations", to: "/emails" });
+    moreItems.push({ id: "emails", label: "Email Operations", to: "/emails", icon: icon(Mail) });
   }
   if (can("system:read")) {
-    moreItems.push({ id: "system", label: "System Health", to: "/system" });
+    moreItems.push({ id: "system", label: "System Operations", to: "/system", icon: icon(Activity) });
   }
   if (can("audit:read")) {
-    moreItems.push({ id: "audit-logs", label: "Audit Logs", to: "/audit-logs" });
+    moreItems.push({ id: "audit-logs", label: "Audit Logs", to: "/audit-logs", icon: icon(ScrollText) });
   }
   if (can("access:manage")) {
-    moreItems.push({ id: "access", label: "Access Control", to: "/access" });
+    moreItems.push({ id: "access", label: "Access Control", to: "/access", icon: icon(UserCog) });
   }
-  moreItems.push({ id: "account", label: "Account Settings", to: "/account" });
+  moreItems.push({ id: "account", label: "Settings", to: "/account", icon: icon(Settings) });
 
   if (moreItems.length > 0) {
-    entries.push({ kind: "group", id: "more", label: "More", items: moreItems });
+    entries.push({ kind: "group", id: "more", label: "More", icon: icon(LayoutGrid), items: moreItems });
   }
 
   return entries;
