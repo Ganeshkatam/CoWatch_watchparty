@@ -1446,6 +1446,91 @@
   }
 }
 
+/* ── Rooms Split-Pane Visuals (ROOM-001 / ROOM-005) ──────────────────────── */
+.cw-room-thumb {
+  width: 44px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.cw-room-thumb img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.cw-room-banner {
+  position: relative;
+  height: 108px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--grad-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cw-room-banner img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+.cw-room-banner-top {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cw-room-card-banner {
+  height: 64px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--grad-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3);
+}
+.cw-room-card-banner img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.cw-room-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cw-room-sublist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-sm);
+}
+.cw-room-sublist-item:last-child {
+  border-bottom: none;
+}
+
 .cw-mobile-menu-btn {
   display: none;
 }
