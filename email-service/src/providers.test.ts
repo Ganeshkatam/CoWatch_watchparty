@@ -159,6 +159,7 @@ test('each delivery profile uses its own dedicated ZeptoMail identity and API ke
   assert.equal(getDeliveryProfile('transactional_invitation', config).replyTo, undefined);
   assert.equal(getDeliveryProfile('transactional_system', config).fromAddress, 'noreply@cowatch.grkone.in');
   assert.equal(getDeliveryProfile('transactional_system', config).replyTo, 'support@cowatch.grkone.in');
+  assert.equal(config.identities.system?.inboundCapable, false);
 
   for (const provider of providers) await provider.send(message);
   assert.deepEqual(authHeaders, [

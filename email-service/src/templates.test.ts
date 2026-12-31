@@ -37,6 +37,8 @@ test('room invitation escapes user content and rejects unsafe URLs', () => {
   assert.ok(!rendered.html.includes('<script>'));
   assert.ok(rendered.html.includes('&lt;script&gt;'));
   assert.ok(!rendered.html.includes('{{preferencesUrl}}'));
+  assert.ok(rendered.html.includes('rooms@cowatch.grkone.in'));
+  assert.ok(rendered.text.includes('rooms@cowatch.grkone.in'));
   assert.throws(() => renderEmailTemplate('ROOM_INVITATION', {
     roomTitle: 'Room', inviterName: 'Alice', roomUrl: 'javascript:alert(1)',
   }), /INVALID_TEMPLATE_URL/);
@@ -57,6 +59,8 @@ test('duplicate signup alert contains safe links and no account confirmation lin
   assert.ok(rendered.html.includes('https://cowatch.example/login'));
   assert.ok(rendered.html.includes('https://cowatch.example/reset-password'));
   assert.ok(!rendered.html.toLowerCase().includes('confirm your account'));
+  assert.ok(rendered.html.includes('security@cowatch.grkone.in'));
+  assert.ok(rendered.text.includes('security@cowatch.grkone.in'));
   assert.ok(rendered.text.includes('person@example.com'));
 });
 
@@ -73,4 +77,14 @@ test('template sender policy restricts each template to its authorized profile',
   assert.equal(isTemplateAllowedForProfile('ROOM_INVITATION', 'transactional_default'), false);
   assert.equal(isTemplateAllowedForProfile('SYSTEM_ANNOUNCEMENT', 'transactional_system'), true);
   assert.equal(isTemplateAllowedForProfile('SYSTEM_ANNOUNCEMENT', 'transactional_security'), false);
+});
+
+test('system announcement footer directs support enquiries to support@cowatch.grkone.in', () => {
+  const rendered = renderEmailTemplate('SYSTEM_ANNOUNCEMENT', {
+    subject: 'Platform update',
+    body: 'Maintenance completed.',
+  });
+  assert.ok(rendered);
+  assert.ok(rendered.html.includes('support@cowatch.grkone.in'));
+  assert.ok(rendered.text.includes('support@cowatch.grkone.in'));
 });

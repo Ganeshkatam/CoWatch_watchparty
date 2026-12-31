@@ -193,6 +193,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           </div>
         )}
 
+        <div style={{ fontSize: 12, color: "var(--text-secondary)", textAlign: "center" }}>
+          Prefer email? Reach us at{" "}
+          <a href="mailto:feedback@cowatch.grkone.in" style={{ color: "var(--color-violet)" }}>
+            feedback@cowatch.grkone.in
+          </a>
+        </div>
+
         <div className={styles.footer}>
           <button
             type="button"

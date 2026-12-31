@@ -60,8 +60,12 @@ export function getDeliveryProfile(
   const identityId = PROFILE_TO_IDENTITY[id];
   const configured = config.identities?.[identityId];
   const spec = SENDER_IDENTITIES[identityId];
-  const inboundCapable = configured ? configured.inboundCapable : spec.inboundCapable;
-  const replyTo = inboundCapable ? undefined : (config.replyToAddress || config.identities?.support?.sender);
+  // Only noreply@ (non-interactive customer auth/automated notices) defaults Reply-To to support@.
+  // system@ is strictly internal platform operations; replies to rooms@/security@ stay on those identities.
+  const replyTo =
+    identityId === 'noreply'
+      ? (config.replyToAddress || config.identities?.support?.sender)
+      : undefined;
   return {
     id,
     identityId,

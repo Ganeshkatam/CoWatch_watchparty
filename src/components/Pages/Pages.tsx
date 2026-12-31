@@ -57,11 +57,14 @@ export const Privacy = () => {
           <List.Item>
             You can delete your account and associated profile data at any time from your Account Settings, or by contacting <Anchor href="mailto:support@cowatch.grkone.in" c="var(--color-violet)">support@cowatch.grkone.in</Anchor>.
           </List.Item>
+          <List.Item>
+            For security incidents, account compromise, or vulnerability disclosures, contact <Anchor href="mailto:security@cowatch.grkone.in" c="var(--color-violet)">security@cowatch.grkone.in</Anchor>. For business, billing, or administrative enquiries, contact <Anchor href="mailto:accounts@cowatch.grkone.in" c="var(--color-violet)">accounts@cowatch.grkone.in</Anchor>.
+          </List.Item>
         </List>
 
         <h2 className={styles.sectionTitle}>Transactional Notifications & Email</h2>
         <List className={styles.list} spacing="sm">
-          <List.Item>We send transactional communications (such as room invitations, room expiration notices, and security alerts) based on your account activity.</List.Item>
+          <List.Item>Automated authentication and non-interactive account notices are sent from <strong>noreply@cowatch.grkone.in</strong>, room invitations and updates from <strong>rooms@cowatch.grkone.in</strong>, and security alerts from <strong>security@cowatch.grkone.in</strong>.</List.Item>
           <List.Item>You can customize or disable email notification categories at any time in your Account Preferences.</List.Item>
           <List.Item>To protect your privacy, invalid or unsubscribed email addresses are protected using one-way cryptographic hashes rather than storing plaintext suppression records.</List.Item>
         </List>

@@ -19,7 +19,11 @@ async function processJob(job: EmailJob, dependencies: EmailWorkerDependencies):
   const profileId = job.deliveryProfile as DeliveryProfileId;
   let rendered: ReturnType<typeof renderEmailTemplate>;
   try {
-    rendered = renderEmailTemplate(job.templateKey, job.payload, dependencies.config.nodeEnv);
+    rendered = renderEmailTemplate(job.templateKey, job.payload, dependencies.config.nodeEnv, {
+      support: dependencies.config.replyToAddress || dependencies.config.identities?.support?.sender,
+      rooms: dependencies.config.identities?.rooms?.sender,
+      security: dependencies.config.identities?.security?.sender,
+    });
   } catch {
     await dependencies.api.markFailed(job, 'INVALID_TEMPLATE_PAYLOAD', false);
     return;

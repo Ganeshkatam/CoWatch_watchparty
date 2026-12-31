@@ -139,6 +139,49 @@
   line-height: 1.6;
 }
 
+.contactGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  text-align: left;
+  margin-bottom: 24px;
+}
+
+.contactItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.contactItem:hover {
+  border-color: var(--color-violet);
+}
+
+.contactItemLabel {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.contactItemEmail {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-violet);
+  word-break: break-word;
+}
+
+.contactItemDesc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
 .contactActions {
   display: flex;
   justify-content: center;

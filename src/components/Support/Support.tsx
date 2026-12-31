@@ -146,6 +146,39 @@ const SECTIONS: TroubleshootingSection[] = [
   },
 ];
 
+const CONTACT_CHANNELS = [
+  {
+    label: "Customer Support",
+    email: "support@cowatch.grkone.in",
+    description: "Login issues, account access, bookings, payments, refunds, and assistance.",
+  },
+  {
+    label: "Room & Host Enquiries",
+    email: "rooms@cowatch.grkone.in",
+    description: "Room availability, listings, host coordination, and room updates.",
+  },
+  {
+    label: "Security & Incidents",
+    email: "security@cowatch.grkone.in",
+    description: "Vulnerability disclosures, account compromise, and suspicious activity.",
+  },
+  {
+    label: "Abuse & Safety Reports",
+    email: "report@cowatch.grkone.in",
+    description: "Fraudulent listings, fake accounts, abusive behaviour, and misuse.",
+  },
+  {
+    label: "Product Feedback",
+    email: "feedback@cowatch.grkone.in",
+    description: "Feature requests, UX suggestions, and general platform feedback.",
+  },
+  {
+    label: "Business & Billing",
+    email: "accounts@cowatch.grkone.in",
+    description: "Vendor, partner, billing, and administrative enquiries.",
+  },
+] as const;
+
 export const Support: React.FC = () => {
   useDocumentMetadata({
     title: "Support Center | CoWatch",
@@ -191,11 +224,24 @@ export const Support: React.FC = () => {
       </div>
 
       <div className={styles.contactBanner}>
-        <h2 className={styles.contactTitle}>Still Need Assistance?</h2>
+        <h2 className={styles.contactTitle}>Contact the Right Team</h2>
         <p className={styles.contactSubtitle}>
-          Our engineering and support team is here to assist with persistent streaming defects,
-          infrastructure issues, and trust and safety escalations.
+          Reach the dedicated CoWatch team for support, room enquiries, security disclosures,
+          trust and safety reports, feedback, or business administration.
         </p>
+        <div className={styles.contactGrid}>
+          {CONTACT_CHANNELS.map((channel) => (
+            <a
+              key={channel.email}
+              href={`mailto:${channel.email}`}
+              className={styles.contactItem}
+            >
+              <span className={styles.contactItemLabel}>{channel.label}</span>
+              <span className={styles.contactItemEmail}>{channel.email}</span>
+              <span className={styles.contactItemDesc}>{channel.description}</span>
+            </a>
+          ))}
+        </div>
         <div className={styles.contactActions}>
           <Button
             component="a"

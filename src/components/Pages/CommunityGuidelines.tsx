@@ -1,5 +1,5 @@
 import React from "react";
-import { List, Button, Text } from "@mantine/core";
+import { List, Button, Text, Anchor } from "@mantine/core";
 import { useHistory } from "react-router-dom";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
@@ -124,9 +124,15 @@ export const CommunityGuidelines: React.FC = () => {
         </h2>
         <List className={styles.list} spacing="sm">
           <List.Item>
-            <strong>Reporting Violations:</strong> If you encounter harassment, hate speech, or prohibited
-            content, use the in-room reporting options ("Report User" in the participant menu or "Report Room" in
-            the room header) to submit a report for review.
+            <strong>Reporting Violations:</strong> If you encounter harassment, hate speech, fake accounts,
+            fraudulent listings, or platform misuse, use the in-room reporting options ("Report User" in the
+            participant menu or "Report Room" in the room header) or email{" "}
+            <Anchor href="mailto:report@cowatch.grkone.in" c="var(--color-violet)">report@cowatch.grkone.in</Anchor>.
+          </List.Item>
+          <List.Item>
+            <strong>Security &amp; Vulnerability Disclosures:</strong> Report security incidents, account
+            compromise, or vulnerabilities directly to{" "}
+            <Anchor href="mailto:security@cowatch.grkone.in" c="var(--color-violet)">security@cowatch.grkone.in</Anchor>.
           </List.Item>
           <List.Item>
             <strong>Progressive Sanctions:</strong> Violations may result in room removal, temporary access

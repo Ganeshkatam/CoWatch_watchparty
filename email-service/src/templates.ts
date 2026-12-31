@@ -46,7 +46,9 @@ function safeUrl(value: string, nodeEnv = 'development'): string {
   return parsed.toString();
 }
 
-function base(title: string, bodyHtml: string): string {
+function base(title: string, bodyHtml: string, footerHtml?: string): string {
+  const defaultFooter =
+    'You\'re receiving this because you have notifications enabled.';
   return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0" />' +
     '<title>' + escapeHtml(title) + '</title><style>' +
@@ -56,14 +58,34 @@ function base(title: string, bodyHtml: string): string {
     '.header h1{margin:0;font-size:20px;font-weight:700;color:#fff}.body{padding:32px 40px}' +
     '.body p{margin:0 0 16px;line-height:1.6;color:#c8c8dc}' +
     '.cta{display:inline-block;margin-top:8px;padding:12px 24px;background:#6c63ff;color:#fff;text-decoration:none;border-radius:8px;font-weight:600}' +
-    '.footer{padding:20px 40px;border-top:1px solid #2d2d4e;color:#666;font-size:12px}</style></head><body>' +
+    '.footer{padding:20px 40px;border-top:1px solid #2d2d4e;color:#8888a4;font-size:12px;line-height:1.5}' +
+    '.footer a{color:#9d96ff;text-decoration:none}</style></head><body>' +
     '<div class="wrapper"><div class="header"><h1>CoWatch</h1></div>' +
     '<div class="body">' + bodyHtml + '</div>' +
-    '<div class="footer"><p>You\'re receiving this because you have notifications enabled. ' +
+    '<div class="footer"><p>' + (footerHtml || defaultFooter) +
     '</p></div></div></body></html>';
 }
 
-export function renderEmailTemplate(key: string, payload: Payload, nodeEnv = 'development'): RenderedEmail | null {
+export interface TemplateContactEmails {
+  support?: string;
+  rooms?: string;
+  security?: string;
+}
+
+const DEFAULT_CONTACTS = {
+  support: 'support@cowatch.grkone.in',
+  rooms: 'rooms@cowatch.grkone.in',
+  security: 'security@cowatch.grkone.in',
+} as const;
+
+export function renderEmailTemplate(
+  key: string,
+  payload: Payload,
+  nodeEnv = 'development',
+  contacts: TemplateContactEmails = {},
+): RenderedEmail | null {
+  const supportEmail = contacts.support || DEFAULT_CONTACTS.support;
+  const roomsEmail = contacts.rooms || DEFAULT_CONTACTS.rooms;
   const normalized = key.toUpperCase().replace(/-/g, '_');
   switch (normalized) {
     case 'ROOM_INVITATION': {
@@ -77,8 +99,10 @@ export function renderEmailTemplate(key: string, payload: Payload, nodeEnv = 'de
           '<p>Hi' + (userName ? ' ' + escapeHtml(userName) : '') + ',</p>' +
           '<p><strong>' + escapeHtml(inviterName) + '</strong> has invited you to watch together in the room ' +
           '<strong>"' + escapeHtml(roomTitle) + '"</strong>.</p>' +
-          '<a href="' + escapeHtml(roomUrl) + '" class="cta">Join Room</a>'),
-        text: inviterName + ' has invited you to join "' + roomTitle + '".\nJoin here: ' + roomUrl,
+          '<a href="' + escapeHtml(roomUrl) + '" class="cta">Join Room</a>',
+          'Room notification from CoWatch. For room enquiries, contact <a href="mailto:' + escapeHtml(roomsEmail) + '">' + escapeHtml(roomsEmail) + '</a>.'),
+        text: inviterName + ' has invited you to join "' + roomTitle + '".\nJoin here: ' + roomUrl +
+          '\n\nFor room enquiries, contact ' + roomsEmail + '.',
       };
     }
     case 'ROOM_STARTED': {
@@ -88,8 +112,10 @@ export function renderEmailTemplate(key: string, payload: Payload, nodeEnv = 'de
         subject: '"' + escapeHtml(roomTitle) + '" is now live',
         html: base('Room Started',
           '<p>The room <strong>"' + escapeHtml(roomTitle) + '"</strong> you belong to has started. Join now to watch together!</p>' +
-          '<a href="' + escapeHtml(roomUrl) + '" class="cta">Join Room</a>'),
-        text: 'The room "' + roomTitle + '" has started.\nJoin here: ' + roomUrl,
+          '<a href="' + escapeHtml(roomUrl) + '" class="cta">Join Room</a>',
+          'Room notification from CoWatch. For room enquiries, contact <a href="mailto:' + escapeHtml(roomsEmail) + '">' + escapeHtml(roomsEmail) + '</a>.'),
+        text: 'The room "' + roomTitle + '" has started.\nJoin here: ' + roomUrl +
+          '\n\nFor room enquiries, contact ' + roomsEmail + '.',
       };
     }
     case 'SYSTEM_ANNOUNCEMENT': {
@@ -102,8 +128,10 @@ export function renderEmailTemplate(key: string, payload: Payload, nodeEnv = 'de
       return {
         subject,
         html: base(title, '<p>' + escapeHtml(body) + '</p>' +
-          (safeCta ? '<a href="' + escapeHtml(safeCta) + '" class="cta">' + escapeHtml(ctaLabel) + '</a>' : '')),
-        text: body + (safeCta ? '\n\n' + ctaLabel + ': ' + safeCta : ''),
+          (safeCta ? '<a href="' + escapeHtml(safeCta) + '" class="cta">' + escapeHtml(ctaLabel) + '</a>' : ''),
+          'Automated notice from CoWatch. Please do not reply directly — for assistance, contact <a href="mailto:' + escapeHtml(supportEmail) + '">' + escapeHtml(supportEmail) + '</a>.'),
+        text: body + (safeCta ? '\n\n' + ctaLabel + ': ' + safeCta : '') +
+          '\n\nAutomated notice from CoWatch. For assistance, contact ' + supportEmail + '.',
       };
     }
     default:
@@ -125,6 +153,7 @@ export function renderDuplicateSignupSecurityAlert(
   const resetUrl = appUrl + '/reset-password';
   const subject = 'Security Notice: Attempted sign up with your email address';
   const timestamp = attemptedAt.toUTCString();
+  const securityEmail = config.identities?.security?.sender || DEFAULT_CONTACTS.security;
   const html = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>' + escapeHtml(subject) + '</title>' +
     '<style>body{font-family:Arial,sans-serif;background:#0f0f1a;color:#e8e8f0;margin:0;padding:0}' +
@@ -132,7 +161,7 @@ export function renderDuplicateSignupSecurityAlert(
     '.header{background:linear-gradient(135deg,#e63946,#6c63ff);padding:28px 36px}.content{padding:32px 36px}' +
     '.content p{line-height:1.6;color:#c8c8dc}.card{background:#141424;border:1px solid #2d2d4e;border-radius:8px;padding:16px 20px}' +
     'a{display:inline-block;margin:8px 10px 8px 0;padding:11px 22px;background:#6c63ff;color:#fff;text-decoration:none;border-radius:8px}' +
-    '.footer{padding:20px 36px;border-top:1px solid #2d2d4e;color:#aaa;font-size:12px}</style></head><body>' +
+    '.footer{padding:20px 36px;border-top:1px solid #2d2d4e;color:#aaa;font-size:12px}.footer a{display:inline;margin:0;padding:0;background:none;color:#9d96ff}</style></head><body>' +
     '<div class="wrapper"><div class="header"><h1>CoWatch Security</h1><p>Sign-up attempt detected for an existing account</p></div>' +
     '<div class="content"><p>Hello,</p><p>We received an attempt to create a new CoWatch account using your email address (<strong>' +
     escapeHtml(email) + '</strong>).</p><div class="card"><p>Date &amp; Time: ' + escapeHtml(timestamp) +
@@ -141,11 +170,13 @@ export function renderDuplicateSignupSecurityAlert(
     '<h3>Was this you?</h3><p>If you were trying to register, you already have an account. You can sign in or reset your password.</p>' +
     '<a href="' + escapeHtml(loginUrl) + '">Sign In to CoWatch</a><a href="' + escapeHtml(resetUrl) + '">Reset Password</a>' +
     '<h3>Was not you?</h3><p>If you did not make this request, you can safely disregard this notice. No new account was created.</p>' +
-    '</div><div class="footer">Automated security notice from CoWatch.</div></div></body></html>';
+    '</div><div class="footer">Security notice from CoWatch. To report suspicious activity, contact <a href="mailto:' +
+    escapeHtml(securityEmail) + '">' + escapeHtml(securityEmail) + '</a>.</div></div></body></html>';
   const text = 'CoWatch Security Alert\n\nWe received an attempt to create a new CoWatch account using your email address (' +
     email + ').\n\nAttempt Details:\n- Date & Time: ' + timestamp + '\n- IP Address: ' +
     (ipAddress || 'Unavailable') + '\n- Status: Blocked (Account already exists)\n\nSign in: ' + loginUrl +
-    '\nReset password: ' + resetUrl + '\n\nIf you did not make this request, you can safely ignore this email.';
+    '\nReset password: ' + resetUrl + '\n\nIf you did not make this request, you can safely ignore this email.' +
+    '\nTo report suspicious activity, contact ' + securityEmail + '.';
   return { subject, html, text };
 }
 
