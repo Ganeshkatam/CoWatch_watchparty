@@ -212,10 +212,17 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
         memoryRoom.status = 'active';
         memoryRoom.expiresAt = result.expiresAt ? new Date(result.expiresAt) : undefined;
         memoryRoom.lastUpdateTime = new Date();
-        io.of(memoryRoom.roomId).emit("REC:sessionStarted", {
-          status: "active",
-          startedBy: decoded.uid,
-        });
+        if (typeof memoryRoom.emitToRoom === "function") {
+          memoryRoom.emitToRoom("REC:sessionStarted", {
+            status: "active",
+            startedBy: decoded.uid,
+          });
+        } else {
+          io.of(memoryRoom.roomId).emit("REC:sessionStarted", {
+            status: "active",
+            startedBy: decoded.uid,
+          });
+        }
         memoryRoom.scheduleInactivityTimeoutIfNeeded();
         if (result.transitioned !== false && typeof memoryRoom.dispatchRoomStartedNotification === "function") {
           memoryRoom.dispatchRoomStartedNotification(decoded.uid, result.lifecycleEventId).catch((err: any) =>
@@ -306,15 +313,23 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
         memoryRoom.status = newStatus;
         memoryRoom.isPermanent = isPermanent;
 
+        const emitRoom = (event: string, payload: unknown) => {
+          if (typeof memoryRoom.emitToRoom === "function") {
+            memoryRoom.emitToRoom(event, payload);
+          } else {
+            io.of(memoryRoom.roomId).emit(event, payload);
+          }
+        };
+
         // Internal control signal to participant devices to terminate media and exit room immediately
-        io.of(memoryRoom.roomId).emit("SIGNAL:terminateAndExit", {
+        emitRoom("SIGNAL:terminateAndExit", {
           roomId,
           reason: isPermanent ? "host_stopped_permanent" : "host_ended_temporary",
           isPermanent,
         });
 
         // Explicit notification to all connected clients before disconnecting
-        io.of(memoryRoom.roomId).emit("ROOM_SESSION_STOPPED", {
+        emitRoom("ROOM_SESSION_STOPPED", {
           isPermanent,
           status: newStatus,
           roomId,
@@ -407,12 +422,19 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
 
       // Clean up memory structures ONLY after authoritative DB deletion succeeds
       if (memoryRoom) {
-        io.of(memoryRoom.roomId).emit("SIGNAL:terminateAndExit", {
+        const emitRoom = (event: string, payload: unknown) => {
+          if (typeof memoryRoom.emitToRoom === "function") {
+            memoryRoom.emitToRoom(event, payload);
+          } else {
+            io.of(memoryRoom.roomId).emit(event, payload);
+          }
+        };
+        emitRoom("SIGNAL:terminateAndExit", {
           roomId,
           reason: "unavailable",
           isPermanent: false,
         });
-        io.of(memoryRoom.roomId).emit("ROOM_SESSION_STOPPED", {
+        emitRoom("ROOM_SESSION_STOPPED", {
           isPermanent: false,
           status: "ended",
           roomId,

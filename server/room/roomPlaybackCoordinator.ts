@@ -30,6 +30,7 @@ export interface RoomPlaybackCoordinatorDependencies {
   };
   twitchProxyPath?: string;
   emitToRoom?: (event: string, ...args: any[]) => void;
+  emitToRoomExcept?: (excludeSocketId: string | undefined, event: string, ...args: any[]) => void;
 }
 
 function parseTwitchUrl(rawUrl: string): { isTwitch: boolean; channel?: string; isStream?: boolean } {
@@ -108,6 +109,14 @@ export class RoomPlaybackCoordinator {
       this.deps.emitToRoom(event, ...args);
     } else {
       this.deps.io.of(this.deps.roomId).emit(event, ...args);
+    }
+  };
+
+  private emitToOthers = (socket: Socket, event: string, ...args: any[]) => {
+    if (this.deps.emitToRoomExcept) {
+      this.deps.emitToRoomExcept(socket.id, event, ...args);
+    } else {
+      socket.broadcast.emit(event, ...args);
     }
   };
 
@@ -346,7 +355,7 @@ export class RoomPlaybackCoordinator {
     this.deps.recordProcessedOperation(socket.clientId, operationId);
     this.timeline.play();
     this.paused = false;
-    socket.broadcast.emit("REC:play", this.video);
+    this.emitToOthers(socket, "REC:play", this.video);
     this.emitToAll(
       "REC:playbackSync",
       this.timeline.generateSyncPayload(undefined, undefined, operationId),
@@ -371,7 +380,7 @@ export class RoomPlaybackCoordinator {
     this.deps.recordProcessedOperation(socket.clientId, operationId);
     this.timeline.pause();
     this.paused = true;
-    socket.broadcast.emit("REC:pause");
+    this.emitToOthers(socket, "REC:pause");
     this.emitToAll(
       "REC:playbackSync",
       this.timeline.generateSyncPayload(undefined, undefined, operationId),
@@ -406,7 +415,7 @@ export class RoomPlaybackCoordinator {
     this.deps.recordProcessedOperation(socket.clientId, operationId);
     const targetTime = Math.max(0, rawTarget);
     this.timeline.seek(targetTime);
-    socket.broadcast.emit("REC:seek", targetTime);
+    this.emitToOthers(socket, "REC:seek", targetTime);
     this.emitToAll(
       "REC:playbackSync",
       this.timeline.generateSyncPayload(undefined, undefined, operationId),

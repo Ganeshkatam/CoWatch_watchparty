@@ -50,6 +50,7 @@ export interface RoomLifecycleDependencies {
   addChatMessage: (socket: Socket | null, chatMsg: ChatMessageBase) => Promise<any>;
   getConnectedParticipantUids?: () => string[];
   getRoomUuid?: () => string | undefined;
+  getIsPermanent?: () => boolean;
   emitToRoom?: (event: string, ...args: any[]) => void;
   disconnectAllSockets?: () => void;
 }
@@ -106,26 +107,39 @@ export class RoomLifecycleCoordinator {
       this.inactivityTimeout = setTimeout(async () => {
         const currentActualUsers = this.deps.getRoster().filter((p) => !p.isScreenShare);
         if (currentActualUsers.length === 0 && this.deps.getStatus() === "active") {
+          const effectiveRoomId = this.deps.getRoomUuid?.() || this.deps.roomId;
+          const isPermanent = Boolean(this.deps.getIsPermanent?.());
+          if (this.postgres) {
+            try {
+              await this.postgres.query(
+                "SELECT public.set_room_activity_authoritative($1, 'inactive', NULL)",
+                [effectiveRoomId]
+              );
+            } catch (err) {
+              console.error(
+                `[Lifecycle] Failed to transition empty room ${effectiveRoomId} to inactive in PostgreSQL:`,
+                err
+              );
+              return;
+            }
+          }
+          // Re-check after async DB confirmation in case a participant joined while transitioning
+          const usersAfterDb = this.deps.getRoster().filter((p) => !p.isScreenShare);
+          if (usersAfterDb.length > 0) {
+            return;
+          }
           this.deps.setStatus("inactive");
           this.deps.setLastUpdateTime(new Date());
-          const effectiveRoomId = this.deps.getRoomUuid?.() || this.deps.roomId;
           this.emitToAll("SIGNAL:terminateAndExit", {
             roomId: effectiveRoomId,
-            reason: "host_stopped_permanent",
-            isPermanent: true,
+            reason: isPermanent ? "host_stopped_permanent" : "inactivity_timeout",
+            isPermanent,
           });
           this.emitToAll("ROOM_SESSION_STOPPED", {
-            isPermanent: true,
+            isPermanent,
             status: "inactive",
             roomId: effectiveRoomId,
           });
-
-          if (this.postgres) {
-            await this.postgres.query(
-              "SELECT public.set_room_activity_authoritative($1, 'inactive', NULL)",
-              [this.deps.roomId]
-            );
-          }
         }
       }, EMPTY_ROOM_INACTIVITY_TIMEOUT_MS);
     }

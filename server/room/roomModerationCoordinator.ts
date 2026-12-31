@@ -535,7 +535,7 @@ export class RoomModerationCoordinator {
             `UPDATE room_messages 
              SET is_deleted = TRUE, deleted_at = NOW(), deleted_by = $2 
              WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND id = ANY($3::uuid[])`,
-            [roomUuid || this.options.roomId, actorSocket.clientId || actorSocket.uid || "host", uniqueIds]
+            [roomUuid || this.options.roomId, actorSocket.uid || actorSocket.clientId || "host", uniqueIds]
           );
 
           await client.query("COMMIT");
@@ -635,7 +635,7 @@ export class RoomModerationCoordinator {
       userId: row.user_id || undefined,
       updatedAt: row.updated_at ? row.updated_at.toISOString() : undefined,
     }));
-    this.emitToAll("ROOM_MESSAGES", formattedMessages.reverse());
+    this.emitToAll("ROOM_MESSAGES", formattedMessages);
   };
 
   public kickUser = async (
@@ -692,10 +692,14 @@ export class RoomModerationCoordinator {
       const db = this.options.postgres ?? defaultPostgres;
       const roomUuid = this.options.getRoomUuid?.() || (isValidCanonicalUuid(this.options.roomId) ? this.options.roomId : null);
       if (db) {
-        db.query(
-          `UPDATE public.room_admissions SET revoked_at = now(), revoked_reason = 'kicked' WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND user_id = $2::uuid`,
-          [roomUuid || this.options.roomId, targetUid]
-        ).catch((err: any) => console.warn("[Admission] Failed to revoke admission on kick in DB:", err));
+        try {
+          await db.query(
+            `UPDATE public.room_admissions SET revoked_at = now(), revoked_reason = 'kicked' WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND user_id = $2::uuid`,
+            [roomUuid || this.options.roomId, targetUid]
+          );
+        } catch (err: any) {
+          console.warn("[Admission] Failed to revoke admission on kick in DB:", err);
+        }
       }
       const moderationEventId = operationId || randomUUID();
       notificationService
@@ -758,10 +762,14 @@ export class RoomModerationCoordinator {
       this.options.admittedMembers.delete(targetUid);
       const db = this.options.postgres ?? defaultPostgres;
       if (db) {
-        db.query(
-          `UPDATE public.room_admissions SET revoked_at = now(), revoked_reason = 'banned' WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND user_id = $2::uuid`,
-          [roomUuid || this.options.roomId, targetUid]
-        ).catch((err: any) => console.warn("[Admission] Failed to revoke admission on ban in DB:", err));
+        try {
+          await db.query(
+            `UPDATE public.room_admissions SET revoked_at = now(), revoked_reason = 'banned' WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND user_id = $2::uuid`,
+            [roomUuid || this.options.roomId, targetUid]
+          );
+        } catch (err: any) {
+          console.warn("[Admission] Failed to revoke admission on ban in DB:", err);
+        }
       }
       const moderationEventId = operationId || randomUUID();
       notificationService
@@ -796,7 +804,7 @@ export class RoomModerationCoordinator {
             roomUuid || this.options.roomId,
             targetIdentity,
             targetUid || null,
-            actorSocket.clientId || actorSocket.uid || "host",
+            actorSocket.uid || actorSocket.clientId || "host",
             reason || null,
           ]
         );

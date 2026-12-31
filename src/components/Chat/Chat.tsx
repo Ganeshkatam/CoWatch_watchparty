@@ -81,7 +81,10 @@ export function useRoomMessages(socket: Socket | undefined) {
     };
 
     const handleChatInit = (data: RoomMessage[]) => {
-      setMessages(data);
+      const sorted = Array.isArray(data)
+        ? [...data].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        : [];
+      setMessages(sorted);
       setIsLoading(false);
     };
 

@@ -85,7 +85,7 @@ export interface AuthorizeActionParams {
 
 export class Room {
   public sendRoster = () => {
-    this.io.of(this.roomId).emit("roster", this.getRosterForApp());
+    this.emitToRoom("roster", this.getRosterForApp());
   };
   // Serialized state
   public get video(): string | null {
@@ -244,13 +244,22 @@ export class Room {
   };
 
   public emitToRoom = (event: string, ...args: any[]): void => {
+    this.emitToRoomExcept(undefined, event, ...args);
+  };
+
+  public emitToRoomExcept = (excludeSocketId: string | undefined, event: string, ...args: any[]): void => {
     const targets = new Set<string>(this.attachedNamespaces);
     targets.add(this.roomId);
     targets.add(`/watch/${this.roomId}`);
     targets.add(`watch/${this.roomId}`);
     for (const nsp of targets) {
       const slashNsp = nsp.startsWith("/") ? nsp : `/${nsp}`;
-      this.io.of(slashNsp).emit(event, ...args);
+      const namespace = this.io.of(slashNsp);
+      if (excludeSocketId) {
+        namespace.except(excludeSocketId).emit(event, ...args);
+      } else {
+        namespace.emit(event, ...args);
+      }
     }
   };
 
@@ -548,6 +557,7 @@ export class Room {
       sendRoster: () => this.sendRoster(),
       getHostState: () => this.getHostState(),
       emitToRoom: (event, ...args) => this.emitToRoom(event, ...args),
+      emitToRoomExcept: (excludeId, event, ...args) => this.emitToRoomExcept(excludeId, event, ...args),
     });
 
     this.lifecycleCoordinator = new RoomLifecycleCoordinator({
@@ -620,6 +630,7 @@ export class Room {
       addChatMessage: (socket, chatMsg) => this.addChatMessage(socket, chatMsg),
       getConnectedParticipantUids: () => this.getConnectedParticipantUids(),
       getRoomUuid: () => this.getRoomUuid(),
+      getIsPermanent: () => Boolean(this.isPermanent),
       emitToRoom: (event, ...args) => this.emitToRoom(event, ...args),
       disconnectAllSockets: () => this.disconnectAllSockets(),
     });
@@ -641,10 +652,17 @@ export class Room {
     }
     let isOwner = false;
     if (postgres) {
-      const result = await postgres.query(
-        `SELECT "roomId", joining_id, passcode, owner_id, "isSubRoom", status, "expiresAt", "isPermanent", "startedAt", participants_locked, max_participants FROM rooms where ("roomId"::text = $1 OR joining_id = $1)`,
-        [this.roomId],
-      );
+      let result;
+      try {
+        result = await postgres.query(
+          `SELECT "roomId", joining_id, passcode, owner_id, "isSubRoom", status, "expiresAt", "isPermanent", "startedAt", participants_locked, max_participants FROM rooms where ("roomId"::text = $1 OR joining_id = $1)`,
+          [this.roomId],
+        );
+      } catch (err) {
+        console.error("[Room] Database error during socketMiddleware admission check:", err);
+        next(new Error("Service temporarily unavailable. Please try again."));
+        return;
+      }
       if (this.isEvicting) {
         next(new Error("ROOM_EVICTING"));
         return;
@@ -1342,7 +1360,7 @@ export class Room {
         userId: row.user_id || undefined,
         updatedAt: row.updated_at ? (typeof row.updated_at.toISOString === 'function' ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString()) : undefined,
       }));
-      socket.emit("chatinit", formattedMessages.reverse());
+      socket.emit("chatinit", formattedMessages);
       socket.emit("ROOM_MESSAGES", formattedMessages);
       socket.emit("playlist", this.playlist);
       socket.emit("REC:playbackSync", this.timeline.generateSyncPayload());
@@ -1648,11 +1666,7 @@ export class Room {
 
   private editMessage = async (socket: Socket, raw: unknown) => {
     const context = this.buildAuthorizationContext(socket);
-    const auth = pureAuthorizeRoomAction(context, "chat:edit");
-    if (!auth.allowed) {
-      socket.emit("CMD:error", { code: "FORBIDDEN" });
-      return;
-    }
+    // Defer authorization to moderationCoordinator so target message author/room are loaded first
     await this.moderationCoordinator.editMessage(socket, raw, context);
   };
 
@@ -1697,11 +1711,24 @@ export class Room {
   };
 
   public setParticipantsLock = async (socket: Socket | null, locked: boolean) => {
-    if (!postgres) return;
+    if (!postgres) {
+      if (socket) {
+        socket.emit("errorMessage", "Database unavailable. Failed to update participant lock.");
+      }
+      return;
+    }
+    const actorUid = socket ? socket.uid : this.owner_id;
+    if (!actorUid) {
+      if (socket) {
+        socket.emit("CMD:error", { code: "FORBIDDEN", message: "Authentication required." });
+        socket.emit("errorMessage", "FORBIDDEN");
+      }
+      return;
+    }
     try {
       await postgres.query(
         "SELECT public.set_room_participants_lock_authoritative($1, $2, $3) AS result",
-        [this.owner_id, this.roomId, locked]
+        [actorUid, this.roomId, locked]
       );
       this.participantsLocked = locked;
       this.lastUpdateTime = new Date();
@@ -1717,7 +1744,10 @@ export class Room {
     } catch (err: any) {
       console.error("Failed to set participants lock:", err);
       if (socket) {
-        socket.emit("errorMessage", "Failed to update participant lock.");
+        const msg = err?.message?.includes("NOT_OWNER")
+          ? "Only the room owner can update participant lock."
+          : "Failed to update participant lock.";
+        socket.emit("errorMessage", msg);
       }
     }
   };
@@ -1909,12 +1939,7 @@ export class Room {
 
   public deleteChatMessages = async (actorSocket: Socket, raw: unknown) => {
     const context = this.buildAuthorizationContext(actorSocket);
-    const auth = pureAuthorizeRoomAction(context, "chat:delete_own");
-    if (!auth.allowed && !context.isHost && !context.isOwner) {
-      actorSocket.emit("errorMessage", "FORBIDDEN");
-      actorSocket.emit("CMD:error", { code: "FORBIDDEN" });
-      return;
-    }
+    // Defer authorization to moderationCoordinator so per-message ownership/room checks run against real rows
     await this.moderationCoordinator.deleteChatMessages(actorSocket, raw, context);
   };
 }
