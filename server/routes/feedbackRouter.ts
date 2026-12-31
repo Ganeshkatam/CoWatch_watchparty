@@ -1,5 +1,18 @@
 import express, { type Request, type Response, Router } from "express";
+import fs from "node:fs";
+import path from "node:path";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let DEFAULT_APP_VERSION = "0.0.0";
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"));
+  if (typeof pkg?.version === "string" && pkg.version.trim()) {
+    DEFAULT_APP_VERSION = pkg.version.trim();
+  }
+} catch {
+  // ignore
+}
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
 import { checkDurableAbuseReportRateLimit } from "../utils/durableRateLimit.ts";
 import { recordAbuseReportAttempt } from "../utils/abuseReportRateLimit.ts";
@@ -93,6 +106,11 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
 
       if (!cleanTargetUserId && !cleanTargetRoomId) {
         res.status(400).json({ error: "At least one target (user or room) must be specified" });
+        return;
+      }
+
+      if (cleanTargetUserId && !UUID_REGEX.test(cleanTargetUserId)) {
+        res.status(400).json({ error: "Invalid targetUserId format" });
         return;
       }
 
@@ -288,7 +306,7 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
         rating = rawRating;
       }
 
-      const appVersion = typeof rawAppVersion === "string" ? rawAppVersion.slice(0, 50) : "1.0.3";
+      const appVersion = typeof rawAppVersion === "string" ? rawAppVersion.slice(0, 50) : DEFAULT_APP_VERSION;
       const platform = typeof rawPlatform === "string" ? rawPlatform.slice(0, 50) : "web";
       const idempotencyKey = typeof rawIdempotencyKey === "string" && rawIdempotencyKey.trim().length > 0
         ? rawIdempotencyKey.trim().slice(0, 100)

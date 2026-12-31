@@ -371,13 +371,19 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
       const tokenHash = hashInvitationToken(rawToken);
       const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 
-      await postgres.query(
+      const insertRes = await postgres.query(
         `INSERT INTO public.room_invitations
          (id, "roomId", inviter_id, target_user_id, token_hash, expires_at, is_reusable)
          VALUES ($1, $2::uuid, $3, $4, $5, $6, $7)
-         ON CONFLICT (id) DO NOTHING`,
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
         [invId, room.roomId || cleanRoomId, callerUid, targetUser.id, tokenHash, expiresAt, false],
       );
+
+      if (!insertRes.rowCount || insertRes.rowCount === 0) {
+        res.status(409).json({ error: 'Invitation already exists for this request ID' });
+        return;
+      }
 
       // Fetch caller name for personalized copy
       const callerRes = await postgres.query(
@@ -392,7 +398,7 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
 
       // Dispatch via NotificationService:
       // Invariant: Do NOT persist raw bearer token or passcode hashes in notification metadata.
-      await notificationService.notifyUser({
+      const notifResult = await notificationService.notifyUser({
         userId: targetUser.id,
         type: 'ROOM_INVITATION',
         title: `Invite to "${roomTitle}"`,
@@ -415,7 +421,14 @@ export function createNotificationRouter(io: Server, roomLookup?: (roomId: strin
         },
       });
 
-      res.json({ success: true, message: 'Invitation sent successfully' });
+      const notificationDelivered = Boolean(notifResult);
+      res.json({
+        success: true,
+        notificationDelivered,
+        message: notificationDelivered
+          ? 'Invitation sent successfully'
+          : 'Invitation created, but notification delivery could not be confirmed.',
+      });
     }),
   );
 

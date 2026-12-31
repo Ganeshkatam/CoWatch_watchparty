@@ -231,7 +231,7 @@ export function useNotifications(user: User | null | undefined) {
       const namespaceUrl = `${serverPath.replace(/\/+$/, '')}/notifications`;
       const socket = io(namespaceUrl, {
         auth: { token },
-        transports: ['websocket'],
+        transports: ['websocket', 'polling'],
         reconnection: true,
         reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,
@@ -268,7 +268,7 @@ export function useNotifications(user: User | null | undefined) {
         });
       });
 
-      socket.on('notifications:read-all', () => {
+      socket.on('notification:read_all', () => {
         const nowIso = new Date().toISOString();
         setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at ?? nowIso })));
         setUnreadCount(0);

@@ -168,15 +168,19 @@ export async function getUserByEmail(email: string) {
     console.log(email, e.message);
   }
 
-  // Fallback to Supabase Admin API
+  // Fallback to Supabase Admin API (paginated up to 10 pages / 1000 users)
   try {
     if (supabaseAdmin?.auth?.admin?.listUsers) {
-      const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 100 });
-      if (!error && data?.users) {
+      const perPage = 100;
+      const maxPages = 10;
+      for (let page = 1; page <= maxPages; page++) {
+        const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+        if (error || !data?.users || data.users.length === 0) break;
         const found = data.users.find((u: any) => u.email && u.email.trim().toLowerCase() === cleanEmail);
         if (found) {
           return { uid: found.id, email: found.email };
         }
+        if (data.users.length < perPage) break;
       }
     }
   } catch (e: any) {

@@ -163,7 +163,7 @@ export class RoomHostCoordinator {
             reason,
             hostEpoch: this.hostEpoch,
           },
-          eventId: `ROOM_HOST_TRANSFER:${effectiveRoomId}:${this.currentHostUid}`,
+          eventId: `ROOM_HOST_TRANSFER:${effectiveRoomId}:${this.currentHostUid}:${this.hostEpoch}`,
         })
         .catch((err) => console.error("[Notification] Failed to notify new host:", err));
     }

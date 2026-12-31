@@ -19,6 +19,8 @@ export const UserMenu = ({
   isHost,
   isCurrentTargetHost,
   selfClientId,
+  targetUserId,
+  targetRoomId,
 }: {
   socket: Socket;
   userToManage: string;
@@ -31,6 +33,8 @@ export const UserMenu = ({
   isHost?: boolean;
   isCurrentTargetHost?: boolean;
   selfClientId?: string;
+  targetUserId?: string;
+  targetRoomId?: string;
 }) => {
   const selfId = selfClientId || socket?.id || "";
   const { user } = useContext(MetadataContext);
@@ -227,7 +231,9 @@ export const UserMenu = ({
       <ReportModal
         opened={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
+        targetUserId={targetUserId || null}
         targetUsername={displayName || userToManage}
+        targetRoomId={targetRoomId || null}
         context={{
           targetClientId: userToManage,
           timestamp: timestamp,

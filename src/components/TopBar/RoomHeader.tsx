@@ -58,8 +58,6 @@ export const RoomHeader: React.FC<RoomHeaderProps> = ({
   onOpenSettings,
   onExit,
   onEndSession,
-  isLocked,
-  onToggleLock,
   haveLock,
   currentMedia,
   mediaDisplayName,
@@ -116,7 +114,6 @@ export const RoomHeader: React.FC<RoomHeaderProps> = ({
 
 
   const { isReady } = useRoomInitStage();
-  const lockOp = useOperationState("participant-authority", "lock");
   const participantsLockOp = useOperationState("participant-authority", "participants-lock");
 
   const handleCopyRoomId = () => {
@@ -394,6 +391,20 @@ export const RoomHeader: React.FC<RoomHeaderProps> = ({
                 <IconLockOpen size={15} />
               )}
               <span>{participantsLocked ? "Participants Locked" : "Lock Participants"}</span>
+            </button>
+          </Tooltip>
+        )}
+
+        {!isOwner && cleanRoomId && (
+          <Tooltip label="Report Room" position="bottom" withArrow>
+            <button
+              type="button"
+              className={styles.iconOnlyBtn}
+              onClick={() => setIsReportModalOpen(true)}
+              title="Report Room"
+              aria-label="Report Room"
+            >
+              <IconAlertTriangle size={16} stroke={1.5} />
             </button>
           </Tooltip>
         )}

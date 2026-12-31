@@ -752,7 +752,10 @@ export const Join: React.FC = () => {
         `[ADMISSION_TRACE:A] Issued via passcode: room=${cleanRouteRoomId} session=${sessionIdRef.current} tokenFp=${aFp}`
       );
       if (effectiveRoomId) {
-        saveAdmissionSession(effectiveRoomId, data.admissionToken, sessionIdRef.current);
+        const aliases = [cleanRouteRoomId, resolvedRoomId, roomInfo?.id].filter(
+          (val): val is string => Boolean(val && typeof val === "string")
+        );
+        saveAdmissionSession(effectiveRoomId, data.admissionToken, sessionIdRef.current, aliases);
         const rawCheck = typeof window !== "undefined" && window.sessionStorage ? window.sessionStorage.getItem(`cowatch_admission_${encodeURIComponent(effectiveRoomId.toLowerCase())}`) : null;
         const parsedCheck = rawCheck ? JSON.parse(rawCheck) : null;
         const bFp = fingerprintToken(parsedCheck?.admissionToken);

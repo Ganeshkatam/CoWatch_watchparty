@@ -186,7 +186,7 @@ async function runFeedbackRouterTests() {
       const res = await fetch(`${baseUrl}/api/reports/abuse`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category: "harassment", reason: "Spamming the chat", targetUserId: "target-user-1" }),
+        body: JSON.stringify({ category: "harassment", reason: "Spamming the chat", targetUserId: "00000000-0000-4000-8000-000000000101" }),
       });
       test("Abuse report without Authorization header returns 401", res.status === 401);
     }
@@ -198,7 +198,7 @@ async function runFeedbackRouterTests() {
           "Content-Type": "application/json",
           Authorization: "Bearer invalid-token",
         },
-        body: JSON.stringify({ category: "harassment", reason: "Spamming the chat", targetUserId: "target-user-1" }),
+        body: JSON.stringify({ category: "harassment", reason: "Spamming the chat", targetUserId: "00000000-0000-4000-8000-000000000101" }),
       });
       test("Abuse report with invalid token returns 401", res.status === 401);
     }
@@ -216,7 +216,7 @@ async function runFeedbackRouterTests() {
         body: JSON.stringify({
           category: "harassment",
           reason: "Spamming the chat",
-          targetUserId: "target-user-1",
+          targetUserId: "00000000-0000-4000-8000-000000000101",
           injectedField: "malicious",
         }),
       });
@@ -253,10 +253,28 @@ async function runFeedbackRouterTests() {
         body: JSON.stringify({
           category: "harassment",
           reason: "hi", // Too short (< 5 chars)
-          targetUserId: "target-user-1",
+          targetUserId: "00000000-0000-4000-8000-000000000101",
         }),
       });
       test("Abuse report with reason < 5 chars returns 400", res.status === 400);
+    }
+
+    {
+      const rep = nextReporter();
+      const res = await fetch(`${baseUrl}/api/reports/abuse`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": rep.ip,
+          Authorization: `Bearer ${rep.token}`,
+        },
+        body: JSON.stringify({
+          category: "harassment",
+          reason: "Invalid target id format test",
+          targetUserId: "not-a-uuid",
+        }),
+      });
+      test("Abuse report with non-UUID targetUserId returns 400", res.status === 400);
     }
 
     test("Invalid abuse-report payloads do not consume rate-limit tokens", abuseRateLimitCalls === 0);
@@ -274,7 +292,7 @@ async function runFeedbackRouterTests() {
         body: JSON.stringify({
           category: "harassment",
           reason: "Offensive language in room chat repeatedly",
-          targetUserId: "target-user-222",
+          targetUserId: "00000000-0000-4000-8000-000000000222",
           targetRoomId: "room-abc-123",
           context: { source: "video_chat" },
         }),

@@ -890,6 +890,12 @@ const ChatMessage = ({
                   timestamp={timestamp}
                   socket={socket}
                   userToManage={id}
+                  targetUserId={userId}
+                  targetRoomId={
+                    typeof window !== "undefined"
+                      ? (window.location.pathname.split("/").filter(Boolean).pop() || undefined)
+                      : undefined
+                  }
                   isChatMessage
                   isHost={isHost}
                   selfClientId={myId}
