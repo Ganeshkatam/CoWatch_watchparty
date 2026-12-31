@@ -131,6 +131,17 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
     }
 
     // 3. Room Expiration & Revocation Validation
+    // Require X-Room-Id so TURN relay credentials are never issued globally outside an active room
+    if (!cleanRoomId) {
+      res.status(400).json({
+        error: {
+          code: "ROOM_ID_REQUIRED",
+          message: "X-Room-Id header is required to issue relay credentials.",
+        },
+      });
+      return;
+    }
+
     let ttlSeconds = 10800; // Default 3 hours
 
     if (cleanRoomId) {
@@ -140,7 +151,7 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
       if (postgres) {
         try {
           const roomRes = await postgres.query(
-            `SELECT "roomId", status, "isPermanent", "expiresAt", owner_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) LIMIT 1`,
+            `SELECT "roomId", joining_id, status, "isPermanent", "expiresAt", owner_id FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) LIMIT 1`,
             [cleanRoomId]
           );
           if (roomRes.rows.length > 0) {
@@ -151,7 +162,7 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
         }
       }
 
-      const memoryRoom = rooms?.get(cleanRoomId);
+      const memoryRoom = rooms?.get(cleanRoomId) || (roomRow?.roomId ? rooms?.get(roomRow.roomId) : undefined);
 
       // Room existence check
       if (!roomRow && !memoryRoom) {
@@ -162,6 +173,24 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
           },
         });
         return;
+      }
+
+      // If guest auth used an admission token bound to joining_id while X-Room-Id is UUID (or vice versa),
+      // verify against the canonical room identifier pair [roomId, joining_id] as well
+      if (isGuestAuth && admissionTokenHeader && callerUidHeader && sessionIdHeader) {
+        const expectedRoomIds = [cleanRoomId, roomRow?.roomId, roomRow?.joining_id].filter(
+          (v): v is string => typeof v === "string" && v.trim().length > 0
+        );
+        const recheck = verifyAdmissionToken(admissionTokenHeader, expectedRoomIds, callerUidHeader, sessionIdHeader);
+        if (!recheck.valid) {
+          res.status(401).json({
+            error: {
+              code: recheck.error || "ADMISSION_TOKEN_INVALID",
+              message: "Invalid or expired room admission token.",
+            },
+          });
+          return;
+        }
       }
 
       const status = roomRow?.status || (memoryRoom as any)?.status || "active";

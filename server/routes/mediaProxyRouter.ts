@@ -4,6 +4,12 @@ import {
   validateExternalUrl as defaultValidateExternalUrl,
   safeExternalGet as defaultSafeExternalGet,
 } from "../utils/ssrfValidator.js";
+import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.js";
+import {
+  checkRateLimit as defaultCheckRateLimit,
+  recordAttempt as defaultRecordAttempt,
+  getClientIp,
+} from "../utils/rateLimit.js";
 
 const SEGMENT_CONTENT_TYPES: Readonly<Record<string, string>> = {
   ts: "application/octet-stream",
@@ -14,6 +20,25 @@ const SEGMENT_CONTENT_TYPES: Readonly<Record<string, string>> = {
   aac: "audio/aac",
   vtt: "text/vtt; charset=utf-8",
 };
+
+const ALLOWED_PROXY_HOST_SUFFIXES = [
+  ".ttvnw.net",
+  ".live-video.net",
+  ".twitch.tv",
+  ".akamaized.net",
+] as const;
+
+export function isAllowlistedProxyHost(rawHost: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(`https://${rawHost}`).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return ALLOWED_PROXY_HOST_SUFFIXES.some(
+    (suffix) => hostname === suffix.slice(1) || hostname.endsWith(suffix)
+  );
+}
 
 function rewriteHlsManifest(content: string, host: string): string {
   const addHost = (uri: string): string => {
@@ -29,6 +54,9 @@ export interface MediaProxyRouterOptions {
   validateExternalUrlFn?: typeof defaultValidateExternalUrl;
   safeExternalGetFn?: typeof defaultSafeExternalGet;
   redisCountFn?: (metric: string) => Promise<void> | void;
+  validateUserTokenFn?: typeof defaultValidateUserToken;
+  checkRateLimitFn?: typeof defaultCheckRateLimit;
+  recordAttemptFn?: typeof defaultRecordAttempt;
 }
 
 export function createMediaProxyRouter(options: MediaProxyRouterOptions = {}): Router {
@@ -36,17 +64,43 @@ export function createMediaProxyRouter(options: MediaProxyRouterOptions = {}): R
   const validateExternalUrl = options.validateExternalUrlFn || defaultValidateExternalUrl;
   const safeExternalGet = options.safeExternalGetFn || defaultSafeExternalGet;
   const redisCount = options.redisCountFn || defaultRedisCount;
+  const validateUserToken = options.validateUserTokenFn || defaultValidateUserToken;
+  const checkRateLimit = options.checkRateLimitFn || defaultCheckRateLimit;
+  const recordAttempt = options.recordAttemptFn || defaultRecordAttempt;
 
-  // Proxy video segments
+  // Proxy video segments (strictly scoped to allowlisted media CDNs or authenticated users)
   router.get("/proxy/*splat", async (req: Request, res: Response) => {
     redisCount("proxyReqs");
     try {
+      const ip = getClientIp(req);
+      const rl = await checkRateLimit(`proxy:${ip}`, 120, 60);
+      if (!rl.allowed) {
+        res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+        res.status(429).send("Too many proxy requests");
+        return;
+      }
+      await recordAttempt(`proxy:${ip}`, 60);
+
       const parsed = new URL("http://localhost" + req.url);
       const pathname = parsed.pathname.slice("/proxy".length);
       const host = parsed.searchParams.get("host");
       if (!host) {
         res.status(400).send("Missing host parameter");
         return;
+      }
+
+      if (!isAllowlistedProxyHost(host)) {
+        const authHeader = req.headers.authorization;
+        const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+        if (!bearerToken) {
+          res.status(403).send("Forbidden proxy target: host is not allowlisted");
+          return;
+        }
+        const decoded = await validateUserToken("", bearerToken);
+        if (!decoded || decoded === "EMAIL_NOT_VERIFIED") {
+          res.status(401).send("Unauthorized proxy request");
+          return;
+        }
       }
       const upstreamParams = new URLSearchParams(parsed.searchParams);
       upstreamParams.delete("host");

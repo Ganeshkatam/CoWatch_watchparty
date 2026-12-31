@@ -175,11 +175,12 @@ export class ZeptoMailWebhookAdapter implements ProviderWebhookAdapter {
         return false;
       }
 
-      if (parsed.ts) {
-        const tsMs = Number(parsed.ts);
-        if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > SIGNATURE_TOLERANCE_MS) {
-          return false;
-        }
+      if (!parsed.ts) {
+        return false;
+      }
+      const tsMs = Number(parsed.ts);
+      if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > SIGNATURE_TOLERANCE_MS) {
+        return false;
       }
 
       const rawBody = (req as Request & { rawBody?: Buffer | string }).rawBody;
@@ -202,15 +203,14 @@ export class ZeptoMailWebhookAdapter implements ProviderWebhookAdapter {
       return false;
     }
 
-    // Fallback: static webhook token header/query when producer-signature is not used
+    // Fallback: static webhook token accepted ONLY via headers (never query params to avoid log leakage)
     const headerToken =
       req.headers['x-zeptomail-webhook-token'] ||
       req.headers['x-webhook-token'] ||
       (typeof req.headers['authorization'] === 'string'
         ? req.headers['authorization'].replace(/^Bearer\s+/i, '')
         : undefined);
-    const queryToken = req.query?.token as string | undefined;
-    const provided = String(headerToken || queryToken || '').trim();
+    const provided = String(headerToken || '').trim();
     if (!provided) {
       return false;
     }

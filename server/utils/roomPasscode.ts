@@ -2,15 +2,22 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import config from '../config.ts';
 
-const CONFIGURED_ENCRYPTION_SECRET = config.SUPABASE_SECRET_KEY || config.STATS_KEY || "";
+const DEDICATED_ENCRYPTION_SECRET = process.env.PASSCODE_ENCRYPTION_KEY?.trim() || "";
+const LEGACY_ENCRYPTION_SECRET = config.SUPABASE_SECRET_KEY || config.STATS_KEY || "";
+const CONFIGURED_ENCRYPTION_SECRET = DEDICATED_ENCRYPTION_SECRET || LEGACY_ENCRYPTION_SECRET;
 
 export function assertPasscodeEncryptionConfigured(): string {
   if (CONFIGURED_ENCRYPTION_SECRET) {
+    if (!DEDICATED_ENCRYPTION_SECRET && process.env.NODE_ENV === "production") {
+      console.warn(
+        "[SECURITY WARN] PASSCODE_ENCRYPTION_KEY is not set; falling back to legacy secret. Configure a dedicated PASSCODE_ENCRYPTION_KEY to decouple room passcode encryption from SUPABASE_SECRET_KEY."
+      );
+    }
     return CONFIGURED_ENCRYPTION_SECRET;
   }
   if (process.env.NODE_ENV === "production") {
     throw new Error(
-      "[SECURITY] Missing SUPABASE_SECRET_KEY or STATS_KEY in production for room passcode encryption."
+      "[SECURITY] Missing PASSCODE_ENCRYPTION_KEY (or legacy SUPABASE_SECRET_KEY / STATS_KEY) in production for room passcode encryption."
     );
   }
   return "cowatch-dev-room-passcode-salt-key-32b";

@@ -3,6 +3,7 @@ import config from "../config.ts";
 import { searchYoutube as defaultSearchYoutube, youtubePlaylist as defaultYoutubePlaylist } from "../utils/youtube.ts";
 import { redisCount as defaultRedisCount } from "../utils/redis.ts";
 import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
+import { checkRateLimit as defaultCheckRateLimit, recordAttempt as defaultRecordAttempt } from "../utils/rateLimit.ts";
 import { postgres as defaultPostgres, upsertObject as defaultUpsertObject } from "../utils/postgres.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
@@ -19,6 +20,8 @@ export interface MediaMetadataRouterOptions {
   youtubePlaylistFn?: typeof defaultYoutubePlaylist;
   redisCountFn?: (prefix: string) => Promise<void> | void;
   validateUserTokenFn?: typeof defaultValidateUserToken;
+  checkRateLimitFn?: typeof defaultCheckRateLimit;
+  recordAttemptFn?: typeof defaultRecordAttempt;
   postgres?: typeof defaultPostgres | null;
   upsertObjectFn?: typeof defaultUpsertObject;
   configOverride?: Partial<typeof config>;
@@ -30,37 +33,70 @@ export function createMediaMetadataRouter(options?: MediaMetadataRouterOptions):
   const youtubePlaylist = options?.youtubePlaylistFn ?? defaultYoutubePlaylist;
   const redisCount = options?.redisCountFn ?? defaultRedisCount;
   const validateUserToken = options?.validateUserTokenFn ?? defaultValidateUserToken;
+  const checkRateLimit = options?.checkRateLimitFn ?? defaultCheckRateLimit;
+  const recordAttempt = options?.recordAttemptFn ?? defaultRecordAttempt;
   const db = options?.postgres !== undefined ? options.postgres : defaultPostgres;
   const upsertObject = options?.upsertObjectFn ?? defaultUpsertObject;
   const cfg = options?.configOverride ? { ...config, ...options.configOverride } : config;
+
+  async function requireVerifiedYoutubeCaller(req: Request, res: Response): Promise<{ uid: string } | null> {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    const decoded = await validateUserToken("", token);
+    if (decoded === "EMAIL_NOT_VERIFIED") {
+      res.status(403).json({ error: { code: "EMAIL_NOT_VERIFIED", message: "Email verification is required." } });
+      return null;
+    }
+    if (!decoded) {
+      res.status(401).json({ error: "Invalid authentication token" });
+      return null;
+    }
+    const rl = await checkRateLimit(`youtube:${decoded.uid}`, 30, 60);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      res.status(429).json({ error: "Too many YouTube requests. Please slow down." });
+      return null;
+    }
+    await recordAttempt(`youtube:${decoded.uid}`, 60);
+    return { uid: decoded.uid };
+  }
 
   // ============================================================================
   // YOUTUBE SEARCH & PLAYLIST ENDPOINTS
   // ============================================================================
 
   router.get("/youtube", async (req: Request, res: Response) => {
-    if (typeof req.query.q === "string") {
-      try {
-        redisCount("youtubeSearch");
-        const pageToken = typeof req.query.pageToken === "string" ? req.query.pageToken : undefined;
-        const result = await searchYoutube(req.query.q, pageToken);
-        if (req.query.paginated === "1" || req.query.pageToken) {
-          res.json({
-            items: result.items,
-            nextPageToken: result.nextPageToken,
-          });
-        } else {
-          res.json(result.items);
-        }
-      } catch {
-        res.status(500).json({ error: "youtube error" });
+    const caller = await requireVerifiedYoutubeCaller(req, res);
+    if (!caller) return;
+
+    if (typeof req.query.q !== "string" || !req.query.q.trim()) {
+      res.status(400).json({ error: "query must be a non-empty string" });
+      return;
+    }
+    try {
+      redisCount("youtubeSearch");
+      const pageToken = typeof req.query.pageToken === "string" ? req.query.pageToken : undefined;
+      const result = await searchYoutube(req.query.q, pageToken);
+      if (req.query.paginated === "1" || req.query.pageToken) {
+        res.json({
+          items: result.items,
+          nextPageToken: result.nextPageToken,
+        });
+      } else {
+        res.json(result.items);
       }
-    } else {
-      res.status(500).json({ error: "query must be a string" });
+    } catch {
+      res.status(500).json({ error: "youtube error" });
     }
   });
 
   router.get("/youtubePlaylist/:playlistId", async (req: Request, res: Response) => {
+    const caller = await requireVerifiedYoutubeCaller(req, res);
+    if (!caller) return;
+
     try {
       const items = await youtubePlaylist(req.params.playlistId);
       res.json(items);

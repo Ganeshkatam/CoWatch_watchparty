@@ -226,8 +226,8 @@ test("internalOperationsRouter Suite", async (t) => {
       });
 
       assert.equal(nextCalled, false);
-      assert.equal(res.statusCode, 403);
-      assert.ok(res.body?.error?.includes("FORBIDDEN"));
+      assert.equal(res.statusCode, 503);
+      assert.ok(res.body?.error?.includes("INTERNAL_API_SECRET_NOT_CONFIGURED"));
     } finally {
       process.env.NODE_ENV = prevEnv;
     }

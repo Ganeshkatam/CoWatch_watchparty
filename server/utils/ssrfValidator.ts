@@ -403,6 +403,9 @@ export async function safeExternalGet(
       });
 
       req.end();
+    }).finally(() => {
+      // Prevent Node 24 keep-alive agent socket/timer leaks on per-request pinned agents
+      agent.destroy();
     });
 
     // Check if this was a redirect that requires follow-up

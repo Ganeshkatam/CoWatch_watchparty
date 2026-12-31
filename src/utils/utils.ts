@@ -854,7 +854,10 @@ export async function getMediaPathResults(
     // https://www.youtube.com/playlist?list=<playlist ID>
     const playlistID = playlistMatch[1];
     try {
-      const response = await fetch(serverPath + "/youtubePlaylist/" + playlistID);
+      const token = await getAccessToken();
+      const response = await fetch(serverPath + "/youtubePlaylist/" + playlistID, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (response.ok) {
         const json = await response.json();
         if (Array.isArray(json)) {
@@ -902,6 +905,9 @@ export async function getYouTubeResults(
     return emptyResults;
   }
 
+  const token = await getAccessToken();
+  const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
   // 1. Try active serverPath first
   try {
     let url = `${serverPath}/youtube?q=${encodeURIComponent(cleanQuery)}`;
@@ -909,7 +915,10 @@ export async function getYouTubeResults(
       url += `&pageToken=${encodeURIComponent(pageToken)}`;
     }
     url += "&paginated=1";
-    const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
+    const response = await fetch(url, {
+      headers: authHeaders,
+      signal: AbortSignal.timeout(4500),
+    });
     if (response.ok) {
       const data = await response.json();
       let rawItems: any[] = [];
@@ -941,7 +950,10 @@ export async function getYouTubeResults(
         url += `&pageToken=${encodeURIComponent(pageToken)}`;
       }
       url += "&paginated=1";
-      const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
+      const response = await fetch(url, {
+        headers: authHeaders,
+        signal: AbortSignal.timeout(4500),
+      });
       if (response.ok) {
         const data = await response.json();
         let rawItems: any[] = [];

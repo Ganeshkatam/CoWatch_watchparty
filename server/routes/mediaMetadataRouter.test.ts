@@ -128,13 +128,18 @@ async function runMediaMetadataRouterTests() {
     // Test Group 1: GET /youtube
     // -------------------------------------------------------------
     {
+      const authHeaders = { Authorization: "Bearer valid-yt-token" };
+      // 0. Unauthenticated request rejected
+      const resUnauth = await request("/youtube?q=lofi");
+      test("GET /youtube returns 401 when unauthenticated", resUnauth.status === 401);
+
       // 1. Missing q parameter
-      const resMissingQ = await request("/youtube");
-      test("GET /youtube returns 500 when q parameter missing", resMissingQ.status === 500 && resMissingQ.json.error === "query must be a string");
+      const resMissingQ = await request("/youtube", { headers: authHeaders });
+      test("GET /youtube returns 400 when q parameter missing", resMissingQ.status === 400 && resMissingQ.json.error === "query must be a non-empty string");
 
       // 2. Valid q parameter (unpaginated)
       redisCounterCalls = {};
-      const resOk = await request("/youtube?q=lofi%20hip%20hop");
+      const resOk = await request("/youtube?q=lofi%20hip%20hop", { headers: authHeaders });
       test(
         "GET /youtube returns 200 with raw items array by default",
         resOk.status === 200 && Array.isArray(resOk.json) && resOk.json.length === 2 && resOk.json[0].id === "vid1"
@@ -143,7 +148,7 @@ async function runMediaMetadataRouterTests() {
       test("GET /youtube passes query to searchYoutube provider", lastSearchQuery === "lofi hip hop" && lastSearchPageToken === undefined);
 
       // 3. Valid q parameter with paginated=1
-      const resPaginated = await request("/youtube?q=coding%20music&paginated=1");
+      const resPaginated = await request("/youtube?q=coding%20music&paginated=1", { headers: authHeaders });
       test(
         "GET /youtube returns { items, nextPageToken } when paginated=1",
         resPaginated.status === 200 &&
@@ -152,7 +157,7 @@ async function runMediaMetadataRouterTests() {
       );
 
       // 4. Valid q parameter with pageToken
-      const resPageToken = await request("/youtube?q=chill&pageToken=token_abc");
+      const resPageToken = await request("/youtube?q=chill&pageToken=token_abc", { headers: authHeaders });
       test(
         "GET /youtube forwards pageToken to provider and returns paginated envelope",
         resPageToken.status === 200 &&
@@ -162,7 +167,7 @@ async function runMediaMetadataRouterTests() {
 
       // 5. Upstream error
       searchShouldFail = true;
-      const resError = await request("/youtube?q=fails");
+      const resError = await request("/youtube?q=fails", { headers: authHeaders });
       test("GET /youtube returns 500 { error: 'youtube error' } when provider throws", resError.status === 500 && resError.json.error === "youtube error");
       searchShouldFail = false;
     }
@@ -171,8 +176,12 @@ async function runMediaMetadataRouterTests() {
     // Test Group 2: GET /youtubePlaylist/:playlistId
     // -------------------------------------------------------------
     {
+      const authHeaders = { Authorization: "Bearer valid-yt-token" };
+      const resUnauthPl = await request("/youtubePlaylist/PL1234567890");
+      test("GET /youtubePlaylist/:playlistId returns 401 when unauthenticated", resUnauthPl.status === 401);
+
       // 6. Valid playlist
-      const resPlaylist = await request("/youtubePlaylist/PL1234567890");
+      const resPlaylist = await request("/youtubePlaylist/PL1234567890", { headers: authHeaders });
       test(
         "GET /youtubePlaylist/:playlistId returns 200 with items array",
         resPlaylist.status === 200 &&
@@ -183,7 +192,7 @@ async function runMediaMetadataRouterTests() {
 
       // 7. Upstream error
       playlistShouldFail = true;
-      const resPlaylistError = await request("/youtubePlaylist/PL_invalid");
+      const resPlaylistError = await request("/youtubePlaylist/PL_invalid", { headers: authHeaders });
       test(
         "GET /youtubePlaylist/:playlistId returns 500 on provider failure",
         resPlaylistError.status === 500 && resPlaylistError.json.error === "youtube error"

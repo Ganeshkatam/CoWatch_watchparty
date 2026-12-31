@@ -11,9 +11,13 @@ import { getNotificationHealthReport as defaultGetNotificationHealthReport } fro
 export function defaultRequireInternalAuth(req: Request, res: Response, next: NextFunction): void {
   const secret = config.INTERNAL_API_SECRET;
   if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      res.status(503).json({ error: "INTERNAL_API_SECRET_NOT_CONFIGURED" });
+      return;
+    }
     const socketAddress = String(req.socket?.remoteAddress || "");
     const isLoopback = socketAddress.includes("127.0.0.1") || socketAddress === "::1" || socketAddress === "::ffff:127.0.0.1";
-    if (!isLoopback && process.env.NODE_ENV === "production") {
+    if (!isLoopback) {
       res.status(403).json({ error: "FORBIDDEN: Internal endpoint accessible only via loopback or INTERNAL_API_SECRET" });
       return;
     }

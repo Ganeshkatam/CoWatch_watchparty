@@ -1,7 +1,7 @@
 import config from "../config.ts";
-import axios from "axios";
 import { Server, Socket } from "socket.io";
 import { redisCount } from "../utils/redis.ts";
+import { safeExternalGet } from "../utils/ssrfValidator.ts";
 import { findPlaylistVideoByUrl } from "../utils/playlist.ts";
 import {
   fetchYoutubeVideo,
@@ -151,29 +151,48 @@ export class RoomPlaybackCoordinator {
     if (config.CONVERT_PATH && data?.startsWith(config.CONVERT_PATH)) {
       redisCount("convertStarts");
     }
-    // If a reddit URL, extract video URL
-    if (
-      data?.startsWith("https://www.reddit.com") ||
-      data?.startsWith("https://old.reddit.com") ||
-      data?.startsWith("https://reddit.com")
-    ) {
-      if (data.endsWith("/")) {
-        // Remove trailing slash
-        data = data.slice(0, -1);
+    // If a Reddit URL (strict hostname allowlist to defeat prefix/userinfo SSRF), extract video URL safely
+    let redditJsonUrl: string | null = null;
+    if (typeof data === "string") {
+      try {
+        const parsed = new URL(data);
+        const host = parsed.hostname.toLowerCase();
+        if (
+          parsed.protocol === "https:" &&
+          !parsed.username &&
+          !parsed.password &&
+          (host === "reddit.com" || host === "www.reddit.com" || host === "old.reddit.com")
+        ) {
+          const cleanPath = parsed.pathname.replace(/\/+$/, "");
+          parsed.pathname = cleanPath.endsWith(".json") ? cleanPath : `${cleanPath}.json`;
+          parsed.search = "";
+          parsed.hash = "";
+          redditJsonUrl = parsed.toString();
+        }
+      } catch {
+        redditJsonUrl = null;
       }
-      data = data + ".json";
-      // Extract fallback_url
-      const resp = await axios.get(data);
-      const json = resp.data;
-      let reddit_m3u8 =
-        json?.[0]?.data?.children?.[0]?.data?.secure_media?.reddit_video
-          ?.hls_url;
-      let reddit_mp4 =
-        json?.[0]?.data?.children?.[0]?.data?.secure_media?.reddit_video
-          ?.fallback_url;
-      // prefer reddit m3u8 streams over the mp4 links as the m3u8 streams contain audio.
-      data = reddit_m3u8 || reddit_mp4 || data;
-        } else {
+    }
+    if (redditJsonUrl) {
+      try {
+        const resp = await safeExternalGet(redditJsonUrl, {
+          allowedProtocols: ["https:"],
+          timeoutMs: 5000,
+          maxBytes: 2 * 1024 * 1024,
+        });
+        const json = JSON.parse(resp.data.toString("utf-8"));
+        const reddit_m3u8 =
+          json?.[0]?.data?.children?.[0]?.data?.secure_media?.reddit_video
+            ?.hls_url;
+        const reddit_mp4 =
+          json?.[0]?.data?.children?.[0]?.data?.secure_media?.reddit_video
+            ?.fallback_url;
+        // prefer reddit m3u8 streams over the mp4 links as the m3u8 streams contain audio.
+        data = reddit_m3u8 || reddit_mp4 || data;
+      } catch {
+        console.warn("[REDDIT_EXTRACT_FAILED]");
+      }
+    } else {
           const twitchInfo = parseTwitchUrl(data);
           if (twitchInfo.isTwitch) {
             const proxyBase = validateProxyBaseUrl(this.twitchProxyPath);

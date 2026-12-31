@@ -66,11 +66,29 @@ test("mediaProxyRouter Suite", async (t) => {
     }
   });
 
-  await t.test("2. SSRF validation failure returns 403", async () => {
+  await t.test("2. non-allowlisted host without Bearer auth returns 403", async () => {
+    const router = createMediaProxyRouter({
+      validateExternalUrlFn: async () => ({ valid: true }),
+    });
+    const app = express();
+    app.use(router);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const res = await request(server, "/proxy/video/stream.m3u8?host=evil-unlisted.example");
+      assert.equal(res.status, 403);
+    } finally {
+      server.close();
+    }
+  });
+
+  await t.test("2b. SSRF validation failure returns 403 (with Bearer auth)", async () => {
     let capturedTargetUrl = "";
     let capturedProtocols: ("https:" | "http:")[] | undefined = [];
 
     const router = createMediaProxyRouter({
+      validateUserTokenFn: async () => ({ uid: "u1", email_verified: true }),
       validateExternalUrlFn: async (url, protocols) => {
         capturedTargetUrl = url;
         capturedProtocols = protocols;
@@ -84,7 +102,9 @@ test("mediaProxyRouter Suite", async (t) => {
     await new Promise<void>((resolve) => server.listen(0, resolve));
 
     try {
-      const res = await request(server, "/proxy/video/stream.m3u8?host=internal.lan");
+      const res = await request(server, "/proxy/video/stream.m3u8?host=internal.lan", {
+        headers: { Authorization: "Bearer valid-tok" },
+      });
       assert.equal(res.status, 403);
       assert.equal(res.body, "Forbidden proxy target: Private IP blocked");
       assert.equal(capturedTargetUrl, "https://internal.lan/video/stream.m3u8");

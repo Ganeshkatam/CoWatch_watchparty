@@ -175,12 +175,13 @@ test("iceServersRouter Test Suite", async (t) => {
     assert.equal(res.body?.error?.code, "AUTHENTICATION_REQUIRED");
   });
 
-  await t.test("3. Registered user with Bearer token receives valid RFC 5766 credentials", async () => {
+  await t.test("3. Registered user with Bearer token and roomId receives valid RFC 5766 credentials", async () => {
     const req: MockRequest = {
       method: "GET",
       url: "/api/media/ice-servers",
       headers: {
         authorization: `Bearer ${validJwt}`,
+        "x-room-id": "room_permanent",
       },
     };
     const res = await invokeHandler(router, req);
@@ -199,6 +200,19 @@ test("iceServersRouter Test Suite", async (t) => {
     // Verify HMAC-SHA1 signature correctness
     const expectedHmac = crypto.createHmac("sha1", testSharedSecret).update(turnEntry.username).digest("base64");
     assert.equal(turnEntry.credential, expectedHmac);
+  });
+
+  await t.test("3b. Registered user without X-Room-Id is rejected with 400 ROOM_ID_REQUIRED", async () => {
+    const req: MockRequest = {
+      method: "GET",
+      url: "/api/media/ice-servers",
+      headers: {
+        authorization: `Bearer ${validJwt}`,
+      },
+    };
+    const res = await invokeHandler(router, req);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body?.error?.code, "ROOM_ID_REQUIRED");
   });
 
   await t.test("4. Registered user with unverified email token returns 401", async () => {
@@ -424,7 +438,9 @@ test("iceServersRouter Test Suite", async (t) => {
       sharedSecret: "",
       turnHost: "",
     });
+    const unconfiguredRooms = new Map<string, any>([["room_permanent", { status: "active", isPermanent: true }]]);
     const unconfiguredRouter = createIceServersRouter({
+      rooms: unconfiguredRooms,
       turnProvider: unconfiguredProvider,
       validateUserTokenFn: mockValidateUserToken as any,
     });
@@ -433,6 +449,7 @@ test("iceServersRouter Test Suite", async (t) => {
       url: "/api/media/ice-servers",
       headers: {
         authorization: `Bearer ${validJwt}`,
+        "x-room-id": "room_permanent",
       },
     };
     const res = await invokeHandler(unconfiguredRouter, req);
