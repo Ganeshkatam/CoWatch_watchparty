@@ -8,17 +8,17 @@ const config: EmailServiceConfig = {
   hostApiUrl: 'https://api.cowatch.grkone.in', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
   workerConcurrency: 5, defaultProvider: 'zeptomail',
-  fromAddress: 'accounts@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
+  fromAddress: 'system@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
   identities: {},
   profileSenders: {
-    transactional_default: 'accounts@cowatch.grkone.in',
-    transactional_security: 'security@cowatch.grkone.in',
-    transactional_invitation: 'rooms@cowatch.grkone.in',
-    transactional_system: 'system@cowatch.grkone.in',
+    transactional_default: 'system@cowatch.grkone.in',
+    transactional_security: 'system@cowatch.grkone.in',
+    transactional_invitation: 'system@cowatch.grkone.in',
+    transactional_system: 'noreply@cowatch.grkone.in',
   },
   profileBindings: {
-    transactional_default: 'default', transactional_security: 'security',
-    transactional_invitation: 'rooms', transactional_system: 'system',
+    transactional_default: 'system', transactional_security: 'system',
+    transactional_invitation: 'system', transactional_system: 'noreply',
   },
   bindingProviders: {},
   zeptomailApiUrl: 'https://api.zeptomail.in/v1.1/email',
@@ -29,13 +29,15 @@ const config: EmailServiceConfig = {
 
 test('service API rejects unauthenticated and malformed security alert requests', async () => {
   let sent = 0;
+  let capturedFrom: string | undefined;
   let capturedReplyTo: string | undefined;
   const provider = {
-    name: 'zeptomail:security',
+    name: 'zeptomail:system',
     providerId: 'zeptomail' as const,
     verifyConfiguration: async () => {},
-    send: async (msg: { replyTo?: string }) => {
+    send: async (msg: { from: string; replyTo?: string }) => {
       sent += 1;
+      capturedFrom = msg.from;
       capturedReplyTo = msg.replyTo;
       return { accepted: true, provider: 'zeptomail', providerMessageId: 'zm-security-1' };
     },
@@ -95,6 +97,7 @@ test('service API rejects unauthenticated and malformed security alert requests'
       providerMessageId: 'zm-security-1',
     });
     assert.equal(sent, 1);
+    assert.equal(capturedFrom, '"CoWatch" <system@cowatch.grkone.in>');
     assert.equal(capturedReplyTo, 'support@cowatch.grkone.in');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

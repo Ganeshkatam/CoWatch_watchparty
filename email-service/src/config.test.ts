@@ -8,17 +8,13 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_URL: 'http://127.0.0.1:8080',
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
-  EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
-  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
-  EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.grkone.in',
   EMAIL_PROFILE_SYSTEM_SENDER: 'system@cowatch.grkone.in',
-  ZEPTOMAIL_API_KEY: 'default-zeptomail-token',
-  ZEPTOMAIL_API_KEY_ROOMS: 'rooms-zeptomail-token',
-  ZEPTOMAIL_API_KEY_SECURITY: 'security-zeptomail-token',
   ZEPTOMAIL_API_KEY_SYSTEM: 'system-zeptomail-token',
+  EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
+  ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-zeptomail-token',
 };
 
-test('configuration validates service secrets, URLs, ZeptoMail defaults, and bounded worker settings', () => {
+test('configuration maps transactional profiles to system@ and informational notices to noreply@', () => {
   const config = loadConfig({
     ...baseEnv,
     EMAIL_WORKER_BATCH_SIZE: '12',
@@ -28,9 +24,16 @@ test('configuration validates service secrets, URLs, ZeptoMail defaults, and bou
   assert.equal(config.zeptomailApiUrl, DEFAULT_ZEPTOMAIL_API_URL);
   assert.equal(config.workerBatchSize, 12);
   assert.equal(config.workerConcurrency, 4);
-  assert.equal(config.profileSenders.transactional_security, 'security@cowatch.grkone.in');
-  assert.equal(config.zeptomailKeys.security, 'security-zeptomail-token');
   assert.equal(config.replyToAddress, 'support@cowatch.grkone.in');
+
+  for (const profile of ['transactional_default', 'transactional_invitation', 'transactional_security'] as const) {
+    assert.equal(config.profileSenders[profile], 'system@cowatch.grkone.in');
+    assert.equal(config.profileBindings[profile], 'system');
+  }
+  assert.equal(config.profileSenders.transactional_system, 'noreply@cowatch.grkone.in');
+  assert.equal(config.profileBindings.transactional_system, 'noreply');
+  assert.equal(config.zeptomailKeys.system, 'system-zeptomail-token');
+  assert.equal(config.zeptomailKeys.noreply, 'noreply-zeptomail-token');
 });
 
 test('production rejects insecure upstream URLs and short credentials', () => {
@@ -47,14 +50,14 @@ test('production rejects insecure upstream URLs and short credentials', () => {
 });
 
 test('configuration rejects unsafe sender identities, non-zeptomail providers, and out-of-range concurrency', () => {
-  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_FROM_ADDRESS: 'bad sender' }), /EMAIL_SENDER/);
+  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_PROFILE_SYSTEM_SENDER: 'bad sender' }), /EMAIL_SENDER/);
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_WORKER_CONCURRENCY: '100' }), /EMAIL_WORKER_CONCURRENCY/);
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_PROVIDER: 'brevo' }), /EMAIL_PROVIDER/);
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_PROVIDER: 'resend' }), /EMAIL_PROVIDER/);
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_PROVIDER: 'smtp' }), /EMAIL_PROVIDER/);
-  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_ROOMS_PROVIDER: 'brevo' }), /EMAIL_BINDING_PROVIDER/);
-  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_ROOMS_PROVIDER: 'resend' }), /EMAIL_BINDING_PROVIDER/);
-  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_ROOMS_PROVIDER: 'smtp' }), /EMAIL_BINDING_PROVIDER/);
+  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_SYSTEM_PROVIDER: 'brevo' }), /EMAIL_BINDING_PROVIDER/);
+  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_NOREPLY_PROVIDER: 'resend' }), /EMAIL_BINDING_PROVIDER/);
+  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_SYSTEM_PROVIDER: 'smtp' }), /EMAIL_BINDING_PROVIDER/);
 });
 
 test('defaults NODE_ENV to production when omitted', () => {
@@ -68,75 +71,65 @@ test('defaults NODE_ENV to production when omitted', () => {
   assert.equal(prodConfig.nodeEnv, 'production');
 });
 
-test('ZeptoMail profiles require credentials and unique sender identities', () => {
-  assert.throws(() => loadConfig({ ...baseEnv, ZEPTOMAIL_API_KEY_SECURITY: '' }), /ZEPTOMAIL_API_KEY_SECURITY/);
-  assert.throws(() => loadConfig({ ...baseEnv, EMAIL_PROFILE_SECURITY_SENDER: 'accounts@cowatch.grkone.in' }), /EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE/);
-
-  // Reusing a single ZeptoMail Mail Agent token across distinct bindings is allowed
-  const singleAgent = loadConfig({
+test('ZeptoMail requires tokens for system@ and noreply@ and unique sender addresses', () => {
+  assert.throws(() => loadConfig({ ...baseEnv, ZEPTOMAIL_API_KEY_SYSTEM: '' }), /ZEPTOMAIL_API_KEY_SYSTEM/);
+  assert.throws(() => loadConfig({ ...baseEnv, ZEPTOMAIL_API_KEY_NOREPLY: '' }), /ZEPTOMAIL_API_KEY_NOREPLY/);
+  assert.throws(() => loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY: 'shared-agent-token',
-    ZEPTOMAIL_API_KEY_ROOMS: 'shared-agent-token',
-    ZEPTOMAIL_API_KEY_SECURITY: 'shared-agent-token',
-    ZEPTOMAIL_API_KEY_SYSTEM: 'shared-agent-token',
-  });
-  assert.equal(singleAgent.zeptomailKeys.default, 'shared-agent-token');
-  assert.equal(singleAgent.zeptomailKeys.security, 'shared-agent-token');
+    EMAIL_PROFILE_NOREPLY_SENDER: 'system@cowatch.grkone.in',
+  }), /EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE/);
 });
 
-test('eight identities and shared ZeptoMail bindings validate cleanly', () => {
-  const sharedAndEight = loadConfig({
+test('enforces exactly 4 Zoho mailboxes, 2 Zoho aliases, and 2 ZeptoMail sender identities', () => {
+  const allEight = loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY: 'shared-default-key',
-    ZEPTOMAIL_API_KEY_ROOMS: '',
-    ZEPTOMAIL_API_KEY_SECURITY: 'security-key',
-    ZEPTOMAIL_API_KEY_SYSTEM: 'system-key',
-    // rooms shares the default binding intentionally
-    EMAIL_PROFILE_ROOMS_BINDING: 'default',
-    // outbound noreply requires its own ZeptoMail token
-    EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
-    ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-token',
-    // inbound-only identities require NO outbound API keys
+    EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
     EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
+    EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.grkone.in',
+    EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
     EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@cowatch.grkone.in',
     EMAIL_PROFILE_REPORT_SENDER: 'report@cowatch.grkone.in',
   });
-  assert.equal(sharedAndEight.identities.rooms?.binding, 'default');
-  assert.equal(sharedAndEight.identities.noreply?.outboundCapable, true);
-  assert.equal(sharedAndEight.identities.noreply?.inboundCapable, false);
-  assert.equal(sharedAndEight.identities.support?.outboundCapable, false);
-  assert.equal(sharedAndEight.identities.support?.inboundCapable, true);
-  assert.equal(sharedAndEight.identities.report?.sender, 'report@cowatch.grkone.in');
-  assert.equal(Object.keys(sharedAndEight.identities).length, 8);
+  const identities = Object.values(allEight.identities);
+  const mailboxes = identities.filter((id) => id.inboundCapable && !id.outboundCapable && !id.aliasOf);
+  const aliases = identities.filter((id) => id.inboundCapable && !id.outboundCapable && Boolean(id.aliasOf));
+  const senders = identities.filter((id) => id.outboundCapable && !id.inboundCapable);
+
+  assert.equal(mailboxes.length, 4);
+  assert.deepEqual(mailboxes.map((m) => m.id).sort(), ['accounts', 'rooms', 'security', 'support']);
+  assert.equal(aliases.length, 2);
+  assert.equal(allEight.identities.feedback?.aliasOf, 'support');
+  assert.equal(allEight.identities.report?.aliasOf, 'security');
+  assert.equal(senders.length, 2);
+  assert.deepEqual(senders.map((s) => s.id).sort(), ['noreply', 'system']);
 });
 
 test('shared binding rejects conflicting credentials and accepts matching credentials', () => {
   assert.throws(() => loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY: 'key-a',
-    ZEPTOMAIL_API_KEY_ROOMS: 'key-b',
-    EMAIL_PROFILE_ROOMS_BINDING: 'default',
-  }), /ZEPTOMAIL_API_KEY_CONFLICT:default/);
+    ZEPTOMAIL_API_KEY_SYSTEM: 'key-a',
+    ZEPTOMAIL_API_KEY_NOREPLY: 'key-b',
+    EMAIL_PROFILE_NOREPLY_BINDING: 'system',
+  }), /ZEPTOMAIL_API_KEY_CONFLICT:system/);
 
   const matching = loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY: 'same-shared-key',
-    ZEPTOMAIL_API_KEY_ROOMS: 'same-shared-key',
-    EMAIL_PROFILE_ROOMS_BINDING: 'default',
+    ZEPTOMAIL_API_KEY_SYSTEM: 'same-shared-key',
+    ZEPTOMAIL_API_KEY_NOREPLY: 'same-shared-key',
+    EMAIL_PROFILE_NOREPLY_BINDING: 'system',
   });
-  assert.equal(matching.zeptomailKeys.default, 'same-shared-key');
+  assert.equal(matching.zeptomailKeys.system, 'same-shared-key');
 });
 
-test('validates custom ZeptoMail API URL and bounce address', () => {
+test('validates custom ZeptoMail API URL, bounce address, and reply-to address', () => {
   const custom = loadConfig({
     ...baseEnv,
     ZEPTOMAIL_API_URL: 'https://api.zeptomail.com/v1.1/email',
     ZEPTOMAIL_BOUNCE_ADDRESS: 'bounce@cowatch.grkone.in',
-    ZEPTOMAIL_BOUNCE_ADDRESS_SECURITY: 'sec-bounce@cowatch.grkone.in',
   });
   assert.equal(custom.zeptomailApiUrl, 'https://api.zeptomail.com/v1.1/email');
-  assert.equal(custom.zeptomailBounceAddresses.default, 'bounce@cowatch.grkone.in');
-  assert.equal(custom.zeptomailBounceAddresses.security, 'sec-bounce@cowatch.grkone.in');
+  assert.equal(custom.zeptomailBounceAddresses.system, 'bounce@cowatch.grkone.in');
+  assert.equal(custom.zeptomailBounceAddresses.noreply, 'bounce@cowatch.grkone.in');
   assert.throws(() => loadConfig({ ...baseEnv, ZEPTOMAIL_BOUNCE_ADDRESS: 'invalid' }), /ZEPTOMAIL_BOUNCE_ADDRESS/);
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_REPLY_TO_ADDRESS: 'invalid' }), /EMAIL_REPLY_TO_ADDRESS/);
 });

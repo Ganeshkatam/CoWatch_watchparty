@@ -14,20 +14,16 @@ const baseEnv: NodeJS.ProcessEnv = {
   HOST_API_URL: 'https://api.cowatch.grkone.in',
   HOST_API_SECRET: 'c'.repeat(40),
   EMAIL_SERVICE_API_SECRET: 'e'.repeat(40),
-  EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
-  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
-  EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.grkone.in',
   EMAIL_PROFILE_SYSTEM_SENDER: 'system@cowatch.grkone.in',
-  EMAIL_FROM_NAME: 'CoWatch',
-  ZEPTOMAIL_API_KEY: 'default-zeptomail-token',
-  ZEPTOMAIL_API_KEY_ROOMS: 'rooms-zeptomail-token',
-  ZEPTOMAIL_API_KEY_SECURITY: 'security-zeptomail-token',
   ZEPTOMAIL_API_KEY_SYSTEM: 'system-zeptomail-token',
+  EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
+  ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-zeptomail-token',
+  EMAIL_FROM_NAME: 'CoWatch',
 };
 
 const message = {
   to: 'person@example.com',
-  from: '"CoWatch" <accounts@cowatch.grkone.in>',
+  from: '"CoWatch" <system@cowatch.grkone.in>',
   subject: 'Contract test',
   html: '<p>Test</p>',
   text: 'Test',
@@ -36,7 +32,7 @@ const message = {
 
 test('ZeptoMailEmailProvider satisfies send contract in dry-run mode', async () => {
   const config = loadConfig(baseEnv);
-  const zeptomail = new ZeptoMailEmailProvider(config, 'zeptomail:default', '');
+  const zeptomail = new ZeptoMailEmailProvider(config, 'zeptomail:system', '');
   const result = await zeptomail.send(message);
   assert.equal(result.accepted, true);
   assert.equal(result.provider, 'zeptomail');
@@ -45,7 +41,7 @@ test('ZeptoMailEmailProvider satisfies send contract in dry-run mode', async () 
 
 test('ZeptoMail error classification distinguishes retryable and permanent failures', () => {
   const config = loadConfig(baseEnv);
-  const zeptomail = new ZeptoMailEmailProvider(config, 'zeptomail:default', '');
+  const zeptomail = new ZeptoMailEmailProvider(config, 'zeptomail:system', '');
 
   assert.equal(zeptomail.classifyError({ status: 408 }).code, 'ZEPTOMAIL_TRANSIENT_408');
   assert.equal(zeptomail.classifyError({ status: 408 }).retryable, true);
@@ -88,15 +84,15 @@ test('ZeptoMailEmailProvider sends REST v1.1 payload with Zoho-enczapikey author
   const registry = new EmailProviderRegistry(config, fetcher);
   const provider = registry.getProviderForProfile('transactional_invitation');
   assert.equal(provider.providerId, 'zeptomail');
-  assert.equal(provider.name, 'zeptomail:rooms');
+  assert.equal(provider.name, 'zeptomail:system');
 
   const result = await provider.send({ ...message, replyTo: 'support@cowatch.grkone.in' });
   assert.equal(result.accepted, true);
   assert.equal(result.provider, 'zeptomail');
   assert.equal(result.providerMessageId, 'zm_req_12345');
   assert.equal(capturedUrl, 'https://api.zeptomail.in/v1.1/email');
-  assert.equal(capturedAuth, 'Zoho-enczapikey rooms-zeptomail-token');
-  assert.deepEqual(capturedBody.from, { address: 'accounts@cowatch.grkone.in', name: 'CoWatch' });
+  assert.equal(capturedAuth, 'Zoho-enczapikey system-zeptomail-token');
+  assert.deepEqual(capturedBody.from, { address: 'system@cowatch.grkone.in', name: 'CoWatch' });
   assert.deepEqual(capturedBody.to, [{ email_address: { address: 'person@example.com' } }]);
   assert.deepEqual(capturedBody.reply_to, [{ address: 'support@cowatch.grkone.in' }]);
   assert.equal(capturedBody.bounce_address, 'bounce@cowatch.grkone.in');
@@ -109,7 +105,7 @@ test('ZeptoMailEmailProvider sends REST v1.1 payload with Zoho-enczapikey author
 test('ZeptoMailEmailProvider does not double-prefix Zoho-enczapikey tokens', async () => {
   const config = loadConfig({
     ...baseEnv,
-    ZEPTOMAIL_API_KEY: 'Zoho-enczapikey already-prefixed-token',
+    ZEPTOMAIL_API_KEY_SYSTEM: 'Zoho-enczapikey already-prefixed-token',
   });
   let capturedAuth = '';
   const fetcher: typeof fetch = async (_input, init) => {
@@ -125,7 +121,7 @@ test('ZeptoMailEmailProvider does not double-prefix Zoho-enczapikey tokens', asy
   await registry.close();
 });
 
-test('each delivery profile uses only its own ZeptoMail credentials', async () => {
+test('transactional profiles route to system@ and informational notices route to noreply@', async () => {
   const config = loadConfig(baseEnv);
   const authHeaders: string[] = [];
   const fetcher: typeof fetch = async (_input, init) => {
@@ -136,69 +132,55 @@ test('each delivery profile uses only its own ZeptoMail credentials', async () =
     });
   };
   const registry = new EmailProviderRegistry(config, fetcher);
-  const profiles = [
-    'transactional_default',
-    'transactional_invitation',
-    'transactional_security',
-    'transactional_system',
-  ] as const;
-  const providers = profiles.map((profile) => registry.getProviderForProfile(profile));
-  assert.deepEqual(providers.map((provider) => provider.name), [
-    'zeptomail:default',
-    'zeptomail:rooms',
-    'zeptomail:security',
-    'zeptomail:system',
-  ]);
-  assert.equal(new Set(providers).size, 4);
-  for (const provider of providers) await provider.send(message);
-  assert.deepEqual(authHeaders, [
-    'Zoho-enczapikey default-zeptomail-token',
-    'Zoho-enczapikey rooms-zeptomail-token',
-    'Zoho-enczapikey security-zeptomail-token',
-    'Zoho-enczapikey system-zeptomail-token',
-  ]);
-  await registry.close();
-});
+  const defaultP = registry.getProviderForProfile('transactional_default');
+  const inviteP = registry.getProviderForProfile('transactional_invitation');
+  const securityP = registry.getProviderForProfile('transactional_security');
+  const systemP = registry.getProviderForProfile('transactional_system');
 
-test('shared binding reuses a single cached provider instance across identities', async () => {
-  const config = loadConfig({
-    ...baseEnv,
-    ZEPTOMAIL_API_KEY_ROOMS: '',
-    EMAIL_PROFILE_ROOMS_BINDING: 'default',
-  });
-  const registry = new EmailProviderRegistry(config);
-  const defaultProvider = registry.getProviderForProfile('transactional_default');
-  const roomsProvider = registry.getProviderForProfile('transactional_invitation');
-  const securityProvider = registry.getProviderForProfile('transactional_security');
-  assert.equal(defaultProvider, roomsProvider);
-  assert.notEqual(defaultProvider, securityProvider);
-  assert.equal(getDeliveryProfile('transactional_invitation', config).fromAddress, 'rooms@cowatch.grkone.in');
-  for (const id of [
-    'transactional_default',
-    'transactional_invitation',
-    'transactional_security',
-    'transactional_system',
-  ] as const) {
-    assert.equal(getDeliveryProfile(id, config).replyTo, 'support@cowatch.grkone.in');
+  assert.equal(defaultP.name, 'zeptomail:system');
+  assert.equal(inviteP, defaultP);
+  assert.equal(securityP, defaultP);
+  assert.equal(systemP.name, 'zeptomail:noreply');
+  assert.notEqual(systemP, defaultP);
+
+  for (const id of ['transactional_default', 'transactional_invitation', 'transactional_security'] as const) {
+    const dp = getDeliveryProfile(id, config);
+    assert.equal(dp.fromAddress, 'system@cowatch.grkone.in');
+    assert.equal(dp.replyTo, 'support@cowatch.grkone.in');
   }
+  const infoProfile = getDeliveryProfile('transactional_system', config);
+  assert.equal(infoProfile.fromAddress, 'noreply@cowatch.grkone.in');
+  assert.equal(infoProfile.replyTo, 'support@cowatch.grkone.in');
+
+  await defaultP.send(message);
+  await systemP.send({ ...message, from: '"CoWatch" <noreply@cowatch.grkone.in>' });
+  assert.deepEqual(authHeaders, [
+    'Zoho-enczapikey system-zeptomail-token',
+    'Zoho-enczapikey noreply-zeptomail-token',
+  ]);
   await registry.close();
 });
 
-test('inbound-only identities cannot be used for outbound dispatch while noreply can', async () => {
+test('all 4 Zoho mailboxes and 2 aliases are rejected for outbound ZeptoMail dispatch', async () => {
   const config = loadConfig({
     ...baseEnv,
+    EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
     EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
-    EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
-    ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-token',
+    EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.grkone.in',
+    EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
+    EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@cowatch.grkone.in',
+    EMAIL_PROFILE_REPORT_SENDER: 'report@cowatch.grkone.in',
   });
   const registry = new EmailProviderRegistry(config);
-  assert.throws(
-    () => registry.getProviderForIdentity('support'),
-    { code: 'INBOUND_ONLY_IDENTITY' },
-  );
-  const noreplyProvider = registry.getProviderForIdentity('noreply');
-  assert.equal(noreplyProvider.providerId, 'zeptomail');
-  assert.equal(noreplyProvider.name, 'zeptomail:noreply');
+  for (const inboundId of ['accounts', 'support', 'security', 'rooms', 'feedback', 'report'] as const) {
+    assert.throws(
+      () => registry.getProviderForIdentity(inboundId),
+      { code: 'INBOUND_ONLY_IDENTITY' },
+      `${inboundId} must not be allowed for outbound ZeptoMail dispatch`,
+    );
+  }
+  assert.equal(registry.getProviderForIdentity('system').name, 'zeptomail:system');
+  assert.equal(registry.getProviderForIdentity('noreply').name, 'zeptomail:noreply');
   await registry.validateConfiguredProviders();
   await registry.close();
 });

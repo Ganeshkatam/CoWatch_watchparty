@@ -24,6 +24,7 @@ export interface SenderIdentitySpec {
   readonly outboundProfile?: DeliveryProfileId;
   readonly inboundCapable: boolean;
   readonly outboundCapable: boolean;
+  readonly aliasOf?: SenderIdentityId;
   readonly defaultBinding: string;
   readonly bindingEnvVar: string;
   readonly senderEnvVar: string;
@@ -35,49 +36,16 @@ export const DEFAULT_ZEPTOMAIL_API_URL = 'https://api.zeptomail.in/v1.1/email';
 export const DEFAULT_REPLY_TO_ADDRESS = 'support@cowatch.grkone.in';
 
 export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentitySpec>> = {
+  // --- 4 Zoho Mailboxes (inbound-only; never used for ZeptoMail outbound dispatch) ---
   accounts: {
     id: 'accounts',
-    outboundProfile: 'transactional_default',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'default',
+    inboundCapable: true,
+    outboundCapable: false,
+    defaultBinding: 'accounts',
     bindingEnvVar: 'EMAIL_PROFILE_DEFAULT_BINDING',
     senderEnvVar: 'EMAIL_FROM_ADDRESS',
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY',
     displayNameSuffix: '',
-  },
-  security: {
-    id: 'security',
-    outboundProfile: 'transactional_security',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'security',
-    bindingEnvVar: 'EMAIL_PROFILE_SECURITY_BINDING',
-    senderEnvVar: 'EMAIL_PROFILE_SECURITY_SENDER',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SECURITY',
-    displayNameSuffix: ' Security',
-  },
-  rooms: {
-    id: 'rooms',
-    outboundProfile: 'transactional_invitation',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'rooms',
-    bindingEnvVar: 'EMAIL_PROFILE_ROOMS_BINDING',
-    senderEnvVar: 'EMAIL_PROFILE_ROOMS_SENDER',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_ROOMS',
-    displayNameSuffix: ' Invites',
-  },
-  system: {
-    id: 'system',
-    outboundProfile: 'transactional_system',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'system',
-    bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
-    senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
-    displayNameSuffix: ' Updates',
   },
   support: {
     id: 'support',
@@ -89,21 +57,32 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SUPPORT',
     displayNameSuffix: ' Support',
   },
-  // Reserved outbound-capable identity for future automated workflows (not yet mapped to an active outbox profile).
-  noreply: {
-    id: 'noreply',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'noreply',
-    bindingEnvVar: 'EMAIL_PROFILE_NOREPLY_BINDING',
-    senderEnvVar: 'EMAIL_PROFILE_NOREPLY_SENDER',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_NOREPLY',
-    displayNameSuffix: '',
+  security: {
+    id: 'security',
+    inboundCapable: true,
+    outboundCapable: false,
+    defaultBinding: 'security',
+    bindingEnvVar: 'EMAIL_PROFILE_SECURITY_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_SECURITY_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SECURITY',
+    displayNameSuffix: ' Security',
   },
+  rooms: {
+    id: 'rooms',
+    inboundCapable: true,
+    outboundCapable: false,
+    defaultBinding: 'rooms',
+    bindingEnvVar: 'EMAIL_PROFILE_ROOMS_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_ROOMS_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_ROOMS',
+    displayNameSuffix: ' Invites',
+  },
+  // --- 2 Zoho Aliases (inbound-only aliases of support@ and security@) ---
   feedback: {
     id: 'feedback',
     inboundCapable: true,
     outboundCapable: false,
+    aliasOf: 'support',
     defaultBinding: 'feedback',
     bindingEnvVar: 'EMAIL_PROFILE_FEEDBACK_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_FEEDBACK_SENDER',
@@ -114,19 +93,43 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     id: 'report',
     inboundCapable: true,
     outboundCapable: false,
+    aliasOf: 'security',
     defaultBinding: 'report',
     bindingEnvVar: 'EMAIL_PROFILE_REPORT_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_REPORT_SENDER',
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_REPORT',
     displayNameSuffix: ' Moderation',
   },
+  // --- 2 ZeptoMail Automated Sender Identities (no Zoho mailbox or alias) ---
+  system: {
+    id: 'system',
+    outboundProfile: 'transactional_default',
+    inboundCapable: false,
+    outboundCapable: true,
+    defaultBinding: 'system',
+    bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
+    displayNameSuffix: '',
+  },
+  noreply: {
+    id: 'noreply',
+    outboundProfile: 'transactional_system',
+    inboundCapable: false,
+    outboundCapable: true,
+    defaultBinding: 'noreply',
+    bindingEnvVar: 'EMAIL_PROFILE_NOREPLY_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_NOREPLY_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_NOREPLY',
+    displayNameSuffix: '',
+  },
 };
 
 export const PROFILE_TO_IDENTITY: Readonly<Record<DeliveryProfileId, SenderIdentityId>> = {
-  transactional_default: 'accounts',
-  transactional_security: 'security',
-  transactional_invitation: 'rooms',
-  transactional_system: 'system',
+  transactional_default: 'system',
+  transactional_security: 'system',
+  transactional_invitation: 'system',
+  transactional_system: 'noreply',
 };
 
 export function isSupportedDeliveryProfile(value: string): value is DeliveryProfileId {
@@ -139,6 +142,7 @@ export interface ConfiguredIdentity {
   binding: string;
   outboundCapable: boolean;
   inboundCapable: boolean;
+  aliasOf?: SenderIdentityId;
   outboundProfile?: DeliveryProfileId;
   displayNameSuffix: string;
 }
@@ -281,7 +285,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
       throw new Error('INVALID_CONFIGURATION:EMAIL_PROFILE_BINDING');
     }
 
-    // Inbound-only identities (support, feedback, report) do not require outbound provider bindings or keys
+    // Inbound-only identities (4 Zoho mailboxes + 2 Zoho aliases) do not require outbound provider bindings or keys
     if (!spec.outboundCapable) {
       identities[spec.id] = {
         id: spec.id,
@@ -289,6 +293,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
         binding,
         outboundCapable: false,
         inboundCapable: spec.inboundCapable,
+        ...(spec.aliasOf ? { aliasOf: spec.aliasOf } : {}),
         outboundProfile: spec.outboundProfile,
         displayNameSuffix: spec.displayNameSuffix,
       };
@@ -348,16 +353,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
 
   const profileBindings: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.accounts!.binding,
-    transactional_security: identities.security!.binding,
-    transactional_invitation: identities.rooms!.binding,
-    transactional_system: identities.system!.binding,
+    transactional_default: identities.system!.binding,
+    transactional_security: identities.system!.binding,
+    transactional_invitation: identities.system!.binding,
+    transactional_system: identities.noreply!.binding,
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.accounts!.sender,
-    transactional_security: identities.security!.sender,
-    transactional_invitation: identities.rooms!.sender,
-    transactional_system: identities.system!.sender,
+    transactional_default: identities.system!.sender,
+    transactional_security: identities.system!.sender,
+    transactional_invitation: identities.system!.sender,
+    transactional_system: identities.noreply!.sender,
   };
   const fromName = env.EMAIL_FROM_NAME || 'CoWatch';
   if (fromName.includes('\r') || fromName.includes('\n') || fromName.length > 80) throw new Error('INVALID_CONFIGURATION:EMAIL_FROM_NAME');
@@ -377,7 +382,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     workerBatchSize: boundedInteger(env.EMAIL_WORKER_BATCH_SIZE, 10, 1, 50, 'EMAIL_WORKER_BATCH_SIZE'),
     workerConcurrency: boundedInteger(env.EMAIL_WORKER_CONCURRENCY, 5, 1, 20, 'EMAIL_WORKER_CONCURRENCY'),
     defaultProvider: 'zeptomail',
-    fromAddress: env.EMAIL_FROM_ADDRESS || '',
+    fromAddress: identities.system?.sender || env.EMAIL_FROM_ADDRESS || '',
     fromName,
     replyToAddress,
     identities,

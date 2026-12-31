@@ -10,17 +10,17 @@ const config: EmailServiceConfig = {
   hostApiUrl: 'https://api.cowatch.example', hostApiSecret: 'x'.repeat(32),
   serviceApiSecret: 'y'.repeat(32), workerIntervalMs: 15000, workerBatchSize: 10,
   workerConcurrency: 2, defaultProvider: 'zeptomail',
-  fromAddress: 'accounts@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
+  fromAddress: 'system@cowatch.grkone.in', fromName: 'CoWatch', replyToAddress: 'support@cowatch.grkone.in',
   identities: {},
   profileSenders: {
-    transactional_default: 'accounts@cowatch.grkone.in',
-    transactional_security: 'security@cowatch.grkone.in',
-    transactional_invitation: 'rooms@cowatch.grkone.in',
-    transactional_system: 'system@cowatch.grkone.in',
+    transactional_default: 'system@cowatch.grkone.in',
+    transactional_security: 'system@cowatch.grkone.in',
+    transactional_invitation: 'system@cowatch.grkone.in',
+    transactional_system: 'noreply@cowatch.grkone.in',
   },
   profileBindings: {
-    transactional_default: 'default', transactional_security: 'security',
-    transactional_invitation: 'rooms', transactional_system: 'system',
+    transactional_default: 'system', transactional_security: 'system',
+    transactional_invitation: 'system', transactional_system: 'noreply',
   },
   bindingProviders: {},
   zeptomailApiUrl: 'https://api.zeptomail.in/v1.1/email',
@@ -40,8 +40,9 @@ function job(id: string, deliveryProfile: string, templateKey = 'ROOM_STARTED'):
 function dependencies(
   jobs: EmailJob[],
   overrides: Partial<EmailWorkerDependencies['api']> = {},
-): { deps: EmailWorkerDependencies; sends: string[]; replyTos: Array<string | undefined>; failures: Array<{ id: string; code: string; retryable: boolean }> } {
+): { deps: EmailWorkerDependencies; sends: string[]; froms: string[]; replyTos: Array<string | undefined>; failures: Array<{ id: string; code: string; retryable: boolean }> } {
   const sends: string[] = [];
+  const froms: string[] = [];
   const replyTos: Array<string | undefined> = [];
   const failures: Array<{ id: string; code: string; retryable: boolean }> = [];
   const api: EmailWorkerDependencies['api'] = {
@@ -62,6 +63,7 @@ function dependencies(
         close: async () => {},
         send: async (message) => {
           sends.push(profile + ':' + message.to);
+          froms.push(message.from);
           replyTos.push(message.replyTo);
           return { accepted: true, provider: 'zeptomail', providerMessageId: 'zm-' + profile };
         },
@@ -73,7 +75,7 @@ function dependencies(
     config,
     workerId: 'test-worker',
   };
-  return { deps, sends, replyTos, failures };
+  return { deps, sends, froms, replyTos, failures };
 }
 
 test('worker routes each job using its own delivery profile', async () => {
@@ -85,6 +87,10 @@ test('worker routes each job using its own delivery profile', async () => {
   assert.deepEqual(state.sends, [
     'transactional_invitation:person@example.com',
     'transactional_system:person@example.com',
+  ]);
+  assert.deepEqual(state.froms, [
+    '"CoWatch" <system@cowatch.grkone.in>',
+    '"CoWatch" <noreply@cowatch.grkone.in>',
   ]);
   assert.deepEqual(state.replyTos, [
     'support@cowatch.grkone.in',
