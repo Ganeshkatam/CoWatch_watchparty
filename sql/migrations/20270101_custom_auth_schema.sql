@@ -1,21 +1,26 @@
 -- ============================================================================
 -- CoWatch Custom Auth — Phase 1: Non-Exposed `app_auth` Schema & Backfill
 -- ============================================================================
--- Purpose:
---   Creates a dedicated, non-PostgREST-exposed PostgreSQL schema (`app_auth`)
---   to move CoWatch authentication off Supabase Auth while preserving all
---   existing user UUIDs, identities, profile provisioning, and email-domain
---   policy checks.
+-- Architecture baseline:
+--   - Single canonical identity per person (`app_auth.users`), separate admin
+--     membership (`public.admin_members` — existing 4 roles preserved for now).
+--   - Password hashing: Argon2id (`argon2id`) for all new credentials;
+--     `bcrypt_legacy` solely for one-time transparent upgrade on login.
+--   - Sessions: Opaque, server-managed PostgreSQL sessions (`cw_sid` /
+--     `cw_admin_sid` HttpOnly host-only cookies). Only SHA-256 hashes stored.
+--   - MFA: WebAuthn passkeys preferred + AES-256-GCM encrypted TOTP fallback +
+--     single-use SHA-256-hashed recovery codes.
+--   - Security events: Append-only `app_auth.auth_events` (no secrets/tokens).
 --
 -- Safety:
 --   - Strictly ADDITIVE: does NOT modify `auth.users`, existing public FKs,
---     RLS policies, or `pg_cron` job #1.
+--     `public.admin_members`, RLS policies, Storage policies, or `pg_cron` #1.
 --   - Idempotent (`IF NOT EXISTS`, `DROP TRIGGER IF EXISTS`, `ON CONFLICT DO NOTHING`).
---   - Invisible to `anon` and `authenticated` roles (zero grants + RLS enabled).
---   - Policy #1 locked: preserves existing `$2a$/$2b$` hashes as `bcrypt_legacy`
---     for one-time transparent upgrade to `scrypt` on next login.
+--   - Invisible to `anon` and `authenticated` (zero grants + RLS enabled on all tables).
+--   - Zero unintended writes to existing `public.profiles` rows during backfill.
 --
--- Note: Validate with a rolled-back transaction dry run before applying live.
+-- DO NOT apply to production until disposable test + rolled-back live dry run pass
+-- and explicit user approval is granted.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS app_auth;
@@ -28,23 +33,17 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON TABLES FROM PUBLIC, an
 ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
--- ── 1. Core Users ───────────────────────────────────────────────────────────
+-- ── 1. Canonical Users ──────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS app_auth.users (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email              text NOT NULL,
   email_verified_at  timestamptz,
-  password_hash      text,
-  password_algo      text CHECK (password_algo IS NULL OR password_algo IN ('scrypt', 'bcrypt_legacy')),
   raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb,
   disabled_at        timestamptz,
-  disabled_reason    text,
+  disabled_reason    text CHECK (disabled_reason IS NULL OR char_length(disabled_reason) <= 500),
   last_sign_in_at    timestamptz,
   created_at         timestamptz NOT NULL DEFAULT clock_timestamp(),
-  updated_at         timestamptz NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT app_auth_users_password_consistency CHECK (
-    (password_hash IS NULL AND password_algo IS NULL)
-    OR (password_hash IS NOT NULL AND password_algo IS NOT NULL)
-  )
+  updated_at         timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_app_auth_users_email_lower
@@ -54,7 +53,17 @@ CREATE INDEX IF NOT EXISTS idx_app_auth_users_unconfirmed_cleanup
   ON app_auth.users (created_at)
   WHERE email_verified_at IS NULL;
 
--- ── 2. Identities (Email / Google OAuth) ────────────────────────────────────
+-- ── 2. Password Credentials (separated from canonical identity) ─────────────
+CREATE TABLE IF NOT EXISTS app_auth.user_credentials (
+  user_id        uuid PRIMARY KEY REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  password_hash  text NOT NULL,
+  password_algo  text NOT NULL CHECK (password_algo IN ('argon2id', 'bcrypt_legacy')),
+  params_version smallint NOT NULL DEFAULT 1 CHECK (params_version >= 1),
+  created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at     timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+-- ── 3. Linked Identities (Email / Google OAuth) ─────────────────────────────
 CREATE TABLE IF NOT EXISTS app_auth.identities (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id          uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
@@ -70,64 +79,185 @@ CREATE TABLE IF NOT EXISTS app_auth.identities (
 CREATE INDEX IF NOT EXISTS idx_app_auth_identities_user_id
   ON app_auth.identities (user_id);
 
--- ── 3. Sessions (Rotating Refresh Tokens + Family Reuse Detection) ──────────
-CREATE TABLE IF NOT EXISTS app_auth.sessions (
-  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id            uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
-  family_id          uuid NOT NULL,
-  audience           text NOT NULL CHECK (audience IN ('customer', 'admin')),
-  refresh_token_hash text NOT NULL UNIQUE,
-  replaced_by_id     uuid REFERENCES app_auth.sessions(id) ON DELETE SET NULL,
-  user_agent         text,
-  ip_address         text,
-  expires_at         timestamptz NOT NULL,
-  revoked_at         timestamptz,
-  last_used_at       timestamptz,
-  created_at         timestamptz NOT NULL DEFAULT clock_timestamp()
+-- ── 4. Opaque Server-Managed Sessions (`cw_sid` / `cw_admin_sid`) ───────────
+CREATE TABLE IF NOT EXISTS app_auth.user_sessions (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  audience          text NOT NULL CHECK (audience IN ('customer', 'admin')),
+  token_hash        text NOT NULL UNIQUE,
+  csrf_token_hash   text NOT NULL,
+  mfa_pending       boolean NOT NULL DEFAULT false,
+  mfa_verified_at   timestamptz,
+  replaced_by_id    uuid REFERENCES app_auth.user_sessions(id) ON DELETE SET NULL,
+  user_agent        text CHECK (user_agent IS NULL OR char_length(user_agent) <= 500),
+  ip_address        text CHECK (ip_address IS NULL OR char_length(ip_address) <= 100),
+  idle_expires_at   timestamptz NOT NULL,
+  abs_expires_at    timestamptz NOT NULL,
+  last_seen_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
+  revoked_at        timestamptz,
+  revoked_reason    text CHECK (revoked_reason IS NULL OR char_length(revoked_reason) <= 120),
+  created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT app_auth_sessions_expiry_order CHECK (idle_expires_at <= abs_expires_at),
+  CONSTRAINT app_auth_sessions_mfa_consistency CHECK (NOT (mfa_pending AND mfa_verified_at IS NOT NULL))
 );
 
-CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_user_id
-  ON app_auth.sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_app_auth_user_sessions_user_id
+  ON app_auth.user_sessions (user_id);
 
-CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_family_id
-  ON app_auth.sessions (family_id);
-
-CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_replaced_by_id
-  ON app_auth.sessions (replaced_by_id)
+CREATE INDEX IF NOT EXISTS idx_app_auth_user_sessions_replaced_by_id
+  ON app_auth.user_sessions (replaced_by_id)
   WHERE replaced_by_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_active_expiry
-  ON app_auth.sessions (expires_at)
+CREATE INDEX IF NOT EXISTS idx_app_auth_user_sessions_active
+  ON app_auth.user_sessions (audience, idle_expires_at, abs_expires_at)
   WHERE revoked_at IS NULL;
 
--- ── 4. Single-Use Tokens (Email Verify / Password Reset / Email Change) ─────
-CREATE TABLE IF NOT EXISTS app_auth.tokens (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id       uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
-  purpose       text NOT NULL CHECK (purpose IN ('verify_email', 'reset_password', 'change_email')),
-  token_hash    text NOT NULL UNIQUE,
-  pending_email text,
-  expires_at    timestamptz NOT NULL,
-  consumed_at   timestamptz,
-  created_at    timestamptz NOT NULL DEFAULT clock_timestamp()
+-- ── 5. Single-Use Challenges (Email, Reset, Email Change, WebAuthn) ─────────
+CREATE TABLE IF NOT EXISTS app_auth.auth_challenges (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  purpose        text NOT NULL CHECK (
+                   purpose IN ('verify_email', 'reset_password', 'change_email', 'webauthn_register', 'webauthn_auth')
+                 ),
+  token_hash     text NOT NULL UNIQUE,
+  pending_email  text,
+  challenge_data jsonb,
+  expires_at     timestamptz NOT NULL,
+  consumed_at    timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT app_auth_challenges_email_change_check CHECK (
+    purpose <> 'change_email' OR pending_email IS NOT NULL
+  )
 );
 
-CREATE INDEX IF NOT EXISTS idx_app_auth_tokens_user_id
-  ON app_auth.tokens (user_id);
+CREATE INDEX IF NOT EXISTS idx_app_auth_challenges_user_id
+  ON app_auth.auth_challenges (user_id)
+  WHERE user_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_app_auth_tokens_unconsumed_expiry
-  ON app_auth.tokens (expires_at)
+CREATE INDEX IF NOT EXISTS idx_app_auth_challenges_unconsumed_expiry
+  ON app_auth.auth_challenges (expires_at)
   WHERE consumed_at IS NULL;
+
+-- ── 6. Authenticators (WebAuthn Passkeys + Encrypted TOTP Fallback) ─────────
+CREATE TABLE IF NOT EXISTS app_auth.user_authenticators (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  kind              text NOT NULL CHECK (kind IN ('webauthn', 'totp')),
+  device_name       text NOT NULL DEFAULT 'Authenticator' CHECK (char_length(device_name) <= 100),
+  -- WebAuthn fields
+  credential_id     text,
+  public_key        bytea,
+  sign_count        bigint NOT NULL DEFAULT 0 CHECK (sign_count >= 0),
+  transports        text[] NOT NULL DEFAULT ARRAY[]::text[],
+  -- TOTP fields (AES-256-GCM encrypted secret; never plaintext)
+  secret_ciphertext bytea,
+  secret_iv         bytea,
+  secret_auth_tag   bytea,
+  key_version       smallint,
+  last_used_step    bigint,
+  -- Lifecycle
+  verified_at       timestamptz,
+  last_used_at      timestamptz,
+  revoked_at        timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT app_auth_authenticators_kind_check CHECK (
+    (kind = 'webauthn'
+      AND credential_id IS NOT NULL
+      AND public_key IS NOT NULL
+      AND secret_ciphertext IS NULL
+      AND secret_iv IS NULL
+      AND secret_auth_tag IS NULL
+      AND key_version IS NULL)
+    OR
+    (kind = 'totp'
+      AND secret_ciphertext IS NOT NULL
+      AND secret_iv IS NOT NULL
+      AND secret_auth_tag IS NOT NULL
+      AND key_version IS NOT NULL
+      AND credential_id IS NULL
+      AND public_key IS NULL)
+  )
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_auth_authenticators_user_id
+  ON app_auth.user_authenticators (user_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_auth_authenticators_credential_id
+  ON app_auth.user_authenticators (credential_id)
+  WHERE credential_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_auth_authenticators_active_totp
+  ON app_auth.user_authenticators (user_id)
+  WHERE kind = 'totp' AND revoked_at IS NULL;
+
+-- ── 7. Single-Use Hashed MFA Recovery Codes ─────────────────────────────────
+CREATE TABLE IF NOT EXISTS app_auth.recovery_codes (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  batch_id    uuid NOT NULL,
+  code_hash   text NOT NULL UNIQUE,
+  consumed_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_auth_recovery_codes_user_active
+  ON app_auth.recovery_codes (user_id)
+  WHERE consumed_at IS NULL;
+
+-- ── 8. Append-Only Security Event History (no secrets/tokens/codes) ─────────
+CREATE TABLE IF NOT EXISTS app_auth.auth_events (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid, -- intentionally no FK so append-only history survives account deletion
+  session_id uuid,
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 2 AND 80),
+  audience   text CHECK (audience IS NULL OR audience IN ('customer', 'admin')),
+  ip_address text CHECK (ip_address IS NULL OR char_length(ip_address) <= 100),
+  user_agent text CHECK (user_agent IS NULL OR char_length(user_agent) <= 500),
+  metadata   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_auth_events_user_created
+  ON app_auth.auth_events (user_id, created_at DESC)
+  WHERE user_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_app_auth_events_type_created
+  ON app_auth.auth_events (event_type, created_at DESC);
 
 -- ── Defense-in-depth: enable RLS & revoke client grants on every table ──────
 ALTER TABLE app_auth.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_auth.identities ENABLE ROW LEVEL SECURITY;
-ALTER TABLE app_auth.sessions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE app_auth.tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.auth_challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_authenticators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.recovery_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.auth_events ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA app_auth FROM PUBLIC, anon, authenticated;
 
--- ── 5. Domain Policy Trigger (mirrors live public.check_user_email_domain) ──
+-- ── 9. Append-Only Guard for auth_events ────────────────────────────────────
+CREATE OR REPLACE FUNCTION app_auth.prevent_auth_events_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+BEGIN
+  RAISE EXCEPTION 'app_auth.auth_events is append-only';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app_auth.prevent_auth_events_mutation() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_app_auth_events_append_only ON app_auth.auth_events;
+CREATE TRIGGER trg_app_auth_events_append_only
+  BEFORE UPDATE OR DELETE ON app_auth.auth_events
+  FOR EACH ROW
+  EXECUTE FUNCTION app_auth.prevent_auth_events_mutation();
+
+-- ── 10. Email Domain Policy Trigger (mirrors live check_user_email_domain) ──
 CREATE OR REPLACE FUNCTION app_auth.check_user_email_domain()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -177,7 +307,7 @@ CREATE TRIGGER trg_app_auth_check_email_domain
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.check_user_email_domain();
 
--- ── 6. Updated-At Trigger ───────────────────────────────────────────────────
+-- ── 11. Updated-At Trigger ──────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION app_auth.touch_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -198,13 +328,25 @@ CREATE TRIGGER trg_app_auth_users_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.touch_updated_at();
 
+DROP TRIGGER IF EXISTS trg_app_auth_credentials_updated_at ON app_auth.user_credentials;
+CREATE TRIGGER trg_app_auth_credentials_updated_at
+  BEFORE UPDATE ON app_auth.user_credentials
+  FOR EACH ROW
+  EXECUTE FUNCTION app_auth.touch_updated_at();
+
 DROP TRIGGER IF EXISTS trg_app_auth_identities_updated_at ON app_auth.identities;
 CREATE TRIGGER trg_app_auth_identities_updated_at
   BEFORE UPDATE ON app_auth.identities
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.touch_updated_at();
 
--- ── 7. Profile Provisioning Trigger (mirrors live public.handle_new_user) ───
+DROP TRIGGER IF EXISTS trg_app_auth_authenticators_updated_at ON app_auth.user_authenticators;
+CREATE TRIGGER trg_app_auth_authenticators_updated_at
+  BEFORE UPDATE ON app_auth.user_authenticators
+  FOR EACH ROW
+  EXECUTE FUNCTION app_auth.touch_updated_at();
+
+-- ── 12. Profile Provisioning Trigger (mirrors live public.handle_new_user) ──
 CREATE OR REPLACE FUNCTION app_auth.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -217,6 +359,16 @@ DECLARE
   v_age_verified_at timestamptz;
   v_username text;
 BEGIN
+  -- If profile, limits, usage, and prefs already exist (e.g., idempotent backfill),
+  -- leave existing customer data untouched.
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id = NEW.id)
+     AND EXISTS (SELECT 1 FROM public.account_room_limits WHERE account_id = NEW.id)
+     AND EXISTS (SELECT 1 FROM public.account_room_usage WHERE account_id = NEW.id)
+     AND EXISTS (SELECT 1 FROM public.notification_preferences WHERE user_id = NEW.id)
+  THEN
+    RETURN NEW;
+  END IF;
+
   v_default_plan := public.get_default_subscription_plan_id();
 
   v_terms_agreed_at := COALESCE(
@@ -279,7 +431,7 @@ CREATE TRIGGER on_app_auth_user_created
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.handle_new_user();
 
--- ── 8. Cleanup Function (mirrors live 7-day retention) ──────────────────────
+-- ── 13. Cleanup Function (7-day unconfirmed retention; preserves auth_events)
 CREATE OR REPLACE FUNCTION app_auth.delete_unconfirmed_users()
 RETURNS integer
 LANGUAGE plpgsql
@@ -304,12 +456,11 @@ BEGIN
     deleted_count := deleted_count + 1;
   END LOOP;
 
-  -- Also prune expired sessions and consumed/expired tokens older than 30 days
-  DELETE FROM app_auth.sessions
-    WHERE expires_at < now() - interval '30 days'
+  DELETE FROM app_auth.user_sessions
+    WHERE abs_expires_at < now() - interval '30 days'
        OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '30 days');
 
-  DELETE FROM app_auth.tokens
+  DELETE FROM app_auth.auth_challenges
     WHERE expires_at < now() - interval '7 days'
        OR (consumed_at IS NOT NULL AND consumed_at < now() - interval '7 days');
 
@@ -319,13 +470,11 @@ $$;
 
 REVOKE ALL ON FUNCTION app_auth.delete_unconfirmed_users() FROM PUBLIC, anon, authenticated;
 
--- ── 9. Idempotent Backfill from auth.users & auth.identities ────────────────
+-- ── 14. Idempotent Backfill from auth.users & auth.identities ───────────────
 INSERT INTO app_auth.users (
   id,
   email,
   email_verified_at,
-  password_hash,
-  password_algo,
   raw_user_meta_data,
   disabled_at,
   last_sign_in_at,
@@ -336,8 +485,6 @@ SELECT
   u.id,
   lower(trim(u.email)),
   u.email_confirmed_at,
-  NULLIF(u.encrypted_password, ''),
-  CASE WHEN NULLIF(u.encrypted_password, '') IS NOT NULL THEN 'bcrypt_legacy' ELSE NULL END,
   COALESCE(u.raw_user_meta_data, '{}'::jsonb),
   CASE WHEN u.banned_until IS NOT NULL AND u.banned_until > now() THEN now() ELSE NULL END,
   u.last_sign_in_at,
@@ -346,6 +493,26 @@ SELECT
 FROM auth.users u
 WHERE u.email IS NOT NULL
 ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO app_auth.user_credentials (
+  user_id,
+  password_hash,
+  password_algo,
+  params_version,
+  created_at,
+  updated_at
+)
+SELECT
+  u.id,
+  u.encrypted_password,
+  'bcrypt_legacy',
+  1,
+  COALESCE(u.created_at, clock_timestamp()),
+  COALESCE(u.updated_at, clock_timestamp())
+FROM auth.users u
+INNER JOIN app_auth.users au ON au.id = u.id
+WHERE NULLIF(u.encrypted_password, '') IS NOT NULL
+ON CONFLICT (user_id) DO NOTHING;
 
 INSERT INTO app_auth.identities (
   id,
@@ -367,6 +534,6 @@ SELECT
   COALESCE(i.created_at, clock_timestamp()),
   COALESCE(i.updated_at, clock_timestamp())
 FROM auth.identities i
-INNER JOIN app_auth.users u ON u.id = i.user_id
+INNER JOIN app_auth.users au ON au.id = i.user_id
 WHERE i.provider IN ('email', 'google')
 ON CONFLICT DO NOTHING;
