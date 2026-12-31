@@ -64,15 +64,27 @@ test('configuration rejects unsafe sender identities, non-zeptomail providers, a
   assert.throws(() => loadConfig({ ...baseEnv, EMAIL_BINDING_ROOMS_PROVIDER: 'smtp' }), /EMAIL_BINDING_PROVIDER/);
 });
 
-test('defaults NODE_ENV to production when omitted', () => {
+test('auto-configures NODE_ENV, HOST, and PORT when omitted or blank and honors platform PORT', () => {
   const { NODE_ENV: _omitted, ...envWithoutNodeEnv } = baseEnv;
   assert.throws(() => loadConfig({ ...envWithoutNodeEnv, APP_URL: 'https://cowatch.grkone.in' }), /HOST_API_URL_REQUIRES_HTTPS/);
   const prodConfig = loadConfig({
     ...envWithoutNodeEnv,
+    HOST: '   ',
+    PORT: '',
     APP_URL: 'https://cowatch.grkone.in',
     HOST_API_URL: 'https://api.cowatch.grkone.in',
   });
   assert.equal(prodConfig.nodeEnv, 'production');
+  assert.equal(prodConfig.host, '0.0.0.0');
+  assert.equal(prodConfig.port, 8090);
+
+  const renderConfig = loadConfig({
+    ...envWithoutNodeEnv,
+    PORT: '10000',
+    APP_URL: 'https://cowatch.grkone.in',
+    HOST_API_URL: 'https://api.cowatch.grkone.in',
+  });
+  assert.equal(renderConfig.port, 10000);
 });
 
 test('all 8 identities require their own dedicated ZeptoMail API key and unique binding', () => {

@@ -241,16 +241,10 @@ export function createConfig(customEnv: NodeJS.ProcessEnv = process.env) {
         .map((s) => s.trim())
         .filter(Boolean)
       : defaults.ALLOWED_ORIGINS,
-    EMAIL_WORKER_LEASE_SECONDS: parseBoundedInteger(
-      customEnv.EMAIL_WORKER_LEASE_SECONDS,
-      defaults.EMAIL_WORKER_LEASE_SECONDS,
-      { min: 5, max: 86400, propertyName: "EMAIL_WORKER_LEASE_SECONDS" }
-    ),
-    EMAIL_MAX_ATTEMPTS: parseBoundedInteger(
-      customEnv.EMAIL_MAX_ATTEMPTS,
-      defaults.EMAIL_MAX_ATTEMPTS,
-      { min: 1, max: 20, propertyName: "EMAIL_MAX_ATTEMPTS" }
-    ),
+    // Fixed in code; no longer driven by environment variables.
+    EMAIL_WORKER_LEASE_SECONDS: defaults.EMAIL_WORKER_LEASE_SECONDS,
+    EMAIL_RETRY_DELAYS_MS: defaults.EMAIL_RETRY_DELAYS_MS,
+    EMAIL_MAX_ATTEMPTS: defaults.EMAIL_MAX_ATTEMPTS,
     EMAIL_SENT_RETENTION_DAYS: parseBoundedInteger(
       customEnv.EMAIL_SENT_RETENTION_DAYS,
       defaults.EMAIL_SENT_RETENTION_DAYS,

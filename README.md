@@ -153,9 +153,6 @@ VITE_SERVER_HOST=http://localhost:8080
 EMAIL_SERVICE_URL=http://localhost:8090
 EMAIL_SERVICE_API_SECRET=replace_with_email_service_api_secret
 EMAIL_SERVICE_WORKER_SECRET=replace_with_email_service_worker_secret
-EMAIL_WORKER_LEASE_SECONDS=600
-EMAIL_MAX_ATTEMPTS=5
-EMAIL_RETRY_DELAYS_MS=60000,300000,1800000,3600000
 
 # ZeptoMail webhook verification remains on CoWatch
 ZEPTOMAIL_WEBHOOK_SECRET=replace_with_zeptomail_webhook_secret

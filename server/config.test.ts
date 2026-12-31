@@ -25,6 +25,7 @@ assert.equal(empty.PORT, defaults.PORT);
 assert.equal(empty.HOST, defaults.HOST);
 assert.equal(empty.EMAIL_WORKER_LEASE_SECONDS, defaults.EMAIL_WORKER_LEASE_SECONDS);
 assert.equal(empty.EMAIL_MAX_ATTEMPTS, defaults.EMAIL_MAX_ATTEMPTS);
+assert.equal(empty.EMAIL_RETRY_DELAYS_MS, defaults.EMAIL_RETRY_DELAYS_MS);
 
 const configured = createConfig({
   PORT: '9000',
@@ -32,6 +33,7 @@ const configured = createConfig({
   ROOM_CAPACITY: '25',
   EMAIL_WORKER_LEASE_SECONDS: '120',
   EMAIL_MAX_ATTEMPTS: '4',
+  EMAIL_RETRY_DELAYS_MS: '1000',
   EMAIL_SERVICE_API_SECRET: 'service-secret',
   ZEPTOMAIL_API_KEY: 'must-not-enter-cowatch-config',
   BREVO_API_KEY: 'must-not-enter-cowatch-config',
@@ -40,15 +42,14 @@ const configured = createConfig({
 assert.equal(configured.PORT, 9000);
 assert.equal(configured.HOST, '127.0.0.1');
 assert.equal(configured.ROOM_CAPACITY, 25);
-assert.equal(configured.EMAIL_WORKER_LEASE_SECONDS, 120);
-assert.equal(configured.EMAIL_MAX_ATTEMPTS, 4);
+assert.equal(configured.EMAIL_WORKER_LEASE_SECONDS, 600);
+assert.equal(configured.EMAIL_MAX_ATTEMPTS, 5);
+assert.equal(configured.EMAIL_RETRY_DELAYS_MS, '60000,300000,1800000,3600000');
 assert.equal(configured.EMAIL_SERVICE_API_SECRET, 'service-secret');
 assert.equal('ZEPTOMAIL_API_KEY' in configured, false);
 assert.equal('BREVO_API_KEY' in configured, false);
 assert.equal('EMAIL_SMTP_PASSWORD' in configured, false);
 
 assert.throws(() => createConfig({ PORT: 'invalid-port' }), /Invalid integer configuration value for PORT/);
-assert.throws(() => createConfig({ EMAIL_WORKER_LEASE_SECONDS: '0' }), /below minimum/);
-assert.throws(() => createConfig({ EMAIL_MAX_ATTEMPTS: '21' }), /exceeds maximum/);
 
 console.log('CoWatch configuration and remote email boundary tests passed.');

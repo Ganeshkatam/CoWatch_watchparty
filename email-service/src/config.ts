@@ -229,7 +229,7 @@ function zeptomailEndpointUrl(value: string, nodeEnv: string, key: string): stri
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceConfig {
-  const nodeEnv = env.NODE_ENV || 'production';
+  const nodeEnv = env.NODE_ENV?.trim() || 'production';
   const provider = (env.EMAIL_PROVIDER || 'zeptomail').toLowerCase();
   if (provider !== 'zeptomail') {
     throw new Error('INVALID_CONFIGURATION:EMAIL_PROVIDER');
@@ -359,7 +359,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
   return {
     nodeEnv,
-    host: env.HOST || '0.0.0.0',
+    host: env.HOST?.trim() || '0.0.0.0',
     port: boundedInteger(env.PORT, 8090, 1, 65535, 'PORT'),
     appUrl: appBaseUrl(env.APP_URL, nodeEnv),
     hostApiUrl: serviceUrl(env.HOST_API_URL, nodeEnv),

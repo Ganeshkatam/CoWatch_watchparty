@@ -7,7 +7,7 @@ import { createEmailServiceServer, createUnconfiguredEmailServiceServer } from '
 import { startEmailWorker } from './worker.ts';
 
 function resolveBindAddress(): { host: string; port: number } {
-  const host = process.env.HOST || '0.0.0.0';
+  const host = process.env.HOST?.trim() || '0.0.0.0';
   const rawPort = Number(process.env.PORT);
   const port = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 8090;
   return { host, port };
@@ -25,7 +25,7 @@ async function listen(server: Server, port: number, host: string): Promise<void>
 
 async function main(): Promise<void> {
   loadLocalEnv();
-  if (!process.env.NODE_ENV) {
+  if (!process.env.NODE_ENV?.trim()) {
     process.env.NODE_ENV = 'production';
   }
 
