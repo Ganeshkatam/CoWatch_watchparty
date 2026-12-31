@@ -12,9 +12,11 @@ const baseEnv: NodeJS.ProcessEnv = {
   ZEPTOMAIL_API_KEY_SYSTEM: 'system-zeptomail-token',
   EMAIL_PROFILE_NOREPLY_SENDER: 'noreply@cowatch.grkone.in',
   ZEPTOMAIL_API_KEY_NOREPLY: 'noreply-zeptomail-token',
+  EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
+  ZEPTOMAIL_API_KEY_ROOMS: 'rooms-zeptomail-token',
 };
 
-test('configuration maps transactional profiles to system@ and informational notices to noreply@', () => {
+test('configuration maps transactional profiles to noreply@, room messages to rooms@, and informational notices to system@', () => {
   const config = loadConfig({
     ...baseEnv,
     EMAIL_WORKER_BATCH_SIZE: '12',
@@ -26,14 +28,17 @@ test('configuration maps transactional profiles to system@ and informational not
   assert.equal(config.workerConcurrency, 4);
   assert.equal(config.replyToAddress, 'support@cowatch.grkone.in');
 
-  for (const profile of ['transactional_default', 'transactional_invitation', 'transactional_security'] as const) {
-    assert.equal(config.profileSenders[profile], 'system@cowatch.grkone.in');
-    assert.equal(config.profileBindings[profile], 'system');
+  for (const profile of ['transactional_default', 'transactional_security'] as const) {
+    assert.equal(config.profileSenders[profile], 'noreply@cowatch.grkone.in');
+    assert.equal(config.profileBindings[profile], 'noreply');
   }
-  assert.equal(config.profileSenders.transactional_system, 'noreply@cowatch.grkone.in');
-  assert.equal(config.profileBindings.transactional_system, 'noreply');
-  assert.equal(config.zeptomailKeys.system, 'system-zeptomail-token');
+  assert.equal(config.profileSenders.transactional_invitation, 'rooms@cowatch.grkone.in');
+  assert.equal(config.profileBindings.transactional_invitation, 'rooms');
+  assert.equal(config.profileSenders.transactional_system, 'system@cowatch.grkone.in');
+  assert.equal(config.profileBindings.transactional_system, 'system');
   assert.equal(config.zeptomailKeys.noreply, 'noreply-zeptomail-token');
+  assert.equal(config.zeptomailKeys.rooms, 'rooms-zeptomail-token');
+  assert.equal(config.zeptomailKeys.system, 'system-zeptomail-token');
 });
 
 test('production rejects insecure upstream URLs and short credentials', () => {
@@ -80,28 +85,29 @@ test('ZeptoMail requires tokens for system@ and noreply@ and unique sender addre
   }), /EMAIL_PROFILE_SENDERS_MUST_BE_UNIQUE/);
 });
 
-test('enforces exactly 4 Zoho mailboxes, 2 Zoho aliases, and 2 ZeptoMail sender identities', () => {
+test('enforces exactly 4 Zoho mailboxes, 2 Zoho aliases, and 2 automated ZeptoMail sender identities', () => {
   const allEight = loadConfig({
     ...baseEnv,
     EMAIL_FROM_ADDRESS: 'accounts@cowatch.grkone.in',
     EMAIL_PROFILE_SUPPORT_SENDER: 'support@cowatch.grkone.in',
     EMAIL_PROFILE_SECURITY_SENDER: 'security@cowatch.grkone.in',
-    EMAIL_PROFILE_ROOMS_SENDER: 'rooms@cowatch.grkone.in',
     EMAIL_PROFILE_FEEDBACK_SENDER: 'feedback@cowatch.grkone.in',
     EMAIL_PROFILE_REPORT_SENDER: 'report@cowatch.grkone.in',
   });
   const identities = Object.values(allEight.identities);
-  const mailboxes = identities.filter((id) => id.inboundCapable && !id.outboundCapable && !id.aliasOf);
-  const aliases = identities.filter((id) => id.inboundCapable && !id.outboundCapable && Boolean(id.aliasOf));
-  const senders = identities.filter((id) => id.outboundCapable && !id.inboundCapable);
+  const mailboxes = identities.filter((id) => id.inboundCapable && !id.aliasOf);
+  const aliases = identities.filter((id) => id.inboundCapable && Boolean(id.aliasOf));
+  const automatedSenders = identities.filter((id) => id.outboundCapable && !id.inboundCapable);
 
   assert.equal(mailboxes.length, 4);
   assert.deepEqual(mailboxes.map((m) => m.id).sort(), ['accounts', 'rooms', 'security', 'support']);
+  assert.equal(allEight.identities.rooms?.outboundCapable, true);
+  assert.equal(allEight.identities.rooms?.inboundCapable, true);
   assert.equal(aliases.length, 2);
   assert.equal(allEight.identities.feedback?.aliasOf, 'support');
   assert.equal(allEight.identities.report?.aliasOf, 'security');
-  assert.equal(senders.length, 2);
-  assert.deepEqual(senders.map((s) => s.id).sort(), ['noreply', 'system']);
+  assert.equal(automatedSenders.length, 2);
+  assert.deepEqual(automatedSenders.map((s) => s.id).sort(), ['noreply', 'system']);
 });
 
 test('shared binding rejects conflicting credentials and accepts matching credentials', () => {

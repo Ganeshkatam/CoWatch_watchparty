@@ -69,13 +69,14 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
   },
   rooms: {
     id: 'rooms',
+    outboundProfile: 'transactional_invitation',
     inboundCapable: true,
-    outboundCapable: false,
+    outboundCapable: true,
     defaultBinding: 'rooms',
     bindingEnvVar: 'EMAIL_PROFILE_ROOMS_BINDING',
     senderEnvVar: 'EMAIL_PROFILE_ROOMS_SENDER',
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_ROOMS',
-    displayNameSuffix: ' Invites',
+    displayNameSuffix: ' Rooms',
   },
   // --- 2 Zoho Aliases (inbound-only aliases of support@ and security@) ---
   feedback: {
@@ -101,20 +102,9 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     displayNameSuffix: ' Moderation',
   },
   // --- 2 ZeptoMail Automated Sender Identities (no Zoho mailbox or alias) ---
-  system: {
-    id: 'system',
-    outboundProfile: 'transactional_default',
-    inboundCapable: false,
-    outboundCapable: true,
-    defaultBinding: 'system',
-    bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
-    senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
-    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
-    displayNameSuffix: '',
-  },
   noreply: {
     id: 'noreply',
-    outboundProfile: 'transactional_system',
+    outboundProfile: 'transactional_default',
     inboundCapable: false,
     outboundCapable: true,
     defaultBinding: 'noreply',
@@ -123,13 +113,24 @@ export const SENDER_IDENTITIES: Readonly<Record<SenderIdentityId, SenderIdentity
     zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_NOREPLY',
     displayNameSuffix: '',
   },
+  system: {
+    id: 'system',
+    outboundProfile: 'transactional_system',
+    inboundCapable: false,
+    outboundCapable: true,
+    defaultBinding: 'system',
+    bindingEnvVar: 'EMAIL_PROFILE_SYSTEM_BINDING',
+    senderEnvVar: 'EMAIL_PROFILE_SYSTEM_SENDER',
+    zeptomailKeyEnvVar: 'ZEPTOMAIL_API_KEY_SYSTEM',
+    displayNameSuffix: '',
+  },
 };
 
 export const PROFILE_TO_IDENTITY: Readonly<Record<DeliveryProfileId, SenderIdentityId>> = {
-  transactional_default: 'system',
-  transactional_security: 'system',
-  transactional_invitation: 'system',
-  transactional_system: 'noreply',
+  transactional_default: 'noreply',
+  transactional_security: 'noreply',
+  transactional_invitation: 'rooms',
+  transactional_system: 'system',
 };
 
 export function isSupportedDeliveryProfile(value: string): value is DeliveryProfileId {
@@ -353,16 +354,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
   }
 
   const profileBindings: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.system!.binding,
-    transactional_security: identities.system!.binding,
-    transactional_invitation: identities.system!.binding,
-    transactional_system: identities.noreply!.binding,
+    transactional_default: identities.noreply!.binding,
+    transactional_security: identities.noreply!.binding,
+    transactional_invitation: identities.rooms!.binding,
+    transactional_system: identities.system!.binding,
   };
   const profileSenders: Record<DeliveryProfileId, string> = {
-    transactional_default: identities.system!.sender,
-    transactional_security: identities.system!.sender,
-    transactional_invitation: identities.system!.sender,
-    transactional_system: identities.noreply!.sender,
+    transactional_default: identities.noreply!.sender,
+    transactional_security: identities.noreply!.sender,
+    transactional_invitation: identities.rooms!.sender,
+    transactional_system: identities.system!.sender,
   };
   const fromName = env.EMAIL_FROM_NAME || 'CoWatch';
   if (fromName.includes('\r') || fromName.includes('\n') || fromName.length > 80) throw new Error('INVALID_CONFIGURATION:EMAIL_FROM_NAME');
@@ -382,7 +383,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EmailServiceCo
     workerBatchSize: boundedInteger(env.EMAIL_WORKER_BATCH_SIZE, 10, 1, 50, 'EMAIL_WORKER_BATCH_SIZE'),
     workerConcurrency: boundedInteger(env.EMAIL_WORKER_CONCURRENCY, 5, 1, 20, 'EMAIL_WORKER_CONCURRENCY'),
     defaultProvider: 'zeptomail',
-    fromAddress: identities.system?.sender || env.EMAIL_FROM_ADDRESS || '',
+    fromAddress: identities.noreply?.sender || env.EMAIL_FROM_ADDRESS || '',
     fromName,
     replyToAddress,
     identities,
