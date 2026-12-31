@@ -286,6 +286,15 @@ CREATE TRIGGER trg_app_auth_events_append_only
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.prevent_auth_events_mutation();
 
+DROP TRIGGER IF EXISTS trg_app_auth_events_no_truncate ON app_auth.auth_events;
+CREATE TRIGGER trg_app_auth_events_no_truncate
+  BEFORE TRUNCATE ON app_auth.auth_events
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION app_auth.prevent_auth_events_mutation();
+-- Note: Triggers block row-level UPDATE/DELETE and statement-level TRUNCATE.
+-- Privileged owner/superuser DDL (DROP TRIGGER / DISABLE TRIGGER) is outside
+-- trigger-level enforcement and must be governed by DB role separation.
+
 -- ── 10. Email Domain Policy Trigger (mirrors live check_user_email_domain) ──
 CREATE OR REPLACE FUNCTION app_auth.check_user_email_domain()
 RETURNS trigger
@@ -443,7 +452,11 @@ BEGIN
   VALUES (NEW.id, 0, 0, 0, clock_timestamp())
   ON CONFLICT (account_id) DO NOTHING;
 
-  PERFORM public.provision_notification_preferences(NEW.id);
+  -- Explicitly guard notification_preferences so existing customized rows are
+  -- never passed to provision_notification_preferences() even if its body changes.
+  IF NOT EXISTS (SELECT 1 FROM public.notification_preferences WHERE user_id = NEW.id) THEN
+    PERFORM public.provision_notification_preferences(NEW.id);
+  END IF;
 
   RETURN NEW;
 END;
@@ -460,21 +473,56 @@ CREATE TRIGGER on_app_auth_user_created
 -- Note: Destructive account/token cleanup and cron scheduling are intentionally
 -- EXCLUDED from Phase 1. They will be introduced separately at cutover.
 
+-- ── 12b. Schema-Shape Guard (rejects incompatible pre-existing app_auth) ────
+DO $$
+DECLARE
+  v_missing text;
+BEGIN
+  SELECT string_agg(req.tbl || '.' || req.col, ', ' ORDER BY req.tbl, req.col)
+  INTO v_missing
+  FROM (VALUES
+    ('users', 'id'), ('users', 'email'), ('users', 'email_verified_at'), ('users', 'disabled_at'),
+    ('user_credentials', 'user_id'), ('user_credentials', 'password_hash'), ('user_credentials', 'password_algo'), ('user_credentials', 'params_version'),
+    ('identities', 'user_id'), ('identities', 'provider'), ('identities', 'provider_user_id'),
+    ('user_sessions', 'id'), ('user_sessions', 'token_hash'), ('user_sessions', 'csrf_token_hash'), ('user_sessions', 'mfa_pending'), ('user_sessions', 'idle_expires_at'), ('user_sessions', 'abs_expires_at'),
+    ('auth_challenges', 'purpose'), ('auth_challenges', 'token_hash'), ('auth_challenges', 'pending_email'), ('auth_challenges', 'challenge_data'),
+    ('user_authenticators', 'kind'), ('user_authenticators', 'credential_id'), ('user_authenticators', 'secret_ciphertext'), ('user_authenticators', 'secret_iv'), ('user_authenticators', 'secret_auth_tag'),
+    ('recovery_codes', 'user_id'), ('recovery_codes', 'batch_id'), ('recovery_codes', 'code_hash'), ('recovery_codes', 'consumed_at'),
+    ('auth_events', 'event_type'), ('auth_events', 'metadata'), ('auth_events', 'created_at')
+  ) AS req(tbl, col)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM information_schema.columns c
+    WHERE c.table_schema = 'app_auth'
+      AND c.table_name = req.tbl
+      AND c.column_name = req.col
+  );
+
+  IF v_missing IS NOT NULL THEN
+    RAISE EXCEPTION 'Incompatible pre-existing app_auth schema; missing required columns: %', v_missing;
+  END IF;
+END;
+$$;
+
 -- ── 13. Idempotent Backfill with Explicit Reconciliation Counters ───────────
 DO $$
 DECLARE
   v_users_source int;
+  v_users_excluded_no_email int;
   v_users_inserted int;
   v_users_skipped int;
   v_creds_source int;
+  v_creds_excluded_no_user int;
   v_creds_inserted int;
   v_creds_skipped int;
   v_ids_source int;
+  v_ids_excluded_no_user int;
   v_ids_inserted int;
   v_ids_skipped int;
   v_id_conflicts int;
 BEGIN
-  SELECT count(*) INTO v_users_source FROM auth.users WHERE email IS NOT NULL;
+  SELECT count(*), count(*) FILTER (WHERE email IS NULL)
+  INTO v_users_source, v_users_excluded_no_email
+  FROM auth.users;
 
   INSERT INTO app_auth.users (
     id, email, email_verified_at, raw_user_meta_data,
@@ -493,9 +541,11 @@ BEGIN
   WHERE u.email IS NOT NULL
   ON CONFLICT (id) DO NOTHING;
   GET DIAGNOSTICS v_users_inserted = ROW_COUNT;
-  v_users_skipped := v_users_source - v_users_inserted;
+  v_users_skipped := (v_users_source - v_users_excluded_no_email) - v_users_inserted;
 
-  SELECT count(*) INTO v_creds_source
+  SELECT count(*),
+         count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM app_auth.users au WHERE au.id = u.id))
+  INTO v_creds_source, v_creds_excluded_no_user
   FROM auth.users u
   WHERE NULLIF(u.encrypted_password, '') IS NOT NULL;
 
@@ -514,9 +564,11 @@ BEGIN
   WHERE NULLIF(u.encrypted_password, '') IS NOT NULL
   ON CONFLICT (user_id) DO NOTHING;
   GET DIAGNOSTICS v_creds_inserted = ROW_COUNT;
-  v_creds_skipped := v_creds_source - v_creds_inserted;
+  v_creds_skipped := (v_creds_source - v_creds_excluded_no_user) - v_creds_inserted;
 
-  SELECT count(*) INTO v_ids_source
+  SELECT count(*),
+         count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM app_auth.users au WHERE au.id = i.user_id))
+  INTO v_ids_source, v_ids_excluded_no_user
   FROM auth.identities i
   WHERE i.provider IN ('email', 'google');
 
@@ -550,10 +602,10 @@ BEGIN
   WHERE i.provider IN ('email', 'google')
   ON CONFLICT DO NOTHING;
   GET DIAGNOSTICS v_ids_inserted = ROW_COUNT;
-  v_ids_skipped := v_ids_source - v_ids_inserted;
+  v_ids_skipped := (v_ids_source - v_ids_excluded_no_user) - v_ids_inserted;
 
-  RAISE NOTICE 'RECONCILE users: source=%, inserted=%, skipped=%', v_users_source, v_users_inserted, v_users_skipped;
-  RAISE NOTICE 'RECONCILE credentials: source=%, inserted=%, skipped=%', v_creds_source, v_creds_inserted, v_creds_skipped;
-  RAISE NOTICE 'RECONCILE identities: source=%, inserted=%, skipped=%, conflicts=%', v_ids_source, v_ids_inserted, v_ids_skipped, v_id_conflicts;
+  RAISE NOTICE 'RECONCILE users: source=%, excluded_no_email=%, inserted=%, skipped=%', v_users_source, v_users_excluded_no_email, v_users_inserted, v_users_skipped;
+  RAISE NOTICE 'RECONCILE credentials: source=%, excluded_no_user=%, inserted=%, skipped=%', v_creds_source, v_creds_excluded_no_user, v_creds_inserted, v_creds_skipped;
+  RAISE NOTICE 'RECONCILE identities: source=%, excluded_no_user=%, inserted=%, skipped=%, conflicts=%', v_ids_source, v_ids_excluded_no_user, v_ids_inserted, v_ids_skipped, v_id_conflicts;
 END;
 $$;

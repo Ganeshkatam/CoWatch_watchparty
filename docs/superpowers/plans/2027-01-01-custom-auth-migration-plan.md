@@ -42,10 +42,12 @@ All tables live in non-exposed schema `app_auth` (`REVOKE ALL` from `PUBLIC`, `a
 | `app_auth.auth_events` | Append-only security event history (`BEFORE UPDATE OR DELETE` trigger blocks mutation; nullable `user_id` with **no** FK so history survives account deletion) |
 
 ### Triggers & Functions (all `SECURITY DEFINER`, explicit `search_path`, explicit `REVOKE ALL ... FROM PUBLIC, anon, authenticated`)
-- `app_auth.prevent_auth_events_mutation()` — blocks `UPDATE`/`DELETE` on `app_auth.auth_events`.
+- `app_auth.prevent_auth_events_mutation()` — blocks row-level `UPDATE`/`DELETE` and statement-level `TRUNCATE` on `app_auth.auth_events`. *(Scope note: triggers do not prevent privileged owner/superuser DDL such as `DROP TRIGGER` or `DISABLE TRIGGER`; that boundary is governed by database role separation.)*
 - `app_auth.check_user_email_domain()` — mirrors live `public.check_user_email_domain()` (9 approved domains; normalizes `email`).
 - `app_auth.touch_updated_at()` — maintains `updated_at` across `users`, `user_credentials`, `identities`, `user_authenticators`.
-- `app_auth.handle_new_user()` — mirrors live `public.handle_new_user()` provisioning (`profiles`, `account_room_limits`, `account_room_usage`, `notification_preferences`) using **`ON CONFLICT DO NOTHING` everywhere** so existing customer data can never be overwritten even on partial profiles.
+- `app_auth.handle_new_user()` — mirrors live `public.handle_new_user()` provisioning (`profiles`, `account_room_limits`, `account_room_usage`, `notification_preferences`) using **`ON CONFLICT DO NOTHING` everywhere** and an explicit `IF NOT EXISTS` guard around `public.provision_notification_preferences(NEW.id)` so existing customized rows are never modified or even passed to that function.
+- **Schema-shape guard:** Post-DDL `DO` block validates all 8 tables and required columns exist so `CREATE TABLE IF NOT EXISTS` cannot silently accept an incompatible pre-existing `app_auth` schema.
+- **Explicit reconciliation counters:** Backfill logs `source`, `excluded_no_email` / `excluded_no_user`, `inserted`, `skipped`, and `conflicts` (`RAISE EXCEPTION` on conflicting identity mappings).
 - *Destructive cleanup and cron scheduling are intentionally excluded from Phase 1* (deferred to cutover).
 - *PostgreSQL default-privilege note:* Per-schema `ALTER DEFAULT PRIVILEGES ... REVOKE ALL ON FUNCTIONS` cannot cancel PostgreSQL's built-in global `EXECUTE TO PUBLIC` default on newly created functions; every `app_auth` function therefore explicitly runs `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated;` and post-migration assertions verify `leaked_fn_grants = 0`.
 
