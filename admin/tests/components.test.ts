@@ -14,7 +14,7 @@ import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirm
 import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate, JsonDiffViewer, computeJsonDiff } from "../src/components/operational/operational.tsx";
 import { Breadcrumbs, PageHeader, TopNavigation, CommandPalette } from "../src/components/navigation/navigation.tsx";
 import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
-import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "../src/lib/permissions.ts";
+import { buildAdminNavEntries, buildSearchDestinations, evaluatePasswordRules, formatRoleLabel } from "../src/lib/permissions.ts";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -563,6 +563,15 @@ test("CopyButton, KeyboardShortcutHint, FilterChip, RelativeTime, JsonDiffViewer
   );
   assert.match(cmdHtml, /role="listbox"/);
   assert.match(cmdHtml, /is-selected/);
+});
+
+/* 10. ResetPasswordPage Rules */
+test("evaluatePasswordRules checks length, number, uppercase, and special character", () => {
+  assert.equal(evaluatePasswordRules("short").allValid, false);
+  assert.equal(evaluatePasswordRules("lowercase1!").hasUppercase, false);
+  assert.equal(evaluatePasswordRules("NoNumber!").hasNumber, false);
+  assert.equal(evaluatePasswordRules("NoSpecial1").hasSpecial, false);
+  assert.equal(evaluatePasswordRules("StrongPass1!").allValid, true);
 });
 
 console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);

@@ -8,11 +8,14 @@ interface AuthContextValue {
   principal: AdminPrincipal | null;
   authError: string | null;
   isDenied: boolean;
+  isRecovery: boolean;
   configured: boolean;
   hasPermission: (perm: AdminPermission) => boolean;
   refreshPrincipal: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<string | null>;
   requestPasswordReset: (email: string) => Promise<string | null>;
+  updatePassword: (newPassword: string) => Promise<string | null>;
+  clearRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -23,6 +26,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [principal, setPrincipal] = useState<AdminPrincipal | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isDenied, setIsDenied] = useState(false);
+  const [isRecovery, setIsRecovery] = useState(
+    () => typeof window !== "undefined" && window.location.pathname === "/reset-password",
+  );
 
   const loadPrincipal = useCallback(async () => {
     if (!adminAuth) {
@@ -67,7 +73,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     void loadPrincipal();
     if (!adminAuth) return;
-    const { data } = adminAuth.onAuthStateChange((_event, session) => {
+    const { data } = adminAuth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsRecovery(true);
+        setLoading(false);
+        return;
+      }
       if (!session) {
         setPrincipal(null);
         setIsDenied(false);
@@ -100,11 +111,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const trimmed = email.trim();
     if (!trimmed) return "Enter your administrator email address.";
     const redirectTo =
-      typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
     const { error } = await adminAuth.resetPasswordForEmail(trimmed, { redirectTo });
     if (error) return error.message;
     return null;
   };
+
+  const updatePassword = async (newPassword: string): Promise<string | null> => {
+    if (!adminAuth) return "Authentication environment variables are not configured.";
+    const { error } = await adminAuth.updateUser({ password: newPassword });
+    if (error) return error.message;
+    return null;
+  };
+
+  const clearRecovery = useCallback(() => setIsRecovery(false), []);
 
   const signOut = async (): Promise<void> => {
     if (adminAuth) {
@@ -126,11 +146,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         principal,
         authError,
         isDenied,
+        isRecovery,
         configured: isSupabaseConfigured,
         hasPermission,
         refreshPrincipal: loadPrincipal,
         signIn,
         requestPasswordReset,
+        updatePassword,
+        clearRecovery,
         signOut,
       }}
     >

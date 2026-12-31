@@ -422,6 +422,92 @@
   }
 }
 
+/* ── Set a New Password (AUTH-003) ───────────────────────────────────────── */
+.cw-reset-shell {
+  min-height: 100vh;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  gap: var(--space-5);
+  position: relative;
+}
+
+.cw-reset-logo {
+  display: flex;
+  justify-content: center;
+}
+
+.cw-reset-card-wrap {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.cw-reset-emblem {
+  margin-bottom: -30px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+}
+
+.cw-reset-card {
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 44px clamp(20px, 4vw, 36px) clamp(24px, 3vw, 32px);
+  box-shadow: var(--shadow-popover);
+}
+
+.cw-reset-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(24px, 2.4vw, 28px);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-heading);
+}
+
+.cw-reset-subtitle {
+  margin: var(--space-2) 0 var(--space-6);
+  text-align: center;
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+}
+
+.cw-pw-rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.cw-pw-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  transition: color var(--transition-fast);
+}
+
+.cw-pw-rule.is-met {
+  color: var(--status-success-fg);
+}
+
+@media (max-width: 480px) {
+  .cw-pw-rules {
+    grid-template-columns: 1fr;
+  }
+}
+
 .cw-mobile-menu-btn {
   display: none;
 }

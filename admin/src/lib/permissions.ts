@@ -94,3 +94,25 @@ export function buildSearchDestinations(granted: readonly AdminPermission[]): Ro
   }
   return flat;
 }
+
+export interface PasswordRuleResult {
+  minLength: boolean;
+  hasNumber: boolean;
+  hasUppercase: boolean;
+  hasSpecial: boolean;
+  allValid: boolean;
+}
+
+export function evaluatePasswordRules(password: string): PasswordRuleResult {
+  const minLength = password.length >= 8;
+  const hasNumber = /\d/.test(password);
+  const hasUppercase = /[A-Z]/.test(password);
+  const hasSpecial = /[^A-Za-z0-9]/.test(password);
+  return {
+    minLength,
+    hasNumber,
+    hasUppercase,
+    hasSpecial,
+    allValid: minLength && hasNumber && hasUppercase && hasSpecial,
+  };
+}

@@ -12,6 +12,7 @@ import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -134,7 +135,7 @@ const Protected: React.FC<{ perm: AdminPermission; label: string; children: Reac
 };
 
 const AdminAppContent: React.FC = () => {
-  const { loading, principal, isDenied, authError, signOut } = useAuth();
+  const { loading, principal, isDenied, isRecovery, authError, signOut } = useAuth();
   const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -172,6 +173,10 @@ const AdminAppContent: React.FC = () => {
     );
   }
 
+  if (isRecovery || location.pathname === "/reset-password") {
+    return <ResetPasswordPage />;
+  }
+
   if (isDenied) {
     return (
       <div className="cw-auth-screen">
@@ -192,6 +197,7 @@ const AdminAppContent: React.FC = () => {
     return (
       <Routes>
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     );
