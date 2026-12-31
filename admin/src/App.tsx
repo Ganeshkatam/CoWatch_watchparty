@@ -11,6 +11,7 @@ import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./co
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -188,7 +189,12 @@ const AdminAppContent: React.FC = () => {
   }
 
   if (!principal) {
-    return <LoginPage />;
+    return (
+      <Routes>
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+    );
   }
 
   const environmentLabel = import.meta.env.MODE === "production" ? "PROD" : "DEV";

@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Lock, LogIn, Mail, Monitor, Moon, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl } from "../components/ui/index";
 import { Checkbox, FormError, FormField, PasswordInput, TextInput } from "../components/forms";
-import { Alert, Modal } from "../components/feedback";
+import { Alert } from "../components/feedback";
 
 const REMEMBER_EMAIL_KEY = "cowatch-admin-remember-email";
 
 export const LoginPage: React.FC = () => {
-  const { signIn, requestPasswordReset, configured, authError } = useAuth();
+  const { signIn, configured, authError } = useAuth();
   const { preference, setPreference } = useTheme();
+  const navigate = useNavigate();
   const heroRef = useRef<HTMLElement>(null);
   const formWrapRef = useRef<HTMLElement>(null);
 
@@ -21,12 +23,6 @@ export const LoginPage: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
-  const [resetSubmitting, setResetSubmitting] = useState(false);
-  const [resetError, setResetError] = useState<string | null>(null);
-  const [resetSent, setResetSent] = useState(false);
 
   useStaggerChildren(heroRef, ":scope > *", { y: 12, duration: 0.34, stagger: 0.055 });
   useStaggerChildren(formWrapRef, ":scope > *", { y: 10, duration: 0.3, stagger: 0.05 });
@@ -67,25 +63,6 @@ export const LoginPage: React.FC = () => {
     const err = await signIn(trimmedEmail, password);
     setSubmitting(false);
     if (err) setError(err);
-  };
-
-  const handleResetSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setResetError(null);
-    setResetSent(false);
-    const trimmed = resetEmail.trim();
-    if (!trimmed) {
-      setResetError("Enter your administrator email address.");
-      return;
-    }
-    setResetSubmitting(true);
-    const err = await requestPasswordReset(trimmed);
-    setResetSubmitting(false);
-    if (err) {
-      setResetError(err);
-    } else {
-      setResetSent(true);
-    }
   };
 
   return (
@@ -219,12 +196,7 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               className="cw-link-btn"
-              onClick={() => {
-                setResetEmail(email.trim());
-                setResetError(null);
-                setResetSent(false);
-                setResetOpen(true);
-              }}
+              onClick={() => navigate("/forgot-password")}
             >
               Forgot password?
             </button>
@@ -243,56 +215,6 @@ export const LoginPage: React.FC = () => {
           </Button>
         </form>
       </section>
-
-      <Modal
-        open={resetOpen}
-        title="Reset Administrator Password"
-        onClose={() => setResetOpen(false)}
-        maxWidth={420}
-      >
-        {resetSent ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-            <Alert tone="success" title="Reset link requested">
-              If an administrator account exists for <span className="cw-mono">{resetEmail.trim()}</span>, a
-              password reset link has been sent.
-            </Alert>
-            <Button variant="primary" onClick={() => setResetOpen(false)}>
-              Back to Sign In
-            </Button>
-          </div>
-        ) : (
-          <form
-            onSubmit={(e) => void handleResetSubmit(e)}
-            style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
-            noValidate
-          >
-            <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "var(--text-base)" }}>
-              Enter your administrator email address to receive a password reset link.
-            </p>
-            <FormError message={resetError} />
-            <FormField label="Email address" htmlFor="reset-admin-email" required>
-              <TextInput
-                id="reset-admin-email"
-                type="email"
-                autoComplete="email"
-                leadingIcon={<Mail size={15} />}
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="Enter your admin email"
-                disabled={!configured || resetSubmitting}
-              />
-            </FormField>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-              <Button onClick={() => setResetOpen(false)} disabled={resetSubmitting}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={resetSubmitting} disabled={!configured}>
-                Send Reset Link
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
     </div>
   );
 };
