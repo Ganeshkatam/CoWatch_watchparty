@@ -4,10 +4,10 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
 import { useTheme, type ThemePreference } from "./theme/ThemeContext";
 import { AdminApplicationShell } from "./layouts";
-import { AdminProfileMenu, Breadcrumbs, NotificationMenu, PageHeader } from "./components/navigation";
+import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
 import { Button, SegmentedControl } from "./components/ui/index";
-import { EmptyState, DataSummary, SearchInput, StatusBadge } from "./components/data-display";
-import { Alert, ConfirmationDialog, LoadingIndicator, Modal, ToastProvider } from "./components/feedback";
+import { EmptyState, DataSummary, StatusBadge } from "./components/data-display";
+import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./components/feedback";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
@@ -138,7 +138,6 @@ const AdminAppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [logoutOpen, setLogoutOpen] = useState(false);
 
   const navEntries = useMemo(
@@ -149,11 +148,6 @@ const AdminAppContent: React.FC = () => {
     () => (principal ? buildSearchDestinations(principal.permissions) : []),
     [principal],
   );
-  const filteredDestinations = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return searchDestinations;
-    return searchDestinations.filter((d) => d.label.toLowerCase().includes(q) || d.to.toLowerCase().includes(q));
-  }, [searchDestinations, searchQuery]);
 
   useEffect(() => {
     if (!principal) return;
@@ -244,47 +238,16 @@ const AdminAppContent: React.FC = () => {
         </Routes>
       </AdminApplicationShell>
 
-      <Modal
+      <CommandPalette
         open={searchOpen}
-        title="Quick Navigation"
-        onClose={() => {
-          setSearchOpen(false);
-          setSearchQuery("");
-        }}
-        maxWidth={460}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-          <SearchInput
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder="Jump to a section..."
-            ariaLabel="Jump to admin section"
-          />
-          {filteredDestinations.length === 0 ? (
-            <EmptyState title="No matching destinations" />
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {filteredDestinations.map((dest) => (
-                <button
-                  key={dest.id}
-                  type="button"
-                  className="cw-menu-item"
-                  onClick={() => {
-                    navigate(dest.to);
-                    setSearchOpen(false);
-                    setSearchQuery("");
-                  }}
-                >
-                  <span>{dest.label}</span>
-                  <span className="cw-mono" style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>
-                    {dest.to}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </Modal>
+        onClose={() => setSearchOpen(false)}
+        items={searchDestinations.map((dest) => ({
+          id: dest.id,
+          label: dest.label,
+          hint: dest.to,
+          onSelect: () => navigate(dest.to),
+        }))}
+      />
 
       <ConfirmationDialog
         open={logoutOpen}

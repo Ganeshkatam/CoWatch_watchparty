@@ -1,7 +1,10 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Bell, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Moon, Search, Settings, Sun, Monitor } from "lucide-react";
-import { Dropdown, IconButton } from "../ui/controls";
+import { useEnterAnimation } from "../../theme/motion";
+import { Dropdown, IconButton, KeyboardShortcutHint } from "../ui/controls";
+import { EmptyState, SearchInput } from "../data-display/dataDisplay";
+import { Modal } from "../feedback/feedback";
 import { Avatar } from "../data-display/dataDisplay";
 import { HealthIndicator, type HealthState } from "../operational/operational";
 import type { ThemePreference } from "../../theme/ThemeContext";
@@ -357,10 +360,113 @@ export const Breadcrumbs: React.FC<{
 
 export const PageContainer: React.FC<{
   narrow?: boolean;
+  transitionKey?: string;
   children: React.ReactNode;
-}> = ({ narrow = false, children }) => (
-  <main className={`cw-main${narrow ? " cw-main-narrow" : ""}`}>{children}</main>
-);
+}> = ({ narrow = false, transitionKey, children }) => {
+  const ref = useRef<HTMLElement>(null);
+  useEnterAnimation(ref, { y: 8, duration: 0.22, key: transitionKey });
+  return (
+    <main ref={ref} className={`cw-main${narrow ? " cw-main-narrow" : ""}`}>
+      {children}
+    </main>
+  );
+};
+
+/* ── CommandPalette (Ctrl/Cmd+K, Arrow Up/Down/Enter/Esc) ───────────────── */
+export interface CommandItem {
+  id: string;
+  label: string;
+  hint?: string;
+  onSelect: () => void;
+}
+
+export const CommandPalette: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  items: CommandItem[];
+  placeholder?: string;
+}> = ({ open, onClose, items, placeholder = "Jump to a section..." }) => {
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (i) => i.label.toLowerCase().includes(q) || (i.hint ?? "").toLowerCase().includes(q),
+    );
+  }, [items, query]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActiveIndex(0);
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (activeIndex >= filtered.length) setActiveIndex(0);
+  }, [filtered.length, activeIndex]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (filtered.length > 0) setActiveIndex((i) => (i + 1) % filtered.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (filtered.length > 0) setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const target = filtered[activeIndex];
+      if (target) {
+        target.onSelect();
+        onClose();
+      }
+    }
+  };
+
+  return (
+    <Modal open={open} title="Quick Navigation" onClose={onClose} maxWidth={480}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }} onKeyDown={handleKeyDown}>
+        <SearchInput
+          inputRef={inputRef}
+          value={query}
+          onChange={(v) => {
+            setQuery(v);
+            setActiveIndex(0);
+          }}
+          placeholder={placeholder}
+          ariaLabel="Quick navigation search"
+        />
+        {filtered.length === 0 ? (
+          <EmptyState title="No matching destinations" />
+        ) : (
+          <div className="cw-cmd-list" role="listbox" aria-label="Destinations">
+            {filtered.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={idx === activeIndex}
+                className={`cw-cmd-item${idx === activeIndex ? " is-selected" : ""}`}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => {
+                  item.onSelect();
+                  onClose();
+                }}
+              >
+                <span>{item.label}</span>
+                {item.hint && <KeyboardShortcutHint keys={item.hint} />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+};
 
 export const PageHeader: React.FC<{
   title: string;

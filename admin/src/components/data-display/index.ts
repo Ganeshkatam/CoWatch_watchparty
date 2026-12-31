@@ -11,6 +11,9 @@ export {
   MetricCard,
   ChartContainer,
   DataSummary,
+  FilterChip,
+  RelativeTime,
+  formatRelativeTime,
 } from "./dataDisplay";
 export type {
   BadgeTone,

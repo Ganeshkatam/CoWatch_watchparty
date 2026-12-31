@@ -8,6 +8,8 @@ export {
   Tooltip,
   Pagination,
   DateRangePicker,
+  CopyButton,
+  KeyboardShortcutHint,
 } from "./controls";
 export type {
   ButtonVariant,

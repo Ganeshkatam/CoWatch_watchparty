@@ -4,7 +4,9 @@ This document defines the isolated, zero-dependency reusable component foundatio
 
 ## 1. Isolation & Dependency Rules
 
-- **100% scoped to `admin/`:** Zero imports from customer `src/`, zero shared frontend workspace packages, zero new runtime dependencies (`react`, `react-dom`, `react-router-dom`, `lucide-react` only).
+- **100% scoped to `admin/`:** Zero imports from customer `src/`, zero shared frontend workspace packages; minimal runtime dependencies only (`react`, `react-dom`, `react-router-dom`, `lucide-react`, `gsap`).
+- **GSAP micro-animations (`admin/src/theme/motion.ts`):** All UI motion uses `gsap` with deterministic `gsap.context()` cleanup and `prefers-reduced-motion: reduce` support (`useEnterAnimation`, `useStaggerChildren`, `useOverlayAnimation`, `useCountUp`).
+- **Additional reusable primitives:** `CopyButton`, `KeyboardShortcutHint`, `FilterChip`, `RelativeTime`, `JsonDiffViewer` (`computeJsonDiff`), and keyboard-navigable `CommandPalette`.
 - **Zero hardcoded theme colours:** Every component consumes semantic CSS variables from `admin/src/theme/tokens.css` via `.cw-*` classes in `admin/src/theme/components.css`.
 - **No direct Supabase / API access in UI components:** Reusable components accept typed data and callbacks only. Backend authorization remains strictly enforced in Express (`server/utils/adminAuth.ts`); `<PermissionGate>` is presentation-only.
 - **No native dialogs:** `window.alert`, `window.confirm`, and `window.prompt` are forbidden (enforced by automated static scan in `admin/tests/components.test.ts`).

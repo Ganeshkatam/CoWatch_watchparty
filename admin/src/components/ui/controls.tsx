@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { useOverlayAnimation } from "../../theme/motion";
 
 /* ── Button ──────────────────────────────────────────────────────────────── */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-subtle";
@@ -145,7 +146,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
     onOpenChange?.(next);
   };
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const id = useId();
+  useOverlayAnimation(popRef, open, "popover");
 
   useEffect(() => {
     if (!open) return;
@@ -168,11 +171,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
       {trigger({ open, toggle: () => setOpen(!open), id })}
       {open &&
         (children ? (
-          <div className={`cw-menu-popover cw-menu-align-${align}`} role="menu" aria-label={ariaLabel}>
+          <div ref={popRef} className={`cw-menu-popover cw-menu-align-${align}`} role="menu" aria-label={ariaLabel}>
             {children(() => setOpen(false))}
           </div>
         ) : (
-          <Menu items={items ?? []} align={align} ariaLabel={ariaLabel} onClose={() => setOpen(false)} />
+          <div ref={popRef}>
+            <Menu items={items ?? []} align={align} ariaLabel={ariaLabel} onClose={() => setOpen(false)} />
+          </div>
         ))}
     </div>
   );
@@ -400,3 +405,37 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 );
 
 export { ChevronDown };
+
+/* ── CopyButton ──────────────────────────────────────────────────────────── */
+export const CopyButton: React.FC<{ value: string; label?: string; size?: ControlSize }> = ({
+  value,
+  label = "Copy value",
+  size = "sm",
+}) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard unavailable (non-HTTPS or permission denied).
+    }
+  };
+
+  return (
+    <IconButton
+      size={size}
+      label={copied ? "Copied" : label}
+      onClick={() => void handleCopy()}
+    >
+      {copied ? <Check size={13} /> : <Copy size={13} />}
+    </IconButton>
+  );
+};
+
+/* ── KeyboardShortcutHint ────────────────────────────────────────────────── */
+export const KeyboardShortcutHint: React.FC<{ keys: string }> = ({ keys }) => (
+  <kbd className="cw-kbd">{keys}</kbd>
+);

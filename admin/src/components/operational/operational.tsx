@@ -170,3 +170,78 @@ export const PermissionGate: React.FC<PermissionGateProps> = ({
   if (!grantedPermissions.includes(permission)) return <>{fallback}</>;
   return <>{children}</>;
 };
+
+/* ── JsonDiffViewer (Immutable Audit Log Diffs — AUD-003) ───────────────── */
+export interface JsonDiffEntry {
+  key: string;
+  before: string;
+  after: string;
+  status: "unchanged" | "changed" | "added" | "removed";
+}
+
+function serializeDiffValue(val: unknown): string {
+  if (val === undefined) return "—";
+  if (val === null) return "null";
+  if (typeof val === "object") return JSON.stringify(val);
+  return String(val);
+}
+
+export function computeJsonDiff(
+  before: Record<string, unknown> | null | undefined,
+  after: Record<string, unknown> | null | undefined,
+): JsonDiffEntry[] {
+  const b = before ?? {};
+  const a = after ?? {};
+  const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)])).sort();
+  return keys.map((key) => {
+    const hasB = Object.prototype.hasOwnProperty.call(b, key);
+    const hasA = Object.prototype.hasOwnProperty.call(a, key);
+    const beforeStr = hasB ? serializeDiffValue(b[key]) : "—";
+    const afterStr = hasA ? serializeDiffValue(a[key]) : "—";
+    const status: JsonDiffEntry["status"] =
+      hasB && !hasA
+        ? "removed"
+        : !hasB && hasA
+          ? "added"
+          : beforeStr !== afterStr
+            ? "changed"
+            : "unchanged";
+    return { key, before: beforeStr, after: afterStr, status };
+  });
+}
+
+export const JsonDiffViewer: React.FC<{
+  before: Record<string, unknown> | null | undefined;
+  after: Record<string, unknown> | null | undefined;
+}> = ({ before, after }) => {
+  const rows = computeJsonDiff(before, after);
+  if (rows.length === 0) {
+    return <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>No state snapshot recorded.</div>;
+  }
+  return (
+    <div className="cw-diff" role="table" aria-label="State diff">
+      <div className="cw-diff-row cw-diff-head" role="row">
+        <span role="columnheader">Field</span>
+        <span role="columnheader">Before</span>
+        <span role="columnheader">After</span>
+      </div>
+      {rows.map((row) => (
+        <div
+          key={row.key}
+          role="row"
+          className={`cw-diff-row${row.status === "unchanged" ? "" : ` is-${row.status}`}`}
+        >
+          <span role="cell" style={{ color: "var(--text-heading)", fontWeight: "var(--weight-semibold)" }}>
+            {row.key}
+          </span>
+          <span role="cell" style={{ color: "var(--text-secondary)" }}>
+            {row.before}
+          </span>
+          <span role="cell" style={{ color: "var(--text-primary)" }}>
+            {row.after}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};

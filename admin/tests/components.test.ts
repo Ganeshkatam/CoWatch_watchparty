@@ -6,12 +6,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 
 import { resolveTheme, isThemePreference } from "../src/theme/ThemeContext.tsx";
-import { Button, IconButton, Tabs, SegmentedControl, Pagination, DateRangePicker } from "../src/components/ui/controls.tsx";
+import { prefersReducedMotion } from "../src/theme/motion.ts";
+import { Button, IconButton, Tabs, SegmentedControl, Pagination, DateRangePicker, CopyButton, KeyboardShortcutHint } from "../src/components/ui/controls.tsx";
 import { FormField, FormError, TextInput, PasswordInput, Select, MultiSelect, Checkbox, RadioGroup, Switch } from "../src/components/forms/forms.tsx";
-import { StatusBadge, inferStatusTone, Avatar, getInitials, DataTable, EmptyState, MetricCard, DataSummary } from "../src/components/data-display/dataDisplay.tsx";
+import { StatusBadge, inferStatusTone, Avatar, getInitials, DataTable, EmptyState, MetricCard, DataSummary, FilterChip, RelativeTime, formatRelativeTime } from "../src/components/data-display/dataDisplay.tsx";
 import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirmationInput, ConfirmationDialog, Modal, Drawer } from "../src/components/feedback/feedback.tsx";
-import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate } from "../src/components/operational/operational.tsx";
-import { Breadcrumbs, PageHeader, TopNavigation } from "../src/components/navigation/navigation.tsx";
+import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate, JsonDiffViewer, computeJsonDiff } from "../src/components/operational/operational.tsx";
+import { Breadcrumbs, PageHeader, TopNavigation, CommandPalette } from "../src/components/navigation/navigation.tsx";
 import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "../src/lib/permissions.ts";
 
@@ -517,6 +518,50 @@ test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted
 test("legacy styles.css contains zero violet/purple hardcoded colours", () => {
   const legacyCss = fs.readFileSync(path.resolve("admin/src/styles.css"), "utf8");
   assert.doesNotMatch(legacyCss, /#6c63ff|#7c6cff|#7d75ff|#5a4be7|rgba\(108,\s*99,\s*255/i);
+});
+
+/* 9. GSAP Motion Utility & New Reusable Components */
+test("prefersReducedMotion defaults safely under SSR/Node", () => {
+  assert.equal(prefersReducedMotion(), true);
+});
+
+test("CopyButton, KeyboardShortcutHint, FilterChip, RelativeTime, JsonDiffViewer, and CommandPalette work cleanly", () => {
+  assert.match(renderToStaticMarkup(React.createElement(CopyButton, { value: "abc", label: "Copy ID" })), /aria-label="Copy ID"/);
+  assert.match(renderToStaticMarkup(React.createElement(KeyboardShortcutHint, { keys: "Ctrl K" })), /Ctrl K/);
+  assert.match(
+    renderToStaticMarkup(React.createElement(FilterChip, { label: "Status", value: "active", onRemove: () => {} })),
+    /Remove Status filter/,
+  );
+
+  const now = Date.parse("2027-01-01T00:00:00Z");
+  assert.equal(formatRelativeTime("2026-12-31T23:55:00Z", now), "5m ago");
+  assert.equal(formatRelativeTime("2026-12-31T22:00:00Z", now), "2h ago");
+  assert.equal(formatRelativeTime("invalid-date", now), "—");
+  assert.match(renderToStaticMarkup(React.createElement(RelativeTime, { value: "2026-12-31T23:55:00Z" })), /<time/);
+
+  const diff = computeJsonDiff(
+    { role: "moderator", notes: "old", removedKey: 1 },
+    { role: "admin", notes: "old", addedKey: true },
+  );
+  assert.equal(diff.find((d) => d.key === "role")?.status, "changed");
+  assert.equal(diff.find((d) => d.key === "notes")?.status, "unchanged");
+  assert.equal(diff.find((d) => d.key === "removedKey")?.status, "removed");
+  assert.equal(diff.find((d) => d.key === "addedKey")?.status, "added");
+
+  const diffHtml = renderToStaticMarkup(
+    React.createElement(JsonDiffViewer, { before: { role: "moderator" }, after: { role: "admin" } }),
+  );
+  assert.match(diffHtml, /is-changed/);
+
+  const cmdHtml = renderToStaticMarkup(
+    React.createElement(CommandPalette, {
+      open: true,
+      onClose: () => {},
+      items: [{ id: "users", label: "Users", hint: "/users", onSelect: () => {} }],
+    }),
+  );
+  assert.match(cmdHtml, /role="listbox"/);
+  assert.match(cmdHtml, /is-selected/);
 });
 
 console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);

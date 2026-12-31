@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { useOverlayAnimation } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
 
 /* ── Modal ───────────────────────────────────────────────────────────────── */
@@ -21,6 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
+  useOverlayAnimation(modalRef, open, "modal");
 
   useEffect(() => {
     if (!open) return;
@@ -77,6 +79,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   children,
 }) => {
   const drawerRef = useRef<HTMLElement>(null);
+  useOverlayAnimation(drawerRef, open, "drawer");
 
   useEffect(() => {
     if (!open) return;
@@ -295,6 +298,26 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
+const ToastCard: React.FC<{ item: ToastItem; onDismiss: (id: string) => void }> = ({
+  item,
+  onDismiss,
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useOverlayAnimation(ref, true, "toast");
+  return (
+    <div
+      ref={ref}
+      className={`cw-toast cw-toast-${item.tone}`}
+      role={item.tone === "danger" ? "alert" : "status"}
+    >
+      <span>{item.message}</span>
+      <IconButton size="sm" label="Dismiss notification" onClick={() => onDismiss(item.id)}>
+        <X size={14} />
+      </IconButton>
+    </div>
+  );
+};
+
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<ToastItem[]>([]);
 
@@ -318,16 +341,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <div className="cw-toast-stack" aria-live="polite">
         {items.map((t) => (
-          <div
-            key={t.id}
-            className={`cw-toast cw-toast-${t.tone}`}
-            role={t.tone === "danger" ? "alert" : "status"}
-          >
-            <span>{t.message}</span>
-            <IconButton size="sm" label="Dismiss notification" onClick={() => dismiss(t.id)}>
-              <X size={14} />
-            </IconButton>
-          </div>
+          <ToastCard key={t.id} item={t} onDismiss={dismiss} />
         ))}
       </div>
     </ToastContext.Provider>

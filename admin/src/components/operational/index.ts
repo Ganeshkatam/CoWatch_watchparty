@@ -5,6 +5,8 @@ export {
   AuditEvent,
   ReportSummary,
   PermissionGate,
+  JsonDiffViewer,
+  computeJsonDiff,
 } from "./operational";
 export type {
   HealthState,
@@ -13,4 +15,5 @@ export type {
   AuditEventProps,
   ReportSummaryProps,
   PermissionGateProps,
+  JsonDiffEntry,
 } from "./operational";

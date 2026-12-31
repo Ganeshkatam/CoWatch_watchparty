@@ -104,7 +104,7 @@ export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
         </div>
       </Drawer>
 
-      <PageContainer narrow={narrow}>{children}</PageContainer>
+      <PageContainer narrow={narrow} transitionKey={activePath}>{children}</PageContainer>
     </div>
   );
 };

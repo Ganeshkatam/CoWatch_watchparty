@@ -1,5 +1,6 @@
 import React from "react";
 import { Inbox, Search, X } from "lucide-react";
+import { useCountUp } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
 import { Skeleton } from "../feedback/feedback";
 
@@ -271,15 +272,18 @@ export interface MetricCardProps {
   loading?: boolean;
 }
 
-export const MetricCard: React.FC<MetricCardProps> = ({ label, value, meta, loading }) => (
-  <div className="cw-metric">
-    <div className="cw-metric-label">{label}</div>
-    <div className="cw-metric-value">
-      {loading ? <Skeleton height={26} width={72} /> : value}
+export const MetricCard: React.FC<MetricCardProps> = ({ label, value, meta, loading }) => {
+  const animatedValue = useCountUp(value);
+  return (
+    <div className="cw-metric">
+      <div className="cw-metric-label">{label}</div>
+      <div className="cw-metric-value">
+        {loading ? <Skeleton height={26} width={72} /> : animatedValue}
+      </div>
+      {meta && <div className="cw-metric-meta">{meta}</div>}
     </div>
-    {meta && <div className="cw-metric-meta">{meta}</div>}
-  </div>
-);
+  );
+};
 
 export const ChartContainer: React.FC<{
   title: string;
@@ -314,3 +318,44 @@ export const DataSummary: React.FC<{ items: DataSummaryItem[] }> = ({ items }) =
     ))}
   </dl>
 );
+
+/* ── FilterChip ──────────────────────────────────────────────────────────── */
+export const FilterChip: React.FC<{ label: string; value: string; onRemove: () => void }> = ({
+  label,
+  value,
+  onRemove,
+}) => (
+  <span className="cw-chip">
+    <span>
+      {label}: <strong>{value}</strong>
+    </span>
+    <IconButton size="sm" label={`Remove ${label} filter`} onClick={onRemove} style={{ width: 18, height: 18 }}>
+      <X size={11} />
+    </IconButton>
+  </span>
+);
+
+/* ── RelativeTime ────────────────────────────────────────────────────────── */
+export function formatRelativeTime(iso: string | Date, nowMs: number = Date.now()): string {
+  const date = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const diffSec = Math.round((nowMs - date.getTime()) / 1000);
+  const abs = Math.abs(diffSec);
+  const suffix = diffSec >= 0 ? "ago" : "from now";
+  if (abs < 45) return "just now";
+  if (abs < 3600) return `${Math.round(abs / 60)}m ${suffix}`;
+  if (abs < 86400) return `${Math.round(abs / 3600)}h ${suffix}`;
+  if (abs < 86400 * 30) return `${Math.round(abs / 86400)}d ${suffix}`;
+  return date.toISOString().slice(0, 10);
+}
+
+export const RelativeTime: React.FC<{ value: string | null | undefined }> = ({ value }) => {
+  if (!value) return <span>—</span>;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return <span>{value}</span>;
+  return (
+    <time dateTime={date.toISOString()} title={date.toISOString()} className="cw-tabular">
+      {formatRelativeTime(date)}
+    </time>
+  );
+};
