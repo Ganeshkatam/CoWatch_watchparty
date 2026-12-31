@@ -1,58 +1,59 @@
 import crypto from "node:crypto";
+import argon2 from "argon2";
 import bcrypt from "bcryptjs";
 
-export type PasswordAlgo = "scrypt" | "bcrypt_legacy";
+export type PasswordAlgo = "argon2id" | "bcrypt_legacy";
 export type AuthAudience = "customer" | "admin";
 
-export interface AccessTokenPayload {
-  sub: string;
-  email: string;
-  aud: AuthAudience;
-  sid: string;
-  emailVerified: boolean;
+export const ARGON2_PARAMS_VERSION = 1;
+const ARGON2_OPTIONS: argon2.HashOptions & { raw?: false } = {
+  type: argon2.argon2id as 2,
+  memoryCost: 65536, // 64 MiB (OWASP baseline)
+  timeCost: 3,
+  parallelism: 1,
+  hashLength: 32,
+  raw: false,
+};
+
+// Built-in compact common/breached password denylist (no external password leakage).
+const COMMON_PASSWORDS = new Set([
+  "12345678", "123456789", "1234567890", "password", "password1", "password123",
+  "qwerty123", "qwertyuiop", "letmein123", "welcome1", "welcome123", "admin123",
+  "administrator", "iloveyou", "sunshine", "princess", "football", "monkey123",
+  "dragon123", "master123", "abc12345", "11111111", "00000000", "passw0rd",
+  "p@ssw0rd", "p@ssword", "changeme", "trustno1", "cowatch123", "cowatch2026",
+]);
+
+export function checkPasswordPolicy(password: string, email?: string): { ok: true } | { ok: false; reason: string } {
+  if (typeof password !== "string" || password.length < 10) {
+    return { ok: false, reason: "Password must be at least 10 characters long." };
+  }
+  if (password.length > 256) {
+    return { ok: false, reason: "Password must be at most 256 characters long." };
+  }
+  const lower = password.toLowerCase().trim();
+  if (COMMON_PASSWORDS.has(lower) || /^(.)\1+$/.test(password)) {
+    return { ok: false, reason: "Password is too common or easy to guess. Choose a stronger password." };
+  }
+  if (email) {
+    const localPart = email.trim().toLowerCase().split("@")[0];
+    if (localPart && localPart.length >= 4 && lower.includes(localPart)) {
+      return { ok: false, reason: "Password must not contain your email name." };
+    }
+  }
+  return { ok: true };
 }
 
-export interface VerifiedAccessPayload extends AccessTokenPayload {
-  iss: string;
-  iat: number;
-  exp: number;
-}
-
-const SCRYPT_N = 16384;
-const SCRYPT_R = 8;
-const SCRYPT_P = 1;
-const SCRYPT_KEY_LEN = 64;
-const MIN_SECRET_LENGTH = 32;
-
-function scryptAsync(
-  password: string,
-  salt: Buffer,
-  keyLen: number,
-  options: crypto.ScryptOptions,
-): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, keyLen, options, (err, derived) => {
-      if (err) return reject(err);
-      resolve(derived);
-    });
-  });
-}
-
-export async function hashPassword(plain: string): Promise<string> {
-  const salt = crypto.randomBytes(16);
-  const derived = await scryptAsync(plain, salt, SCRYPT_KEY_LEN, {
-    N: SCRYPT_N,
-    r: SCRYPT_R,
-    p: SCRYPT_P,
-    maxmem: 64 * 1024 * 1024,
-  });
-  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString("base64url")}$${derived.toString("base64url")}`;
+export async function hashPassword(plain: string): Promise<{ hash: string; algo: "argon2id"; paramsVersion: number }> {
+  const hash = await argon2.hash(plain, ARGON2_OPTIONS);
+  return { hash, algo: "argon2id", paramsVersion: ARGON2_PARAMS_VERSION };
 }
 
 export async function verifyPassword(
   plain: string,
   storedHash: string | null | undefined,
   algo: PasswordAlgo | null | undefined,
+  paramsVersion = ARGON2_PARAMS_VERSION,
 ): Promise<{ valid: boolean; needsRehash: boolean }> {
   if (!plain || !storedHash || !algo) {
     return { valid: false, needsRehash: false };
@@ -67,34 +68,10 @@ export async function verifyPassword(
     }
   }
 
-  if (algo === "scrypt") {
-    const parts = storedHash.split("$");
-    if (parts.length !== 6 || parts[0] !== "scrypt") {
-      return { valid: false, needsRehash: false };
-    }
-    const n = Number(parts[1]);
-    const r = Number(parts[2]);
-    const p = Number(parts[3]);
-    if (!Number.isInteger(n) || !Number.isInteger(r) || !Number.isInteger(p) || n < 1024 || r < 1 || p < 1) {
-      return { valid: false, needsRehash: false };
-    }
+  if (algo === "argon2id") {
     try {
-      const salt = Buffer.from(parts[4], "base64url");
-      const expected = Buffer.from(parts[5], "base64url");
-      if (salt.length < 8 || expected.length < 16) {
-        return { valid: false, needsRehash: false };
-      }
-      const derived = await scryptAsync(plain, salt, expected.length, {
-        N: n,
-        r,
-        p,
-        maxmem: 64 * 1024 * 1024,
-      });
-      if (derived.length !== expected.length) {
-        return { valid: false, needsRehash: false };
-      }
-      const valid = crypto.timingSafeEqual(derived, expected);
-      const needsRehash = valid && (n !== SCRYPT_N || r !== SCRYPT_R || p !== SCRYPT_P || expected.length !== SCRYPT_KEY_LEN);
+      const valid = await argon2.verify(storedHash, plain);
+      const needsRehash = valid && (paramsVersion < ARGON2_PARAMS_VERSION || argon2.needsRehash(storedHash, ARGON2_OPTIONS));
       return { valid, needsRehash };
     } catch {
       return { valid: false, needsRehash: false };
@@ -119,85 +96,148 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function base64UrlEncodeJson(obj: unknown): string {
-  return Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
-}
-
-function signHmacSha256(input: string, secret: string): string {
-  return crypto.createHmac("sha256", secret).update(input, "utf8").digest("base64url");
-}
-
-export function signAccessToken(
-  payload: AccessTokenPayload,
-  secret: string,
-  ttlSec = 900,
-  issuer = "cowatch",
-  nowSec = Math.floor(Date.now() / 1000),
-): string {
-  if (!secret || secret.length < MIN_SECRET_LENGTH) {
-    throw new Error(`AUTH_JWT_SECRET must be at least ${MIN_SECRET_LENGTH} characters`);
+// ── AES-256-GCM Encryption for TOTP Secrets ─────────────────────────────────
+export function parseEncryptionKey(rawKey: string): Buffer {
+  const trimmed = (rawKey || "").trim();
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    return Buffer.from(trimmed, "hex");
   }
-  const headerB64 = base64UrlEncodeJson({ alg: "HS256", typ: "JWT" });
-  const claims: VerifiedAccessPayload = {
-    sub: payload.sub,
-    email: payload.email,
-    aud: payload.aud,
-    sid: payload.sid,
-    emailVerified: Boolean(payload.emailVerified),
-    iss: issuer,
-    iat: nowSec,
-    exp: nowSec + ttlSec,
-  };
-  const payloadB64 = base64UrlEncodeJson(claims);
-  const signingInput = `${headerB64}.${payloadB64}`;
-  const signatureB64 = signHmacSha256(signingInput, secret);
-  return `${signingInput}.${signatureB64}`;
+  const buf = Buffer.from(trimmed, "base64");
+  if (buf.length === 32) return buf;
+  throw new Error("AUTH_TOTP_ENCRYPTION_KEY must be a 32-byte key (64 hex chars or base64)");
 }
 
-export function verifyAccessToken(
-  token: string,
-  expectedAud: AuthAudience,
-  secret: string,
-  expectedIssuer = "cowatch",
-  nowSec = Math.floor(Date.now() / 1000),
-): VerifiedAccessPayload | null {
-  if (!token || !secret || secret.length < MIN_SECRET_LENGTH) return null;
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
+export function encryptSecret(plaintext: string, rawKey: string): { ciphertext: Buffer; iv: Buffer; authTag: Buffer } {
+  const key = parseEncryptionKey(rawKey);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return { ciphertext, iv, authTag };
+}
 
-  const [headerB64, payloadB64, signatureB64] = parts;
-  if (!headerB64 || !payloadB64 || !signatureB64) return null;
+export function decryptSecret(ciphertext: Buffer, iv: Buffer, authTag: Buffer, rawKey: string): string {
+  const key = parseEncryptionKey(rawKey);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(authTag);
+  const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return plain.toString("utf8");
+}
 
-  const expectedSig = signHmacSha256(`${headerB64}.${payloadB64}`, secret);
-  if (!constantTimeEqual(signatureB64, expectedSig)) return null;
+// ── RFC 6238 TOTP (Base32 secret, SHA-1, 6 digits, 30s step) ────────────────
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-  let header: { alg?: unknown; typ?: unknown };
-  let claims: Record<string, unknown>;
-  try {
-    header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
-    claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
-  } catch {
-    return null;
+export function base32Encode(buf: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (const byte of buf) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
   }
+  if (bits > 0) {
+    out += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return out;
+}
 
-  if (header.alg !== "HS256" || header.typ !== "JWT") return null;
-  if (claims.iss !== expectedIssuer) return null;
-  if (claims.aud !== expectedAud) return null;
-  if (typeof claims.sub !== "string" || !claims.sub) return null;
-  if (typeof claims.sid !== "string" || !claims.sid) return null;
-  if (typeof claims.email !== "string" || !claims.email) return null;
-  if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= nowSec) return null;
-  if (typeof claims.iat !== "number" || !Number.isFinite(claims.iat)) return null;
-  if (typeof claims.emailVerified !== "boolean") return null;
+export function base32Decode(input: string): Buffer {
+  const clean = input.toUpperCase().replace(/=+$/g, "").replace(/[\s-]/g, "");
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx === -1) throw new Error("Invalid base32 character");
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
 
-  return {
-    sub: claims.sub,
-    email: claims.email,
-    aud: claims.aud as AuthAudience,
-    sid: claims.sid,
-    emailVerified: claims.emailVerified,
-    iss: claims.iss,
-    iat: claims.iat,
-    exp: claims.exp,
-  };
+export function generateTotpSecret(): string {
+  return base32Encode(crypto.randomBytes(20));
+}
+
+export function buildOtpauthUri(secret: string, accountEmail: string, issuer = "CoWatch"): string {
+  const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(accountEmail)}`;
+  return `otpauth://totp/${label}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+}
+
+export function computeTotpCode(secretBase32: string, step: number): string {
+  const key = base32Decode(secretBase32);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const hmac = crypto.createHmac("sha1", key).update(counter).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binCode =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binCode % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * Verifies a 6-digit TOTP code allowing ±1 step clock skew, strictly rejecting
+ * any step <= lastUsedStep to prevent replay attacks.
+ */
+export function verifyTotpCode(
+  secretBase32: string,
+  code: string,
+  options?: { nowMs?: number; lastUsedStep?: number | null; windowSteps?: number },
+): { valid: boolean; matchedStep: number | null } {
+  const clean = (code || "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) return { valid: false, matchedStep: null };
+  const currentStep = Math.floor((options?.nowMs ?? Date.now()) / 30_000);
+  const windowSteps = options?.windowSteps ?? 1;
+  const lastStep = options?.lastUsedStep ?? null;
+
+  for (let delta = -windowSteps; delta <= windowSteps; delta += 1) {
+    const step = currentStep + delta;
+    if (lastStep !== null && step <= lastStep) continue;
+    const expected = computeTotpCode(secretBase32, step);
+    if (constantTimeEqual(clean, expected)) {
+      return { valid: true, matchedStep: step };
+    }
+  }
+  return { valid: false, matchedStep: null };
+}
+
+// ── Single-Use MFA Recovery Codes ───────────────────────────────────────────
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function normalizeRecoveryCode(raw: string): string {
+  return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+export function generateRecoveryCodes(count = 10): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const bytes = crypto.randomBytes(10);
+    let chars = "";
+    for (let j = 0; j < 10; j += 1) {
+      chars += RECOVERY_ALPHABET[bytes[j] % RECOVERY_ALPHABET.length];
+    }
+    codes.push(`${chars.slice(0, 5)}-${chars.slice(5, 10)}`);
+  }
+  return codes;
+}
+
+export function hashRecoveryCode(rawCode: string): string {
+  return sha256Hex(normalizeRecoveryCode(rawCode));
+}
+
+export function createPkcePair(): { codeVerifier: string; codeChallenge: string } {
+  const codeVerifier = crypto.randomBytes(32).toString("base64url");
+  const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
+  return { codeVerifier, codeChallenge };
 }

@@ -2,17 +2,35 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import {
-  generateOpaqueToken,
+  checkPasswordPolicy,
+  computeTotpCode,
+  decryptSecret,
+  encryptSecret,
+  generateRecoveryCodes,
+  generateTotpSecret,
   hashPassword,
-  sha256Hex,
-  signAccessToken,
-  verifyAccessToken,
+  hashRecoveryCode,
   verifyPassword,
+  verifyTotpCode,
   type AuthAudience,
   type PasswordAlgo,
 } from "./crypto.ts";
-import type { AppAuthIdentity, AppAuthSession, AppAuthToken, AppAuthUser, AuthTokenPurpose } from "./repository.ts";
-import { AuthServiceError, createAuthService, type AuthEmailEvent } from "./service.ts";
+import type {
+  AppAuthAuthenticator,
+  AppAuthChallenge,
+  AppAuthCredential,
+  AppAuthIdentity,
+  AppAuthSession,
+  AppAuthUser,
+  AuthChallengePurpose,
+  AuthEventInput,
+} from "./repository.ts";
+import {
+  AuthServiceError,
+  createAuthService,
+  type AuthEmailEvent,
+  type AuthServiceRepo,
+} from "./service.ts";
 
 let passed = 0;
 let failed = 0;
@@ -29,45 +47,36 @@ async function test(name: string, fn: () => void | Promise<void>) {
   }
 }
 
+const TOTP_KEY = crypto.randomBytes(32).toString("hex");
+
 function createFakeRepo() {
   const users = new Map<string, AppAuthUser>();
+  const creds = new Map<string, AppAuthCredential>();
   const identities = new Map<string, AppAuthIdentity>();
   const sessions = new Map<string, AppAuthSession>();
-  const tokens = new Map<string, AppAuthToken>();
+  const challenges = new Map<string, AppAuthChallenge>();
+  const authenticators = new Map<string, AppAuthAuthenticator>();
+  const recoveryCodes = new Map<string, { userId: string; codeHash: string; consumedAt: string | null }>();
+  const adminRoles = new Map<string, string>();
+  const events: AuthEventInput[] = [];
 
-  return {
-    users,
-    sessions,
-    identities,
-    tokens,
-    async findUserById(id: string) {
-      return users.get(id) || null;
-    },
-    async findUserByEmail(email: string) {
-      const norm = email.trim().toLowerCase();
-      for (const u of users.values()) if (u.email === norm) return u;
+  const repo: AuthServiceRepo = {
+    async findUserById(id) { return users.get(id) || null; },
+    async findUserByEmail(email) {
+      const n = email.trim().toLowerCase();
+      for (const u of users.values()) if (u.email === n) return u;
       return null;
     },
-    async findIdentity(provider: "email" | "google", providerUserId: string) {
-      return identities.get(`${provider}:${providerUserId}`) || null;
-    },
-    async createUserWithIdentity(input: {
-      email: string;
-      passwordHash: string | null;
-      passwordAlgo: PasswordAlgo | null;
-      emailVerified: boolean;
-      metadata: Record<string, unknown>;
-      provider: "email" | "google";
-      providerUserId: string;
-    }) {
+    async findCredential(userId) { return creds.get(userId) || null; },
+    async findIdentity(provider, pid) { return identities.get(`${provider}:${pid}`) || null; },
+    async findActiveAdminRole(userId) { return adminRoles.get(userId) || null; },
+    async createUserWithIdentity(input) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const user: AppAuthUser = {
         id,
         email: input.email.trim().toLowerCase(),
         email_verified_at: input.emailVerified ? now : null,
-        password_hash: input.passwordHash,
-        password_algo: input.passwordAlgo,
         raw_user_meta_data: input.metadata,
         disabled_at: null,
         disabled_reason: null,
@@ -76,6 +85,16 @@ function createFakeRepo() {
         updated_at: now,
       };
       users.set(id, user);
+      if (input.passwordHash && input.passwordAlgo) {
+        creds.set(id, {
+          user_id: id,
+          password_hash: input.passwordHash,
+          password_algo: input.passwordAlgo,
+          params_version: input.paramsVersion ?? 1,
+          created_at: now,
+          updated_at: now,
+        });
+      }
       const pid = input.provider === "email" ? id : input.providerUserId;
       identities.set(`${input.provider}:${pid}`, {
         id: crypto.randomUUID(),
@@ -88,7 +107,7 @@ function createFakeRepo() {
       });
       return user;
     },
-    async upsertIdentity(input: { userId: string; provider: "email" | "google"; providerUserId: string; providerEmail: string }) {
+    async upsertIdentity(input) {
       identities.set(`${input.provider}:${input.providerUserId}`, {
         id: crypto.randomUUID(),
         user_id: input.userId,
@@ -99,329 +118,432 @@ function createFakeRepo() {
         created_at: new Date().toISOString(),
       });
     },
-    async updatePassword(userId: string, passwordHash: string, algo: PasswordAlgo) {
-      const u = users.get(userId);
-      if (u) {
-        u.password_hash = passwordHash;
-        u.password_algo = algo;
-      }
+    async upsertPasswordCredential(userId, passwordHash, algo, paramsVersion) {
+      const now = new Date().toISOString();
+      creds.set(userId, { user_id: userId, password_hash: passwordHash, password_algo: algo, params_version: paramsVersion, created_at: now, updated_at: now });
     },
-    async markEmailVerified(userId: string) {
+    async markEmailVerified(userId) {
       const u = users.get(userId);
       if (u && !u.email_verified_at) u.email_verified_at = new Date().toISOString();
     },
-    async touchLastSignIn(userId: string) {
+    async touchLastSignIn(userId) {
       const u = users.get(userId);
       if (u) u.last_sign_in_at = new Date().toISOString();
     },
-    async createSession(input: {
-      userId: string;
-      familyId?: string;
-      audience: AuthAudience;
-      refreshTokenHash: string;
-      expiresAt: Date;
-      userAgent?: string | null;
-      ipAddress?: string | null;
-    }) {
+    async resetPasswordAndRevokeSessions(userId, passwordHash, paramsVersion) {
+      const now = new Date().toISOString();
+      creds.set(userId, { user_id: userId, password_hash: passwordHash, password_algo: "argon2id", params_version: paramsVersion, created_at: now, updated_at: now });
+      const u = users.get(userId);
+      if (u && !u.email_verified_at) u.email_verified_at = now;
+      for (const s of sessions.values()) if (s.user_id === userId && !s.revoked_at) s.revoked_at = now;
+    },
+    async createSession(input) {
+      const now = new Date().toISOString();
       const s: AppAuthSession = {
         id: crypto.randomUUID(),
         user_id: input.userId,
-        family_id: input.familyId || crypto.randomUUID(),
         audience: input.audience,
-        refresh_token_hash: input.refreshTokenHash,
+        token_hash: input.tokenHash,
+        csrf_token_hash: input.csrfTokenHash,
+        mfa_pending: input.mfaPending,
+        mfa_verified_at: input.mfaVerifiedAt ? input.mfaVerifiedAt.toISOString() : null,
         replaced_by_id: null,
         user_agent: input.userAgent ?? null,
         ip_address: input.ipAddress ?? null,
-        expires_at: input.expiresAt.toISOString(),
+        idle_expires_at: input.idleExpiresAt.toISOString(),
+        abs_expires_at: input.absExpiresAt.toISOString(),
+        last_seen_at: now,
         revoked_at: null,
-        last_used_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
+        revoked_reason: null,
+        created_at: now,
       };
       sessions.set(s.id, s);
       return s;
     },
-    async findActiveSessionById(sessionId: string) {
+    async findSessionByTokenHash(tokenHash, audience) {
+      for (const s of sessions.values()) if (s.token_hash === tokenHash && s.audience === audience) return s;
+      return null;
+    },
+    async listActiveSessionsForUser(userId, audience) {
+      const now = Date.now();
+      return [...sessions.values()].filter((s) => s.user_id === userId && (!audience || s.audience === audience) && !s.revoked_at && new Date(s.idle_expires_at).getTime() > now);
+    },
+    async touchSessionIdleExpiry(sessionId, nextIdleExpiresAt) {
       const s = sessions.get(sessionId);
-      if (!s || s.revoked_at || new Date(s.expires_at).getTime() <= Date.now()) return null;
-      const u = users.get(s.user_id);
-      if (!u || u.disabled_at) return null;
-      return { ...s, user_disabled_at: u.disabled_at, user_email_verified_at: u.email_verified_at };
+      if (s && !s.revoked_at) s.idle_expires_at = nextIdleExpiresAt.toISOString();
     },
-    async rotateSession(input: {
-      refreshTokenHash: string;
-      expectedAudience: AuthAudience;
-      newRefreshTokenHash: string;
-      newExpiresAt: Date;
-    }) {
-      let existing: AppAuthSession | undefined;
-      for (const s of sessions.values()) {
-        if (s.refresh_token_hash === input.refreshTokenHash) {
-          existing = s;
-          break;
-        }
-      }
-      if (!existing || existing.audience !== input.expectedAudience) return { status: "invalid" as const };
-      if (existing.replaced_by_id || existing.revoked_at) {
-        for (const s of sessions.values()) {
-          if (s.family_id === existing.family_id && !s.revoked_at) s.revoked_at = new Date().toISOString();
-        }
-        return { status: "replay" as const };
-      }
-      const user = users.get(existing.user_id);
-      if (!user || user.disabled_at) return { status: "invalid" as const };
+    async rotateSession(input) {
+      const old = sessions.get(input.oldSessionId);
+      const now = new Date().toISOString();
       const next: AppAuthSession = {
-        ...existing,
-        id: crypto.randomUUID(),
-        refresh_token_hash: input.newRefreshTokenHash,
-        replaced_by_id: null,
-        expires_at: input.newExpiresAt.toISOString(),
-        revoked_at: null,
-        created_at: new Date().toISOString(),
-      };
-      existing.revoked_at = new Date().toISOString();
-      existing.replaced_by_id = next.id;
-      sessions.set(next.id, next);
-      return { status: "ok" as const, session: next, user };
-    },
-    async revokeSessionByHash(hash: string) {
-      for (const s of sessions.values()) if (s.refresh_token_hash === hash) s.revoked_at = new Date().toISOString();
-    },
-    async revokeAllSessionsForUser(userId: string, exceptSessionId?: string) {
-      for (const s of sessions.values()) {
-        if (s.user_id === userId && s.id !== exceptSessionId && !s.revoked_at) s.revoked_at = new Date().toISOString();
-      }
-    },
-    async createToken(input: { userId: string; purpose: AuthTokenPurpose; tokenHash: string; expiresAt: Date }) {
-      for (const t of tokens.values()) {
-        if (t.user_id === input.userId && t.purpose === input.purpose && !t.consumed_at) t.consumed_at = new Date().toISOString();
-      }
-      const tok: AppAuthToken = {
         id: crypto.randomUUID(),
         user_id: input.userId,
+        audience: input.audience,
+        token_hash: input.newTokenHash,
+        csrf_token_hash: input.newCsrfTokenHash,
+        mfa_pending: input.mfaPending,
+        mfa_verified_at: input.mfaVerifiedAt ? input.mfaVerifiedAt.toISOString() : null,
+        replaced_by_id: null,
+        user_agent: input.userAgent ?? null,
+        ip_address: input.ipAddress ?? null,
+        idle_expires_at: input.idleExpiresAt.toISOString(),
+        abs_expires_at: input.absExpiresAt.toISOString(),
+        last_seen_at: now,
+        revoked_at: null,
+        revoked_reason: null,
+        created_at: now,
+      };
+      sessions.set(next.id, next);
+      if (old) { old.revoked_at = now; old.replaced_by_id = next.id; old.revoked_reason = input.reason; }
+      return next;
+    },
+    async revokeSessionByHash(hash, reason) {
+      for (const s of sessions.values()) if (s.token_hash === hash && !s.revoked_at) { s.revoked_at = new Date().toISOString(); s.revoked_reason = reason ?? "logout"; }
+    },
+    async revokeSessionById(sessionId, userId, reason) {
+      const s = sessions.get(sessionId);
+      if (!s || s.user_id !== userId || s.revoked_at) return false;
+      s.revoked_at = new Date().toISOString();
+      s.revoked_reason = reason ?? "revoked";
+      return true;
+    },
+    async revokeAllSessionsForUser(userId, reason, exceptSessionId) {
+      const now = new Date().toISOString();
+      for (const s of sessions.values()) {
+        if (s.user_id === userId && s.id !== exceptSessionId && !s.revoked_at) { s.revoked_at = now; s.revoked_reason = reason ?? "logout_all"; }
+      }
+    },
+    async createChallenge(input) {
+      const now = new Date().toISOString();
+      if (input.userId) {
+        for (const c of challenges.values()) if (c.user_id === input.userId && c.purpose === input.purpose && !c.consumed_at) c.consumed_at = now;
+      }
+      const ch: AppAuthChallenge = {
+        id: crypto.randomUUID(),
+        user_id: input.userId ?? null,
         purpose: input.purpose,
         token_hash: input.tokenHash,
-        pending_email: null,
+        pending_email: input.pendingEmail ?? null,
+        challenge_data: input.challengeData ?? null,
         expires_at: input.expiresAt.toISOString(),
         consumed_at: null,
-        created_at: new Date().toISOString(),
+        created_at: now,
       };
-      tokens.set(tok.id, tok);
-      return tok;
+      challenges.set(ch.id, ch);
+      return ch;
     },
-    async consumeToken(purpose: AuthTokenPurpose, tokenHash: string) {
-      for (const t of tokens.values()) {
-        if (t.purpose === purpose && t.token_hash === tokenHash && !t.consumed_at && new Date(t.expires_at).getTime() > Date.now()) {
-          t.consumed_at = new Date().toISOString();
-          return t;
+    async consumeChallenge(purpose: AuthChallengePurpose, tokenHash: string) {
+      const now = Date.now();
+      for (const c of challenges.values()) {
+        if (c.purpose === purpose && c.token_hash === tokenHash && !c.consumed_at && new Date(c.expires_at).getTime() > now) {
+          c.consumed_at = new Date().toISOString();
+          return c;
         }
       }
       return null;
     },
+    async listAuthenticatorsForUser(userId) {
+      return [...authenticators.values()].filter((a) => a.user_id === userId && !a.revoked_at);
+    },
+    async findAuthenticatorByCredentialId(cid) {
+      for (const a of authenticators.values()) if (a.kind === "webauthn" && a.credential_id === cid && !a.revoked_at) return a;
+      return null;
+    },
+    async createOrReplacePendingTotp(input) {
+      const now = new Date().toISOString();
+      for (const a of authenticators.values()) if (a.user_id === input.userId && a.kind === "totp" && !a.verified_at && !a.revoked_at) a.revoked_at = now;
+      const a: AppAuthAuthenticator = {
+        id: crypto.randomUUID(),
+        user_id: input.userId,
+        kind: "totp",
+        device_name: input.deviceName,
+        credential_id: null,
+        public_key: null,
+        sign_count: 0,
+        transports: [],
+        secret_ciphertext: input.ciphertext,
+        secret_iv: input.iv,
+        secret_auth_tag: input.authTag,
+        key_version: input.keyVersion,
+        last_used_step: null,
+        verified_at: null,
+        last_used_at: null,
+        revoked_at: null,
+        created_at: now,
+        updated_at: now,
+      };
+      authenticators.set(a.id, a);
+      return a;
+    },
+    async confirmTotpAndReplaceRecoveryCodes(input) {
+      const a = authenticators.get(input.authenticatorId);
+      const now = new Date().toISOString();
+      if (a) { a.verified_at = now; a.last_used_at = now; a.last_used_step = input.matchedStep; }
+      for (const rc of recoveryCodes.values()) if (rc.userId === input.userId && !rc.consumedAt) rc.consumedAt = now;
+      for (const h of input.codeHashes) recoveryCodes.set(h, { userId: input.userId, codeHash: h, consumedAt: null });
+    },
+    async updateTotpLastUsedStep(authenticatorId, step) {
+      const a = authenticators.get(authenticatorId);
+      if (!a || a.revoked_at || (a.last_used_step !== null && a.last_used_step >= step)) return false;
+      a.last_used_step = step;
+      a.last_used_at = new Date().toISOString();
+      return true;
+    },
+    async createWebAuthnAuthenticator(input) {
+      const now = new Date().toISOString();
+      const a: AppAuthAuthenticator = {
+        id: crypto.randomUUID(),
+        user_id: input.userId,
+        kind: "webauthn",
+        device_name: input.deviceName,
+        credential_id: input.credentialId,
+        public_key: input.publicKey,
+        sign_count: input.signCount,
+        transports: input.transports,
+        secret_ciphertext: null,
+        secret_iv: null,
+        secret_auth_tag: null,
+        key_version: null,
+        last_used_step: null,
+        verified_at: now,
+        last_used_at: null,
+        revoked_at: null,
+        created_at: now,
+        updated_at: now,
+      };
+      authenticators.set(a.id, a);
+      return a;
+    },
+    async updateWebAuthnCounter(id, next) {
+      const a = authenticators.get(id);
+      if (a) a.sign_count = next;
+    },
+    async revokeAuthenticator(id, userId) {
+      const a = authenticators.get(id);
+      if (!a || a.user_id !== userId || a.revoked_at) return false;
+      a.revoked_at = new Date().toISOString();
+      return true;
+    },
+    async replaceRecoveryCodes(userId, _batchId, codeHashes) {
+      const now = new Date().toISOString();
+      for (const rc of recoveryCodes.values()) if (rc.userId === userId && !rc.consumedAt) rc.consumedAt = now;
+      for (const h of codeHashes) recoveryCodes.set(h, { userId, codeHash: h, consumedAt: null });
+    },
+    async consumeRecoveryCode(userId, codeHash) {
+      const rc = recoveryCodes.get(codeHash);
+      if (!rc || rc.userId !== userId || rc.consumedAt) return false;
+      rc.consumedAt = new Date().toISOString();
+      return true;
+    },
+    async countActiveRecoveryCodes(userId) {
+      return [...recoveryCodes.values()].filter((r) => r.userId === userId && !r.consumedAt).length;
+    },
+    async recordAuthEvent(event) { events.push(event); },
   };
+
+  return { repo, users, creds, sessions, authenticators, adminRoles, events };
 }
 
-console.log("=== CoWatch Custom Auth Unit & Service Test Suite ===");
+const BASE_CONFIG = {
+  sessionIdleSec: 3600,
+  sessionAbsSec: 86400,
+  adminSessionIdleSec: 1800,
+  adminSessionAbsSec: 43200,
+  totpEncryptionKey: TOTP_KEY,
+  rpId: "cowatch.grkone.in",
+  rpName: "CoWatch",
+  rpOrigins: ["https://cowatch.grkone.in", "https://admin.cowatch.grkone.in"],
+  appUrl: "https://cowatch.grkone.in",
+  adminUrl: "https://admin.cowatch.grkone.in",
+};
 
-const SECRET = "test-secret-key-at-least-32-chars-long-0123456789";
+function extractToken(actionUrl?: string): string {
+  assert.ok(actionUrl, "Expected actionUrl");
+  const tok = new URL(actionUrl).searchParams.get("token");
+  assert.ok(tok, "Expected token in actionUrl");
+  return tok;
+}
 
-await test("test_scrypt_hash_and_constant_time_verify", async () => {
-  const hash = await hashPassword("Sup3rS3cret!Pass");
-  assert.ok(hash.startsWith("scrypt$16384$8$1$"));
-  assert.deepEqual(await verifyPassword("Sup3rS3cret!Pass", hash, "scrypt"), { valid: true, needsRehash: false });
-  assert.deepEqual(await verifyPassword("WrongPassword1!", hash, "scrypt"), { valid: false, needsRehash: false });
+console.log("=== CoWatch Custom Auth Phase 3 Test Suite (Argon2id, Opaque Sessions, MFA) ===");
+
+await test("test_argon2id_hash_and_verify", async () => {
+  const { hash, algo, paramsVersion } = await hashPassword("GalaxyWatch!2027");
+  assert.equal(algo, "argon2id");
+  assert.ok(hash.startsWith("$argon2id$"));
+  assert.deepEqual(await verifyPassword("GalaxyWatch!2027", hash, algo, paramsVersion), { valid: true, needsRehash: false });
+  assert.deepEqual(await verifyPassword("WrongPassword!2027", hash, algo, paramsVersion), { valid: false, needsRehash: false });
 });
 
-await test("test_bcrypt_legacy_verifies_and_flags_rehash", async () => {
-  const legacyHash = await bcrypt.hash("LegacyPass#2026", 8);
-  assert.deepEqual(await verifyPassword("LegacyPass#2026", legacyHash, "bcrypt_legacy"), { valid: true, needsRehash: true });
-  assert.deepEqual(await verifyPassword("WrongLegacy#2026", legacyHash, "bcrypt_legacy"), { valid: false, needsRehash: false });
-});
-
-await test("test_jwt_sign_verify_and_expiry", () => {
-  const token = signAccessToken(
-    { sub: "0852a8ca-bb53-4870-abd6-d5f368259e4f", email: "katamganesh61@gmail.com", aud: "admin", sid: "s1", emailVerified: true },
-    SECRET,
-    900,
-    "cowatch",
-  );
-  const verified = verifyAccessToken(token, "admin", SECRET, "cowatch");
-  assert.ok(verified);
-  assert.equal(verified.aud, "admin");
-  const expired = signAccessToken(
-    { sub: "0852a8ca-bb53-4870-abd6-d5f368259e4f", email: "katamganesh61@gmail.com", aud: "customer", sid: "s2", emailVerified: true },
-    SECRET,
-    -10,
-    "cowatch",
-  );
-  assert.equal(verifyAccessToken(expired, "customer", SECRET, "cowatch"), null);
-});
-
-await test("test_jwt_audience_mismatch_rejected", () => {
-  const customerToken = signAccessToken(
-    { sub: "u1", email: "a@gmail.com", aud: "customer", sid: "s1", emailVerified: true },
-    SECRET,
-    900,
-    "cowatch",
-  );
-  assert.equal(verifyAccessToken(customerToken, "admin", SECRET, "cowatch"), null);
-});
-
-await test("test_jwt_tampered_signature_rejected", () => {
-  const token = signAccessToken(
-    { sub: "u1", email: "a@gmail.com", aud: "admin", sid: "s1", emailVerified: true },
-    SECRET,
-    900,
-    "cowatch",
-  );
-  const [h, p, s] = token.split(".");
-  const tamperedPayload = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, "base64url").toString("utf8")), sub: "evil" })).toString("base64url");
-  assert.equal(verifyAccessToken(`${h}.${tamperedPayload}.${s}`, "admin", SECRET, "cowatch"), null);
-});
-
-await test("test_refresh_token_hash_only_stored", () => {
-  const raw = generateOpaqueToken(32);
-  assert.equal(sha256Hex(raw).length, 64);
-  assert.notEqual(sha256Hex(raw), raw);
-});
-
-await test("test_signup_blocks_unapproved_domain_and_sends_verification", async () => {
-  const repo = createFakeRepo();
-  const emails: AuthEmailEvent[] = [];
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    sendAuthEmail: async (e) => { emails.push(e); },
-  });
-  await assert.rejects(
-    () => svc.signup({ email: "user@evil-temp-mail.xyz", password: "StrongPassword!1" }),
-    (err: unknown) => err instanceof AuthServiceError && err.code === "UNSUPPORTED_EMAIL_DOMAIN",
-  );
-  const res = await svc.signup({ email: "alice@gmail.com", password: "StrongPassword!1", displayName: "Alice" });
-  assert.equal(res.status, "verification_sent");
-  assert.equal(emails.length, 1);
-  assert.equal(emails[0].type, "verify_email");
-  assert.ok(emails[0].token);
-});
-
-await test("test_unverified_login_returns_EMAIL_NOT_VERIFIED", async () => {
-  const repo = createFakeRepo();
-  const emails: AuthEmailEvent[] = [];
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    sendAuthEmail: async (e) => { emails.push(e); },
-  });
-  await svc.signup({ email: "bob@gmail.com", password: "StrongPassword!1" });
-  await assert.rejects(
-    () => svc.login({ email: "bob@gmail.com", password: "StrongPassword!1", audience: "customer" }),
-    (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED",
-  );
-  await svc.verifyEmail(emails[0].token!);
-  const login = await svc.login({ email: "bob@gmail.com", password: "StrongPassword!1", audience: "customer" });
-  assert.ok(login.accessToken);
-  assert.ok(login.refreshToken);
-});
-
-await test("test_refresh_replay_revokes_family", async () => {
-  const repo = createFakeRepo();
-  const emails: AuthEmailEvent[] = [];
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    sendAuthEmail: async (e) => { emails.push(e); },
-  });
-  await svc.signup({ email: "carol@gmail.com", password: "StrongPassword!1" });
-  await svc.verifyEmail(emails[0].token!);
-  const s1 = await svc.login({ email: "carol@gmail.com", password: "StrongPassword!1", audience: "customer" });
-  const s2 = await svc.refresh({ refreshToken: s1.refreshToken, audience: "customer" });
-  assert.notEqual(s1.refreshToken, s2.refreshToken);
-
-  // Replaying s1.refreshToken MUST revoke the entire family (including s2).
-  await assert.rejects(
-    () => svc.refresh({ refreshToken: s1.refreshToken, audience: "customer" }),
-    (err: unknown) => err instanceof AuthServiceError && err.code === "REFRESH_REUSE_DETECTED",
-  );
-  assert.equal(await svc.verifySessionToken(s2.accessToken, "customer"), null);
-});
-
-await test("test_admin_login_rejects_customer_refresh_cookie", async () => {
-  const repo = createFakeRepo();
-  const emails: AuthEmailEvent[] = [];
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    sendAuthEmail: async (e) => { emails.push(e); },
-  });
-  await svc.signup({ email: "dan@gmail.com", password: "StrongPassword!1" });
-  await svc.verifyEmail(emails[0].token!);
-  const customerLogin = await svc.login({ email: "dan@gmail.com", password: "StrongPassword!1", audience: "customer" });
-  await assert.rejects(
-    () => svc.refresh({ refreshToken: customerLogin.refreshToken, audience: "admin" }),
-    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_REFRESH_TOKEN",
-  );
-  assert.equal(await svc.verifySessionToken(customerLogin.accessToken, "admin"), null);
-});
-
-await test("test_google_links_only_verified_email", async () => {
-  const repo = createFakeRepo();
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    exchangeGoogleCode: async () => ({ sub: "g-123", email: "eve@gmail.com", emailVerified: true, name: "Eve" }),
-  });
-  await svc.signup({ email: "eve@gmail.com", password: "StrongPassword!1" });
-  await assert.rejects(
-    () => svc.completeGoogleLogin({ code: "c", codeVerifier: "v", redirectUri: "r", audience: "customer" }),
-    (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED_COLLISION",
-  );
-  const existing = await repo.findUserByEmail("eve@gmail.com");
-  await repo.markEmailVerified(existing!.id);
-  const res = await svc.completeGoogleLogin({ code: "c", codeVerifier: "v", redirectUri: "r", audience: "customer" });
-  assert.equal(res.user.id, existing!.id);
-});
-
-await test("test_reset_password_revokes_existing_sessions", async () => {
-  const repo = createFakeRepo();
-  const emails: AuthEmailEvent[] = [];
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-    sendAuthEmail: async (e) => { emails.push(e); },
-  });
-  await svc.signup({ email: "frank@gmail.com", password: "OldPassword!1" });
-  await svc.verifyEmail(emails[0].token!);
-  const login = await svc.login({ email: "frank@gmail.com", password: "OldPassword!1", audience: "customer" });
-  await svc.forgotPassword("frank@gmail.com", "customer");
-  const resetTok = emails.filter((e) => e.type === "reset_password").at(-1)?.token!;
-  await svc.resetPassword(resetTok, "NewPassword!2");
-  assert.equal(await svc.verifySessionToken(login.accessToken, "customer"), null);
-  await assert.rejects(() => svc.login({ email: "frank@gmail.com", password: "OldPassword!1", audience: "customer" }));
-  const login2 = await svc.login({ email: "frank@gmail.com", password: "NewPassword!2", audience: "customer" });
-  assert.ok(login2.accessToken);
-});
-
-await test("test_bcrypt_legacy_login_transparently_upgrades_to_scrypt", async () => {
-  const repo = createFakeRepo();
-  const legacyHash = await bcrypt.hash("OldBcrypt!2026", 8);
+await test("test_bcrypt_legacy_transparent_upgrade_to_argon2id", async () => {
+  const { repo, creds } = createFakeRepo();
+  const legacyHash = await bcrypt.hash("LegacyHash!2027", 8);
   const user = await repo.createUserWithIdentity({
     email: "legacy@gmail.com",
     passwordHash: legacyHash,
-    passwordAlgo: "bcrypt_legacy",
+    passwordAlgo: "bcrypt_legacy" as PasswordAlgo,
     emailVerified: true,
     metadata: {},
     provider: "email",
     providerUserId: "legacy@gmail.com",
   });
-  const svc = createAuthService({
-    repo,
-    config: { jwtSecret: SECRET, jwtIssuer: "cowatch", accessTtlSec: 900, refreshTtlSec: 3600, appUrl: "https://cowatch.grkone.in" },
-  });
-  const res = await svc.login({ email: "legacy@gmail.com", password: "OldBcrypt!2026", audience: "admin" });
-  assert.ok(res.accessToken);
-  const updated = await repo.findUserById(user.id);
-  assert.equal(updated?.password_algo, "scrypt");
-  assert.ok(updated?.password_hash?.startsWith("scrypt$16384$8$1$"));
+  const svc = createAuthService({ repo, config: BASE_CONFIG });
+  const issued = await svc.loginCustomer({ email: "legacy@gmail.com", password: "LegacyHash!2027" });
+  assert.ok(issued.sessionToken);
+  const upgraded = creds.get(user.id);
+  assert.equal(upgraded?.password_algo, "argon2id");
+  assert.ok(upgraded?.password_hash.startsWith("$argon2id$"));
 });
 
-console.log(`\nCUSTOM AUTH SUITE COMPLETE: ${passed} passed, ${failed} failed.`);
+await test("test_common_password_and_email_name_rejected", () => {
+  assert.equal(checkPasswordPolicy("password123").ok, false);
+  assert.equal(checkPasswordPolicy("short!1").ok, false);
+  assert.equal(checkPasswordPolicy("MyKatamGanesh!1", "katamganesh@gmail.com").ok, false);
+  assert.equal(checkPasswordPolicy("BrightOrbit!7492", "alice@gmail.com").ok, true);
+});
+
+await test("test_aes256gcm_totp_encryption_and_tamper_rejection", () => {
+  const secret = generateTotpSecret();
+  const enc = encryptSecret(secret, TOTP_KEY);
+  assert.equal(decryptSecret(enc.ciphertext, enc.iv, enc.authTag, TOTP_KEY), secret);
+  const tamperedTag = Buffer.from(enc.authTag);
+  tamperedTag[0] ^= 0xff;
+  assert.throws(() => decryptSecret(enc.ciphertext, enc.iv, tamperedTag, TOTP_KEY));
+});
+
+await test("test_totp_verification_and_replay_rejection", () => {
+  const secret = generateTotpSecret();
+  const nowMs = Date.now();
+  const step = Math.floor(nowMs / 30_000);
+  const code = computeTotpCode(secret, step);
+  const first = verifyTotpCode(secret, code, { nowMs, lastUsedStep: null });
+  assert.deepEqual(first, { valid: true, matchedStep: step });
+  const replay = verifyTotpCode(secret, code, { nowMs, lastUsedStep: step });
+  assert.deepEqual(replay, { valid: false, matchedStep: null });
+});
+
+await test("test_recovery_codes_single_use", () => {
+  const codes = generateRecoveryCodes(10);
+  assert.equal(codes.length, 10);
+  assert.match(codes[0], /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  assert.equal(hashRecoveryCode(codes[0]), hashRecoveryCode(codes[0].toLowerCase().replace("-", "")));
+});
+
+await test("test_register_verify_login_and_audience_isolation", async () => {
+  const { repo, events } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  await assert.rejects(
+    () => svc.register({ email: "bad@evil.xyz", password: "BrightOrbit!7492" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "UNSUPPORTED_EMAIL_DOMAIN",
+  );
+  await svc.register({ email: "alice@gmail.com", password: "BrightOrbit!7492" });
+  await assert.rejects(
+    () => svc.loginCustomer({ email: "alice@gmail.com", password: "BrightOrbit!7492" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED",
+  );
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const issued = await svc.loginCustomer({ email: "alice@gmail.com", password: "BrightOrbit!7492" });
+  assert.ok(await svc.validateSession(issued.sessionToken, "customer" as AuthAudience));
+  assert.equal(await svc.validateSession(issued.sessionToken, "admin" as AuthAudience), null);
+
+  // Confirm auth_events never contain passwords or session tokens
+  const serialized = JSON.stringify(events);
+  assert.ok(!serialized.includes("BrightOrbit!7492"));
+  assert.ok(!serialized.includes(issued.sessionToken));
+});
+
+await test("test_admin_mandatory_mfa_totp_replay_recovery_and_last_authenticator_guard", async () => {
+  const { repo, adminRoles } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  await svc.register({ email: "owner@gmail.com", password: "StrongAdmin!9482" });
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const user = await repo.findUserByEmail("owner@gmail.com");
+  assert.ok(user);
+
+  // Non-admin rejected
+  await assert.rejects(
+    () => svc.loginAdminStep1({ email: "owner@gmail.com", password: "StrongAdmin!9482" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "ADMIN_ACCESS_DENIED",
+  );
+
+  // Grant admin role (existing 4-role model preserved)
+  adminRoles.set(user.id, "super_admin");
+  const step1 = await svc.loginAdminStep1({ email: "owner@gmail.com", password: "StrongAdmin!9482" });
+  assert.equal(step1.mfaPending, true);
+  // Pending MFA session MUST NOT pass full admin validation
+  assert.equal(await svc.validateSession(step1.sessionToken, "admin"), null);
+  assert.ok(await svc.validateSession(step1.sessionToken, "admin", { allowMfaPending: true }));
+
+  // Enroll TOTP and confirm -> rotates into full admin session + issues 10 recovery codes
+  const enrolled = await svc.enrollTotp(user);
+  const currentStep = Math.floor(Date.now() / 30_000);
+  const totpCode = computeTotpCode(enrolled.secret, currentStep);
+  const confirmed = await svc.confirmTotpEnrollment({ user, session: step1.session, code: totpCode });
+  assert.equal(confirmed.recoveryCodes.length, 10);
+  assert.ok(confirmed.rotated);
+  assert.equal(await svc.validateSession(step1.sessionToken, "admin", { allowMfaPending: true }), null);
+  assert.ok(await svc.validateSession(confirmed.rotated.sessionToken, "admin"));
+
+  // Cannot disable last active MFA authenticator as admin
+  await assert.rejects(
+    () => svc.disableAuthenticator(user, enrolled.authenticatorId),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "ADMIN_MFA_REQUIRED",
+  );
+
+  // Replaying same TOTP step MUST fail
+  const step1b = await svc.loginAdminStep1({ email: "owner@gmail.com", password: "StrongAdmin!9482" });
+  await assert.rejects(
+    () => svc.completeAdminMfa({ pendingSession: step1b.session, user, method: "totp", code: totpCode }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_MFA_CODE",
+  );
+
+  // Single-use recovery code works ONCE, fails on replay
+  const rc = confirmed.recoveryCodes[0];
+  const viaRecovery = await svc.completeAdminMfa({ pendingSession: step1b.session, user, method: "recovery_code", code: rc });
+  assert.ok(await svc.validateSession(viaRecovery.sessionToken, "admin"));
+  const step1c = await svc.loginAdminStep1({ email: "owner@gmail.com", password: "StrongAdmin!9482" });
+  await assert.rejects(
+    () => svc.completeAdminMfa({ pendingSession: step1c.session, user, method: "recovery_code", code: rc }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_RECOVERY_CODE",
+  );
+});
+
+await test("test_password_reset_revokes_existing_sessions", async () => {
+  const { repo } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  await svc.register({ email: "frank@gmail.com", password: "OldPassword!8392" });
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const s1 = await svc.loginCustomer({ email: "frank@gmail.com", password: "OldPassword!8392" });
+  await svc.forgotPassword("frank@gmail.com");
+  const resetEvent = emails.filter((e) => e.type === "reset_password").at(-1);
+  await svc.resetPassword(extractToken(resetEvent?.actionUrl), "NewPassword!9941");
+  assert.equal(await svc.validateSession(s1.sessionToken, "customer"), null);
+  await assert.rejects(() => svc.loginCustomer({ email: "frank@gmail.com", password: "OldPassword!8392" }));
+  assert.ok((await svc.loginCustomer({ email: "frank@gmail.com", password: "NewPassword!9941" })).sessionToken);
+});
+
+await test("test_google_links_only_verified_email", async () => {
+  const { repo } = createFakeRepo();
+  const svc = createAuthService({
+    repo,
+    config: BASE_CONFIG,
+    exchangeGoogleCode: async () => ({ sub: "g-sub-77", email: "eve@gmail.com", emailVerified: true, name: "Eve" }),
+  });
+  await svc.register({ email: "eve@gmail.com", password: "BrightOrbit!7492" });
+  await assert.rejects(
+    () => svc.completeGoogleLogin({ code: "c", codeVerifier: "v", redirectUri: "r" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED_COLLISION",
+  );
+  const existing = await repo.findUserByEmail("eve@gmail.com");
+  await repo.markEmailVerified(existing!.id);
+  const linked = await svc.completeGoogleLogin({ code: "c", codeVerifier: "v", redirectUri: "r" });
+  assert.equal(linked.user.id, existing!.id);
+});
+
+console.log(`\nCUSTOM AUTH PHASE 3 SUITE COMPLETE: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

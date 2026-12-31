@@ -28,11 +28,14 @@ const defaults = {
   SUPABASE_URL: "", // Optional, required for Supabase integration
   SUPABASE_SECRET_KEY: "", // Optional, required for Supabase integration
   AUTH_ENGINE: "supabase", // "supabase" | "custom" (feature flag for zero-downtime auth cutover)
-  AUTH_JWT_SECRET: "", // Required when AUTH_ENGINE="custom" (min 32 characters)
-  AUTH_JWT_ISSUER: "cowatch",
-  AUTH_ACCESS_TTL_SEC: 900, // 15 minutes
-  AUTH_REFRESH_TTL_SEC: 2592000, // 30 days
-  AUTH_COOKIE_DOMAIN: "", // Optional cookie domain for refresh tokens (e.g. .cowatch.grkone.in)
+  AUTH_SESSION_IDLE_SEC: 86400, // 24 hours (customer idle timeout)
+  AUTH_SESSION_ABS_SEC: 2592000, // 30 days (customer absolute timeout)
+  AUTH_ADMIN_SESSION_IDLE_SEC: 1800, // 30 minutes (admin idle timeout)
+  AUTH_ADMIN_SESSION_ABS_SEC: 43200, // 12 hours (admin absolute timeout)
+  AUTH_TOTP_ENCRYPTION_KEY: "", // 32-byte key (hex or base64) for AES-256-GCM TOTP secret encryption
+  AUTH_RP_ID: "cowatch.grkone.in", // WebAuthn relying party ID
+  AUTH_RP_NAME: "CoWatch",
+  AUTH_RP_ORIGINS: "", // Optional comma-separated WebAuthn allowed origins
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
   GOOGLE_REDIRECT_URI: "",
@@ -282,15 +285,25 @@ export function createConfig(customEnv: NodeJS.ProcessEnv = process.env) {
     ),
     AUTH_ENGINE:
       customEnv.AUTH_ENGINE === "custom" ? "custom" : "supabase",
-    AUTH_ACCESS_TTL_SEC: parseBoundedInteger(
-      customEnv.AUTH_ACCESS_TTL_SEC,
-      defaults.AUTH_ACCESS_TTL_SEC,
-      { min: 60, max: 86400, propertyName: "AUTH_ACCESS_TTL_SEC" }
+    AUTH_SESSION_IDLE_SEC: parseBoundedInteger(
+      customEnv.AUTH_SESSION_IDLE_SEC,
+      defaults.AUTH_SESSION_IDLE_SEC,
+      { min: 300, max: 604800, propertyName: "AUTH_SESSION_IDLE_SEC" }
     ),
-    AUTH_REFRESH_TTL_SEC: parseBoundedInteger(
-      customEnv.AUTH_REFRESH_TTL_SEC,
-      defaults.AUTH_REFRESH_TTL_SEC,
-      { min: 3600, max: 7776000, propertyName: "AUTH_REFRESH_TTL_SEC" }
+    AUTH_SESSION_ABS_SEC: parseBoundedInteger(
+      customEnv.AUTH_SESSION_ABS_SEC,
+      defaults.AUTH_SESSION_ABS_SEC,
+      { min: 3600, max: 7776000, propertyName: "AUTH_SESSION_ABS_SEC" }
+    ),
+    AUTH_ADMIN_SESSION_IDLE_SEC: parseBoundedInteger(
+      customEnv.AUTH_ADMIN_SESSION_IDLE_SEC,
+      defaults.AUTH_ADMIN_SESSION_IDLE_SEC,
+      { min: 300, max: 86400, propertyName: "AUTH_ADMIN_SESSION_IDLE_SEC" }
+    ),
+    AUTH_ADMIN_SESSION_ABS_SEC: parseBoundedInteger(
+      customEnv.AUTH_ADMIN_SESSION_ABS_SEC,
+      defaults.AUTH_ADMIN_SESSION_ABS_SEC,
+      { min: 900, max: 604800, propertyName: "AUTH_ADMIN_SESSION_ABS_SEC" }
     ),
   };
 }

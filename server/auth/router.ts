@@ -2,28 +2,36 @@ import { Router, type Request, type Response } from "express";
 import type { Pool } from "pg";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
-import { checkRateLimit, getClientIp, recordAttempt } from "../utils/rateLimit.ts";
+import { consumeAuthRateLimit, getClientIp } from "../utils/rateLimit.ts";
 import { sendDuplicateSignupSecurityAlert } from "../notifications/securityAlerts.ts";
-import { generateOpaqueToken, type AuthAudience } from "./crypto.ts";
+import {
+  constantTimeEqual,
+  createPkcePair,
+  generateOpaqueToken,
+  sha256Hex,
+  type AuthAudience,
+} from "./crypto.ts";
 import { createAuthRepository } from "./repository.ts";
 import {
   AuthServiceError,
   createAuthService,
-  createPkcePair,
   toPublicUser,
   type AuthEmailEvent,
+  type IssuedSession,
 } from "./service.ts";
+
+export const CUSTOMER_SESSION_COOKIE = "cw_sid";
+export const ADMIN_SESSION_COOKIE = "cw_admin_sid";
+const CUSTOMER_CSRF_COOKIE = "cw_csrf";
+const ADMIN_CSRF_COOKIE = "cw_admin_csrf";
+const OAUTH_STATE_COOKIE = "cw_oauth_state";
 
 export interface AuthRouterDeps {
   postgres?: Pool | null;
   sendAuthEmail?: (event: AuthEmailEvent) => Promise<void>;
 }
 
-const CUSTOMER_COOKIE = "cw_rt";
-const ADMIN_COOKIE = "cw_admin_rt";
-const OAUTH_STATE_COOKIE = "cw_oauth_state";
-
-function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!cookieHeader) return out;
   for (const part of cookieHeader.split(";")) {
@@ -36,39 +44,27 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return out;
 }
 
-function getRefreshCookieName(audience: AuthAudience): string {
-  return audience === "admin" ? ADMIN_COOKIE : CUSTOMER_COOKIE;
+function cookieNameFor(audience: AuthAudience): string {
+  return audience === "admin" ? ADMIN_SESSION_COOKIE : CUSTOMER_SESSION_COOKIE;
 }
 
-function parseAudience(raw: unknown): AuthAudience {
-  return raw === "admin" ? "admin" : "customer";
+function csrfCookieNameFor(audience: AuthAudience): string {
+  return audience === "admin" ? ADMIN_CSRF_COOKIE : CUSTOMER_CSRF_COOKIE;
 }
 
 function buildAllowedOrigins(): Set<string> {
   const allowed = new Set<string>();
   for (const raw of config.ALLOWED_ORIGINS || []) {
-    try {
-      allowed.add(new URL(raw).origin);
-    } catch {
-      // ignore invalid
-    }
+    try { allowed.add(new URL(raw).origin); } catch { /* ignore */ }
   }
   if (config.APP_URL) {
-    try {
-      allowed.add(new URL(config.APP_URL).origin);
-    } catch {
-      // ignore invalid
-    }
+    try { allowed.add(new URL(config.APP_URL).origin); } catch { /* ignore */ }
   }
   if (config.ADMIN_ORIGINS) {
     for (const raw of String(config.ADMIN_ORIGINS).split(",")) {
-      const trimmed = raw.trim();
-      if (!trimmed) continue;
-      try {
-        allowed.add(new URL(trimmed).origin);
-      } catch {
-        // ignore invalid
-      }
+      const t = raw.trim();
+      if (!t) continue;
+      try { allowed.add(new URL(t).origin); } catch { /* ignore */ }
     }
   }
   return allowed;
@@ -85,28 +81,36 @@ function isOriginAllowed(req: Request): boolean {
   }
 }
 
-function setRefreshCookie(res: Response, audience: AuthAudience, token: string, maxAgeSec: number): void {
-  const parts = [
-    `${getRefreshCookieName(audience)}=${encodeURIComponent(token)}`,
-    "Path=/api/auth",
-    "HttpOnly",
-    "SameSite=Lax",
-    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
-  ];
-  if (process.env.NODE_ENV === "production") parts.push("Secure");
-  if (config.AUTH_COOKIE_DOMAIN) parts.push(`Domain=${config.AUTH_COOKIE_DOMAIN}`);
-  res.append("Set-Cookie", parts.join("; "));
+function setSessionCookies(res: Response, audience: AuthAudience, issued: IssuedSession): void {
+  const isProd = process.env.NODE_ENV === "production";
+  const maxAgeSec = Math.max(
+    0,
+    Math.floor((new Date(issued.session.abs_expires_at).getTime() - Date.now()) / 1000),
+  );
+  const baseAttrs = ["Path=/", "SameSite=Lax", `Max-Age=${maxAgeSec}`];
+  if (isProd) baseAttrs.push("Secure");
+
+  res.append(
+    "Set-Cookie",
+    [`${cookieNameFor(audience)}=${encodeURIComponent(issued.sessionToken)}`, "HttpOnly", ...baseAttrs].join("; "),
+  );
+  res.append(
+    "Set-Cookie",
+    [`${csrfCookieNameFor(audience)}=${encodeURIComponent(issued.csrfToken)}`, ...baseAttrs].join("; "),
+  );
 }
 
-function clearRefreshCookie(res: Response, audience: AuthAudience): void {
-  setRefreshCookie(res, audience, "", 0);
+function clearSessionCookies(res: Response, audience: AuthAudience): void {
+  const isProd = process.env.NODE_ENV === "production";
+  const secure = isProd ? "; Secure" : "";
+  res.append("Set-Cookie", `${cookieNameFor(audience)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  res.append("Set-Cookie", `${csrfCookieNameFor(audience)}=; Path=/; SameSite=Lax; Max-Age=0${secure}`);
 }
 
-function extractBearer(req: Request): string | null {
-  const h = req.headers.authorization;
-  if (!h || !h.startsWith("Bearer ")) return null;
-  const token = h.slice(7).trim();
-  return token || null;
+function verifyCsrf(req: Request, expectedHash: string): boolean {
+  const headerToken = req.headers["x-csrf-token"];
+  if (typeof headerToken !== "string" || headerToken.length < 16) return false;
+  return constantTimeEqual(sha256Hex(headerToken.trim()), expectedHash);
 }
 
 function handleError(res: Response, err: unknown): void {
@@ -129,22 +133,25 @@ function defaultEnqueueEmail(pool: Pool) {
       });
       return;
     }
-
-    const templateKey = event.type === "verify_email" ? "auth_verify_email" : "auth_reset_password";
-    const idempotencyKey = `auth:${event.type}:${event.email}:${Date.now()}`;
+    if (!event.userId) {
+      throw new Error("AUTH_EMAIL_REQUIRES_USER_ID");
+    }
+    const templateKey =
+      event.type === "verify_email"
+        ? "AUTH_VERIFY_EMAIL"
+        : event.type === "reset_password"
+          ? "AUTH_RESET_PASSWORD"
+          : "AUTH_SECURITY_ALERT";
+    const payload =
+      event.type === "security_alert"
+        ? { eventTitle: event.eventTitle || "Security Alert", message: event.message || "", actionUrl: event.actionUrl }
+        : { actionUrl: event.actionUrl };
+    const idempotencyKey = `auth:${event.type}:${event.userId}:${Date.now()}`;
     await pool.query(
       `INSERT INTO public.email_outbox (
-         recipient_email, template_key, payload, delivery_profile, status, provider_idempotency_key
-       ) VALUES ($1, $2, $3::jsonb, 'transactional_security', 'PENDING', $4)`,
-      [
-        event.email,
-        templateKey,
-        JSON.stringify({
-          actionUrl: event.actionUrl,
-          audience: event.audience,
-        }),
-        idempotencyKey.slice(0, 256),
-      ],
+         user_id, recipient_email, template_key, payload, delivery_profile, status, provider_idempotency_key
+       ) VALUES ($1::uuid, $2, $3, $4::jsonb, 'transactional_security', 'PENDING', $5)`,
+      [event.userId, event.email, templateKey, JSON.stringify(payload), idempotencyKey.slice(0, 256)],
     );
   };
 }
@@ -158,10 +165,9 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
       res.status(503).json({ error: "Database unavailable.", code: "DATABASE_UNAVAILABLE" });
       return null;
     }
-    if (!config.AUTH_JWT_SECRET || config.AUTH_JWT_SECRET.length < 32) {
-      res.status(503).json({ error: "Custom auth JWT secret is not configured.", code: "AUTH_NOT_CONFIGURED" });
-      return null;
-    }
+    const rpOrigins = config.AUTH_RP_ORIGINS
+      ? String(config.AUTH_RP_ORIGINS).split(",").map((s) => s.trim()).filter(Boolean)
+      : Array.from(buildAllowedOrigins());
     const adminOrigin = config.ADMIN_ORIGINS
       ? String(config.ADMIN_ORIGINS).split(",").map((s) => s.trim()).find(Boolean)
       : undefined;
@@ -169,11 +175,15 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     return createAuthService({
       repo,
       config: {
-        jwtSecret: config.AUTH_JWT_SECRET,
-        jwtIssuer: config.AUTH_JWT_ISSUER || "cowatch",
-        accessTtlSec: Number(config.AUTH_ACCESS_TTL_SEC) || 900,
-        refreshTtlSec: Number(config.AUTH_REFRESH_TTL_SEC) || 2592000,
-        appUrl: config.APP_URL || "https://cowatch.grkone.in",
+        sessionIdleSec: Number(config.AUTH_SESSION_IDLE_SEC) || 86400,
+        sessionAbsSec: Number(config.AUTH_SESSION_ABS_SEC) || 2592000,
+        adminSessionIdleSec: Number(config.AUTH_ADMIN_SESSION_IDLE_SEC) || 1800,
+        adminSessionAbsSec: Number(config.AUTH_ADMIN_SESSION_ABS_SEC) || 43200,
+        totpEncryptionKey: String(config.AUTH_TOTP_ENCRYPTION_KEY || ""),
+        rpId: String(config.AUTH_RP_ID || "cowatch.grkone.in"),
+        rpName: String(config.AUTH_RP_NAME || "CoWatch"),
+        rpOrigins,
+        appUrl: String(config.APP_URL || "https://cowatch.grkone.in"),
         adminUrl: adminOrigin,
         googleClientId: config.GOOGLE_CLIENT_ID || undefined,
         googleClientSecret: config.GOOGLE_CLIENT_SECRET || undefined,
@@ -183,63 +193,71 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     });
   };
 
-  router.post("/api/auth/signup", async (req: Request, res: Response) => {
+  const enforceRateLimit = async (res: Response, key: string, max: number, windowSec: number): Promise<boolean> => {
+    const rl = await consumeAuthRateLimit(key, max, windowSec, { db: pool });
+    if (rl.backendUnavailable) {
+      res.status(503).json({ error: "Authentication rate limiting unavailable.", code: "RATE_LIMIT_UNAVAILABLE" });
+      return false;
+    }
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      res.status(429).json({ error: "Too many attempts. Please try again later.", code: "RATE_LIMITED" });
+      return false;
+    }
+    return true;
+  };
+
+  const requireSession = async (
+    req: Request,
+    res: Response,
+    audience: AuthAudience,
+    options?: { allowMfaPending?: boolean; requireCsrf?: boolean },
+  ) => {
+    const svc = getService(res);
+    if (!svc) return null;
+    const cookies = parseCookies(req.headers.cookie);
+    const rawToken = cookies[cookieNameFor(audience)];
+    if (!rawToken) {
+      res.status(401).json({ error: "Authentication required.", code: "UNAUTHORIZED" });
+      return null;
+    }
+    const resolved = await svc.validateSession(rawToken, audience, {
+      allowMfaPending: options?.allowMfaPending,
+      requireAdminMembership: audience === "admin",
+    });
+    if (!resolved) {
+      clearSessionCookies(res, audience);
+      res.status(401).json({ error: "Session expired or invalid.", code: "UNAUTHORIZED" });
+      return null;
+    }
+    if (options?.requireCsrf && !verifyCsrf(req, resolved.session.csrf_token_hash)) {
+      res.status(403).json({ error: "Invalid or missing CSRF token.", code: "CSRF_INVALID" });
+      return null;
+    }
+    return { svc, ...resolved };
+  };
+
+  // ── Shared / Customer Auth Routes (`/api/auth/*`) ─────────────────────────
+  router.post("/api/auth/register", async (req: Request, res: Response) => {
     if (!isOriginAllowed(req)) {
       res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
       return;
     }
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `register:ip:${ip}`, 10, 15 * 60))) return;
     const svc = getService(res);
     if (!svc) return;
-
-    const ip = getClientIp(req) || "unknown";
-    const rl = await checkRateLimit(`auth:signup:${ip}`, 10, 15 * 60);
-    if (!rl.allowed) {
-      res.status(429).json({ error: "Too many signup attempts. Please try again later.", code: "RATE_LIMITED" });
-      return;
-    }
-    await recordAttempt(`auth:signup:${ip}`, 15 * 60);
-
     try {
-      const result = await svc.signup({
+      const result = await svc.register({
         email: String(req.body?.email || ""),
         password: String(req.body?.password || ""),
         displayName: typeof req.body?.displayName === "string" ? req.body.displayName : undefined,
         username: typeof req.body?.username === "string" ? req.body.username : undefined,
         termsAgreed: Boolean(req.body?.termsAgreed),
-        audience: parseAudience(req.body?.audience),
         ipAddress: ip,
         userAgent: String(req.headers["user-agent"] || ""),
       });
       res.status(201).json(result);
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  router.post("/api/auth/verify-email", async (req: Request, res: Response) => {
-    const svc = getService(res);
-    if (!svc) return;
-    try {
-      const result = await svc.verifyEmail(String(req.body?.token || ""));
-      res.json(result);
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  router.post("/api/auth/resend-verification", async (req: Request, res: Response) => {
-    const svc = getService(res);
-    if (!svc) return;
-    const ip = getClientIp(req) || "unknown";
-    const rl = await checkRateLimit(`auth:resend:${ip}`, 5, 10 * 60);
-    if (!rl.allowed) {
-      res.status(429).json({ error: "Please wait before requesting another email.", code: "RATE_LIMITED" });
-      return;
-    }
-    await recordAttempt(`auth:resend:${ip}`, 10 * 60);
-    try {
-      const result = await svc.resendVerification(String(req.body?.email || ""), parseAudience(req.body?.audience));
-      res.json(result);
     } catch (err) {
       handleError(res, err);
     }
@@ -250,66 +268,22 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
       res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
       return;
     }
+    const ip = getClientIp(req);
+    const emailKey = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+    if (!(await enforceRateLimit(res, `login:ip:${ip}`, 20, 15 * 60))) return;
+    if (emailKey && !(await enforceRateLimit(res, `login:email:${emailKey}`, 10, 15 * 60))) return;
     const svc = getService(res);
     if (!svc) return;
-
-    const ip = getClientIp(req) || "unknown";
-    const emailKey = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
-    const rlIp = await checkRateLimit(`auth:login:ip:${ip}`, 20, 15 * 60);
-    const rlEmail = emailKey ? await checkRateLimit(`auth:login:email:${emailKey}`, 10, 15 * 60) : { allowed: true };
-    if (!rlIp.allowed || !rlEmail.allowed) {
-      res.status(429).json({ error: "Too many login attempts. Please try again later.", code: "RATE_LIMITED" });
-      return;
-    }
-    await recordAttempt(`auth:login:ip:${ip}`, 15 * 60);
-    if (emailKey) await recordAttempt(`auth:login:email:${emailKey}`, 15 * 60);
-
     try {
-      const audience = parseAudience(req.body?.audience);
-      const result = await svc.login({
+      const issued = await svc.loginCustomer({
         email: String(req.body?.email || ""),
         password: String(req.body?.password || ""),
-        audience,
         ipAddress: ip,
         userAgent: String(req.headers["user-agent"] || ""),
       });
-      setRefreshCookie(res, audience, result.refreshToken, Number(config.AUTH_REFRESH_TTL_SEC) || 2592000);
-      res.json({
-        accessToken: result.accessToken,
-        expiresIn: result.expiresIn,
-        user: result.user,
-      });
+      setSessionCookies(res, "customer", issued);
+      res.json({ user: issued.user, csrfToken: issued.csrfToken });
     } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  router.post("/api/auth/refresh", async (req: Request, res: Response) => {
-    if (!isOriginAllowed(req)) {
-      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
-      return;
-    }
-    const svc = getService(res);
-    if (!svc) return;
-
-    const audience = parseAudience(req.body?.audience || req.query.audience);
-    const cookies = parseCookies(req.headers.cookie);
-    const refreshToken = cookies[getRefreshCookieName(audience)] || "";
-    try {
-      const result = await svc.refresh({
-        refreshToken,
-        audience,
-        ipAddress: getClientIp(req) || "unknown",
-        userAgent: String(req.headers["user-agent"] || ""),
-      });
-      setRefreshCookie(res, audience, result.refreshToken, Number(config.AUTH_REFRESH_TTL_SEC) || 2592000);
-      res.json({
-        accessToken: result.accessToken,
-        expiresIn: result.expiresIn,
-        user: result.user,
-      });
-    } catch (err) {
-      clearRefreshCookie(res, audience);
       handleError(res, err);
     }
   });
@@ -319,17 +293,13 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
       res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
       return;
     }
-    const audience = parseAudience(req.body?.audience || req.query.audience);
     const cookies = parseCookies(req.headers.cookie);
-    const refreshToken = cookies[getRefreshCookieName(audience)];
-    clearRefreshCookie(res, audience);
-    if (pool && refreshToken) {
-      try {
-        await createAuthRepository(pool).revokeSessionByHash((await import("./crypto.ts")).sha256Hex(refreshToken));
-      } catch {
-        // best-effort revoke
-      }
+    const rawToken = cookies[CUSTOMER_SESSION_COOKIE];
+    const svc = getService(res);
+    if (svc && rawToken) {
+      await svc.logout(rawToken, "customer").catch(() => undefined);
     }
+    clearSessionCookies(res, "customer");
     res.json({ ok: true });
   });
 
@@ -338,127 +308,251 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
       res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
       return;
     }
-    const svc = getService(res);
-    if (!svc) return;
-    const token = extractBearer(req);
-    const audience = parseAudience(req.body?.audience);
-    if (!token) {
-      res.status(401).json({ error: "Authentication required.", code: "UNAUTHORIZED" });
-      return;
-    }
-    try {
-      const verified = await svc.verifySessionToken(token, audience);
-      if (!verified) {
-        res.status(401).json({ error: "Invalid or expired session.", code: "UNAUTHORIZED" });
-        return;
-      }
-      await svc.logoutAll(verified.user.id);
-      clearRefreshCookie(res, audience);
-      res.json({ ok: true });
-    } catch (err) {
-      handleError(res, err);
-    }
+    const ctx = await requireSession(req, res, "customer", { requireCsrf: true });
+    if (!ctx) return;
+    await ctx.svc.logoutAll(ctx.user.id, "customer");
+    clearSessionCookies(res, "customer");
+    res.json({ ok: true });
   });
 
-  router.get("/api/auth/me", async (req: Request, res: Response) => {
-    const svc = getService(res);
-    if (!svc) return;
-    const token = extractBearer(req);
-    const audience = parseAudience(req.query.audience);
-    if (!token) {
-      res.status(401).json({ error: "Authentication required.", code: "UNAUTHORIZED" });
-      return;
-    }
-    try {
-      const verified = await svc.verifySessionToken(token, audience);
-      if (!verified) {
-        res.status(401).json({ error: "Invalid or expired session.", code: "UNAUTHORIZED" });
-        return;
-      }
-      res.json({ user: toPublicUser(verified.user) });
-    } catch (err) {
-      handleError(res, err);
-    }
+  router.get("/api/auth/session", async (req: Request, res: Response) => {
+    const ctx = await requireSession(req, res, "customer");
+    if (!ctx) return;
+    res.json({
+      user: toPublicUser(ctx.user),
+      sessionId: ctx.session.id,
+      idleExpiresAt: ctx.session.idle_expires_at,
+      absExpiresAt: ctx.session.abs_expires_at,
+    });
   });
 
-  router.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
-    const svc = getService(res);
-    if (!svc) return;
-    const ip = getClientIp(req) || "unknown";
-    const rl = await checkRateLimit(`auth:forgot:${ip}`, 8, 15 * 60);
-    if (!rl.allowed) {
-      res.status(429).json({ error: "Too many requests. Please try again later.", code: "RATE_LIMITED" });
-      return;
-    }
-    await recordAttempt(`auth:forgot:${ip}`, 15 * 60);
-    try {
-      const result = await svc.forgotPassword(String(req.body?.email || ""), parseAudience(req.body?.audience));
-      res.json(result);
-    } catch (err) {
-      handleError(res, err);
-    }
+  router.get("/api/auth/sessions", async (req: Request, res: Response) => {
+    const ctx = await requireSession(req, res, "customer");
+    if (!ctx) return;
+    res.json({ sessions: await ctx.svc.listSessions(ctx.user.id, ctx.session.id) });
   });
 
-  router.post("/api/auth/reset-password", async (req: Request, res: Response) => {
-    const svc = getService(res);
-    if (!svc) return;
-    try {
-      const result = await svc.resetPassword(String(req.body?.token || ""), String(req.body?.password || ""));
-      res.json(result);
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  router.post("/api/auth/change-password", async (req: Request, res: Response) => {
+  router.delete("/api/auth/sessions/:id", async (req: Request, res: Response) => {
     if (!isOriginAllowed(req)) {
       res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
       return;
     }
+    const ctx = await requireSession(req, res, "customer", { requireCsrf: true });
+    if (!ctx) return;
+    const ok = await ctx.svc.revokeSession(ctx.user.id, req.params.id);
+    res.status(ok ? 200 : 404).json({ ok });
+  });
+
+  router.post("/api/auth/email/verify", async (req: Request, res: Response) => {
     const svc = getService(res);
     if (!svc) return;
-    const token = extractBearer(req);
-    const audience = parseAudience(req.body?.audience);
-    if (!token) {
-      res.status(401).json({ error: "Authentication required.", code: "UNAUTHORIZED" });
-      return;
-    }
     try {
-      const verified = await svc.verifySessionToken(token, audience);
-      if (!verified) {
-        res.status(401).json({ error: "Invalid or expired session.", code: "UNAUTHORIZED" });
-        return;
-      }
-      const result = await svc.changePassword({
-        userId: verified.user.id,
-        sessionId: verified.payload.sid,
-        currentPassword: String(req.body?.currentPassword || ""),
-        newPassword: String(req.body?.newPassword || ""),
-      });
-      res.json(result);
+      res.json(await svc.verifyEmail(String(req.body?.token || "")));
     } catch (err) {
       handleError(res, err);
     }
   });
 
-  router.get("/api/auth/google/start", (req: Request, res: Response) => {
+  router.post("/api/auth/email/resend", async (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `resend:ip:${ip}`, 5, 10 * 60))) return;
+    const svc = getService(res);
+    if (!svc) return;
+    try {
+      res.json(await svc.resendVerification(String(req.body?.email || "")));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/password/forgot", async (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `forgot:ip:${ip}`, 8, 15 * 60))) return;
+    const svc = getService(res);
+    if (!svc) return;
+    const audience: AuthAudience = req.body?.audience === "admin" ? "admin" : "customer";
+    try {
+      res.json(await svc.forgotPassword(String(req.body?.email || ""), audience));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/password/reset", async (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `reset:ip:${ip}`, 10, 15 * 60))) return;
+    const svc = getService(res);
+    if (!svc) return;
+    try {
+      res.json(await svc.resetPassword(String(req.body?.token || ""), String(req.body?.password || "")));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/password/change", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) {
+      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
+      return;
+    }
+    const audience: AuthAudience = req.body?.audience === "admin" ? "admin" : "customer";
+    const ctx = await requireSession(req, res, audience, { requireCsrf: true });
+    if (!ctx) return;
+    try {
+      res.json(await ctx.svc.changePassword({
+        user: ctx.user,
+        session: ctx.session,
+        currentPassword: String(req.body?.currentPassword || ""),
+        newPassword: String(req.body?.newPassword || ""),
+      }));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // ── MFA Routes (TOTP, WebAuthn Passkeys, Recovery Codes) ──────────────────
+  const resolveMfaAudience = (req: Request): AuthAudience =>
+    req.body?.audience === "admin" || req.query.audience === "admin" ? "admin" : "customer";
+
+  router.post("/api/auth/mfa/totp/enroll", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ctx = await requireSession(req, res, resolveMfaAudience(req), { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    try {
+      res.json(await ctx.svc.enrollTotp(ctx.user, typeof req.body?.deviceName === "string" ? req.body.deviceName : undefined));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/totp/verify", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `mfa:ip:${ip}`, 15, 10 * 60))) return;
+    const audience = resolveMfaAudience(req);
+    const ctx = await requireSession(req, res, audience, { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    try {
+      const result = await ctx.svc.confirmTotpEnrollment({
+        user: ctx.user,
+        session: ctx.session,
+        code: String(req.body?.code || ""),
+        ipAddress: ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+      });
+      if (result.rotated) {
+        setSessionCookies(res, audience, result.rotated);
+      }
+      res.json({ verified: true, recoveryCodes: result.recoveryCodes, csrfToken: result.rotated?.csrfToken });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/passkey/register/options", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ctx = await requireSession(req, res, resolveMfaAudience(req), { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    try {
+      res.json(await ctx.svc.createPasskeyRegistrationOptions(ctx.user));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/passkey/register/verify", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const audience = resolveMfaAudience(req);
+    const ctx = await requireSession(req, res, audience, { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    try {
+      const result = await ctx.svc.verifyPasskeyRegistration({
+        user: ctx.user,
+        session: ctx.session,
+        expectedChallenge: String(req.body?.expectedChallenge || ""),
+        response: req.body?.response,
+        deviceName: typeof req.body?.deviceName === "string" ? req.body.deviceName : undefined,
+      });
+      if (result.rotated) setSessionCookies(res, audience, result.rotated);
+      res.json({ verified: true, authenticatorId: result.authenticatorId, csrfToken: result.rotated?.csrfToken });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/passkey/auth/options", async (req: Request, res: Response) => {
+    const svc = getService(res);
+    if (!svc) return;
+    try {
+      const audience = resolveMfaAudience(req);
+      const cookies = parseCookies(req.headers.cookie);
+      const rawToken = cookies[cookieNameFor(audience)];
+      const existing = rawToken ? await svc.validateSession(rawToken, audience, { allowMfaPending: true }) : null;
+      res.json(await svc.createPasskeyAuthenticationOptions(existing?.user.id ?? null));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/passkey/auth/verify", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `passkey:ip:${ip}`, 20, 10 * 60))) return;
+    const svc = getService(res);
+    if (!svc) return;
+    const audience = resolveMfaAudience(req);
+    const cookies = parseCookies(req.headers.cookie);
+    const rawToken = cookies[cookieNameFor(audience)];
+    const pending = rawToken ? await svc.validateSession(rawToken, audience, { allowMfaPending: true }) : null;
+    try {
+      const issued = await svc.verifyPasskeyAuthentication({
+        expectedChallenge: String(req.body?.expectedChallenge || ""),
+        response: req.body?.response,
+        audience,
+        pendingSession: pending?.session ?? null,
+        ipAddress: ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+      });
+      setSessionCookies(res, audience, issued);
+      res.json({ user: issued.user, csrfToken: issued.csrfToken, adminRole: issued.adminRole });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/recovery-codes/regenerate", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ctx = await requireSession(req, res, resolveMfaAudience(req), { requireCsrf: true });
+    if (!ctx) return;
+    try {
+      res.json(await ctx.svc.regenerateRecoveryCodes(ctx.user.id));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/auth/mfa/disable", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
+    const ctx = await requireSession(req, res, resolveMfaAudience(req), { requireCsrf: true });
+    if (!ctx) return;
+    try {
+      res.json(await ctx.svc.disableAuthenticator(ctx.user, String(req.body?.authenticatorId || "")));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // ── Google OAuth 2.0 PKCE (customer identity) ─────────────────────────────
+  router.get("/api/auth/google/start", (_req: Request, res: Response) => {
     if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_REDIRECT_URI) {
       res.status(503).json({ error: "Google sign-in is not configured.", code: "GOOGLE_OAUTH_NOT_CONFIGURED" });
       return;
     }
-    const audience = parseAudience(req.query.audience);
     const state = generateOpaqueToken(24);
     const { codeVerifier, codeChallenge } = createPkcePair();
-    const statePayload = JSON.stringify({ state, codeVerifier, audience });
-    const parts = [
-      `${OAUTH_STATE_COOKIE}=${encodeURIComponent(Buffer.from(statePayload, "utf8").toString("base64url"))}`,
-      "Path=/api/auth/google",
-      "HttpOnly",
-      "SameSite=Lax",
-      "Max-Age=600",
-    ];
-    if (process.env.NODE_ENV === "production") parts.push("Secure");
-    res.append("Set-Cookie", parts.join("; "));
+    const statePayload = Buffer.from(JSON.stringify({ state, codeVerifier }), "utf8").toString("base64url");
+    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+    res.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=${encodeURIComponent(statePayload)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure}`);
 
     const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     authUrl.searchParams.set("client_id", config.GOOGLE_CLIENT_ID);
@@ -479,40 +573,118 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const rawCookie = cookies[OAUTH_STATE_COOKIE];
     res.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0`);
 
-    let parsedState: { state: string; codeVerifier: string; audience: AuthAudience } | null = null;
+    let parsedState: { state: string; codeVerifier: string } | null = null;
     try {
       if (rawCookie) parsedState = JSON.parse(Buffer.from(rawCookie, "base64url").toString("utf8"));
     } catch {
       parsedState = null;
     }
-
-    const returnedState = typeof req.query.state === "string" ? req.query.state : "";
-    const code = typeof req.query.code === "string" ? req.query.code : "";
-    const targetBase =
-      parsedState?.audience === "admin" && config.ADMIN_ORIGINS
-        ? String(config.ADMIN_ORIGINS).split(",").map((s) => s.trim()).find(Boolean) || config.APP_URL
-        : config.APP_URL || "https://cowatch.grkone.in";
-
-    if (!parsedState || !code || !returnedState || parsedState.state !== returnedState) {
-      res.redirect(302, `${targetBase.replace(/\/$/, "")}/login?auth_error=oauth_state_invalid`);
+    const targetBase = String(config.APP_URL || "https://cowatch.grkone.in").replace(/\/$/, "");
+    if (!parsedState || typeof req.query.state !== "string" || typeof req.query.code !== "string" || !constantTimeEqual(parsedState.state, req.query.state)) {
+      res.redirect(302, `${targetBase}/login?auth_error=oauth_state_invalid`);
       return;
     }
-
     try {
-      const result = await svc.completeGoogleLogin({
-        code,
+      const issued = await svc.completeGoogleLogin({
+        code: req.query.code,
         codeVerifier: parsedState.codeVerifier,
-        redirectUri: config.GOOGLE_REDIRECT_URI || "",
-        audience: parsedState.audience,
-        ipAddress: getClientIp(req) || "unknown",
+        redirectUri: String(config.GOOGLE_REDIRECT_URI || ""),
+        ipAddress: getClientIp(req),
         userAgent: String(req.headers["user-agent"] || ""),
       });
-      setRefreshCookie(res, parsedState.audience, result.refreshToken, Number(config.AUTH_REFRESH_TTL_SEC) || 2592000);
-      res.redirect(302, `${targetBase.replace(/\/$/, "")}/?auth=ok`);
+      setSessionCookies(res, "customer", issued);
+      res.redirect(302, `${targetBase}/?auth=ok`);
     } catch (err) {
       const codeParam = err instanceof AuthServiceError ? err.code : "oauth_failed";
-      res.redirect(302, `${targetBase.replace(/\/$/, "")}/login?auth_error=${encodeURIComponent(codeParam)}`);
+      res.redirect(302, `${targetBase}/login?auth_error=${encodeURIComponent(codeParam)}`);
     }
+  });
+
+  // ── Dedicated Admin Auth Routes (`/api/admin/auth/*`, mandatory MFA) ──────
+  router.post("/api/admin/auth/login", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) {
+      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
+      return;
+    }
+    const ip = getClientIp(req);
+    const emailKey = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+    if (!(await enforceRateLimit(res, `admin:login:ip:${ip}`, 10, 15 * 60))) return;
+    if (emailKey && !(await enforceRateLimit(res, `admin:login:email:${emailKey}`, 6, 15 * 60))) return;
+    const svc = getService(res);
+    if (!svc) return;
+    try {
+      const issued = await svc.loginAdminStep1({
+        email: String(req.body?.email || ""),
+        password: String(req.body?.password || ""),
+        ipAddress: ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+      });
+      setSessionCookies(res, "admin", issued);
+      res.json({
+        user: issued.user,
+        csrfToken: issued.csrfToken,
+        mfaPending: true,
+        mfaEnrolled: issued.mfaEnrolled,
+        role: issued.adminRole,
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post("/api/admin/auth/mfa/verify", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) {
+      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `admin:mfa:ip:${ip}`, 10, 10 * 60))) return;
+    const ctx = await requireSession(req, res, "admin", { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    const method = req.body?.method === "recovery_code" ? "recovery_code" : "totp";
+    try {
+      const issued = await ctx.svc.completeAdminMfa({
+        pendingSession: ctx.session,
+        user: ctx.user,
+        method,
+        code: String(req.body?.code || ""),
+        ipAddress: ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+      });
+      setSessionCookies(res, "admin", issued);
+      res.json({ user: issued.user, csrfToken: issued.csrfToken, role: issued.adminRole, mfaPending: false });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get("/api/admin/auth/session", async (req: Request, res: Response) => {
+    const ctx = await requireSession(req, res, "admin", { allowMfaPending: true });
+    if (!ctx) return;
+    res.json({
+      user: toPublicUser(ctx.user),
+      role: ctx.adminRole,
+      mfaPending: ctx.session.mfa_pending,
+      mfaVerifiedAt: ctx.session.mfa_verified_at,
+      sessionId: ctx.session.id,
+      idleExpiresAt: ctx.session.idle_expires_at,
+      absExpiresAt: ctx.session.abs_expires_at,
+    });
+  });
+
+  router.post("/api/admin/auth/logout", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) {
+      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
+      return;
+    }
+    const cookies = parseCookies(req.headers.cookie);
+    const rawToken = cookies[ADMIN_SESSION_COOKIE];
+    const svc = getService(res);
+    if (svc && rawToken) {
+      await svc.logout(rawToken, "admin").catch(() => undefined);
+    }
+    clearSessionCookies(res, "admin");
+    res.json({ ok: true });
   });
 
   return router;
