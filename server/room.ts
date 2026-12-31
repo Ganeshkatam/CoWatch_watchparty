@@ -1666,7 +1666,14 @@ export class Room {
 
   private editMessage = async (socket: Socket, raw: unknown) => {
     const context = this.buildAuthorizationContext(socket);
-    // Defer authorization to moderationCoordinator so target message author/room are loaded first
+    // Step-0 gate: require authenticated actor (or host) before hitting DB; real target author/room are re-verified inside moderationCoordinator.
+    const step0 = pureAuthorizeRoomAction(context, "chat:edit", {
+      targetMessage: { id: "pending", roomId: this.roomId, authorUid: socket.uid || "" },
+    });
+    if (!step0.allowed) {
+      socket.emit("CMD:error", { code: "FORBIDDEN" });
+      return;
+    }
     await this.moderationCoordinator.editMessage(socket, raw, context);
   };
 
@@ -1939,7 +1946,15 @@ export class Room {
 
   public deleteChatMessages = async (actorSocket: Socket, raw: unknown) => {
     const context = this.buildAuthorizationContext(actorSocket);
-    // Defer authorization to moderationCoordinator so per-message ownership/room checks run against real rows
+    // Step-0 gate: require authenticated actor (or host) before hitting DB; per-row ownership/room are verified transactionally inside moderationCoordinator.
+    const step0 = pureAuthorizeRoomAction(context, "chat:delete_own", {
+      targetMessage: { id: "pending", roomId: this.roomId, authorUid: actorSocket.uid || "" },
+    });
+    if (!step0.allowed && !context.isHost && !context.isOwner) {
+      actorSocket.emit("errorMessage", "FORBIDDEN");
+      actorSocket.emit("CMD:error", { code: "FORBIDDEN" });
+      return;
+    }
     await this.moderationCoordinator.deleteChatMessages(actorSocket, raw, context);
   };
 }

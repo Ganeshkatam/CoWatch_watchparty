@@ -29,7 +29,7 @@ async function runProductionSurfacesTests() {
   console.log("Check 1: Router tree hierarchy and error boundary containment...");
   assert.ok(indexContent.includes("<RootErrorBoundary>"), "RootErrorBoundary must wrap application routes");
   assert.ok(indexContent.includes("<Switch>"), "Switch must wrap route list for authoritative matching");
-  assert.ok(indexContent.includes("import { RootErrorBoundary }"), "RootErrorBoundary must be imported");
+  assert.ok(/import\s*\{[^}]*\bRootErrorBoundary\b[^}]*\}\s*from/.test(indexContent), "RootErrorBoundary must be imported");
   assert.ok(indexContent.includes("NotFound"), "NotFound must be imported");
   console.log("  [PASS] Application tree enclosed within RootErrorBoundary and Switch.");
 

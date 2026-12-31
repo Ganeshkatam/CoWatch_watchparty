@@ -33,7 +33,11 @@ async function runFailureInjectionTests(): Promise<void> {
   console.log('CoWatch database fallback and webhook idempotency tests passed.');
 }
 
-runFailureInjectionTests().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+runFailureInjectionTests()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  });

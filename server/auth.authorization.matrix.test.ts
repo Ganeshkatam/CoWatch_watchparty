@@ -255,7 +255,11 @@ async function runAuthMatrixTests() {
   }
 }
 
-runAuthMatrixTests().catch((err) => {
-  console.error('\nAuthorization matrix tests failed:', err);
-  process.exit(1);
-});
+runAuthMatrixTests()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error('\nAuthorization matrix tests failed:', err);
+    process.exit(1);
+  });

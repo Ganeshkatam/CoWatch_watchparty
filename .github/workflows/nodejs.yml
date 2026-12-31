@@ -48,3 +48,55 @@ jobs:
           npm run test:email-service-api
           npm run test:email-service-gateway
           npm run test:duplicate-signup-security
+      - name: Run deterministic server and contract test matrix
+        run: |
+          npm run test:config
+          npm run test:playback-coordinator
+          npm run test:state-matrix
+          npm run test:notifications
+          npm run test:worker-adversarial
+          npm run test:provider-leakage
+          npm run test:provider-webhooks
+          npm run test:action-contract
+          npm run test:reports
+          npm run test:feedback-router
+          npm run test:operator-router
+          npm run test:media-metadata-router
+          npm run test:room-lifecycle-router
+          npm run test:room-config-router
+          npm run test:room-admission-router
+          npm run test:room-discovery-router
+          npm run test:room-owner-inspection-router
+          npm run test:public-utility-router
+          npm run test:internal-operations-router
+          npm run test:media-proxy-router
+          npm run test:auth-account-router
+          npm run test:account-teardown-router
+          npm run test:background-maintenance
+          npm run test:navigation
+          npm run test:update-policy
+          npm run test:delivery-profiles
+          npm run test:durable-rate-limit
+          npm run test:auth-matrix
+          npm run test:failure-injection
+          npm run test:age-policy
+          npm run test:production-surfaces
+          npm run test:gate1-auth
+          npm run test:gate3-quota
+          npm run test:google-verification
+          npm run test:host-privileges
+          npm run test:url-security
+          npm run test:room-data-boundaries
+          npm run test:profile-contract
+          npm run test:storage-router
+          npm run test:zero-client-db
+          npm run test:chat-persistence
+          npm run test:room-termination
+          npm run test:identity-migration
+          npm run test:room-identifier
+          npm run test:rpc-phase2
+          npm run test:boundary-phase3
+          npm run test:realtime-phase4
+          npm run test:frontend-phase5
+          npm run test:cutover-phase6
+          npm run test:cutover-phase7
