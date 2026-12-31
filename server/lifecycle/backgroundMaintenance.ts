@@ -124,8 +124,9 @@ export function registerBackgroundMaintenance(
     let saveCount = 0;
     let skipCount = 0;
     const start = Date.now();
+    const uniqueRooms = Array.from(new Set(rooms.values()));
     await Promise.all(
-      Array.from(rooms.entries()).map(async ([_key, room]) => {
+      uniqueRooms.map(async (room) => {
         if (room.roster.length > 0) {
           room.lastUpdateTime = new Date();
           await room.saveRoom();
@@ -208,8 +209,18 @@ export function registerBackgroundMaintenance(
 
             room.disconnectAllSockets();
             room.destroy?.();
-            rooms.delete(row.roomId);
-            unregisterRoomNamespace(row.roomId);
+            const keysToDelete = new Set<string>([row.roomId]);
+            if (room.roomId) keysToDelete.add(room.roomId);
+            if (room.joiningId) keysToDelete.add(room.joiningId);
+            for (const [key, val] of rooms.entries()) {
+              if (val === room) {
+                keysToDelete.add(key);
+              }
+            }
+            for (const key of keysToDelete) {
+              rooms.delete(key);
+              unregisterRoomNamespace(key);
+            }
           }
         }
       }

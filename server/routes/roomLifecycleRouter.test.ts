@@ -184,13 +184,22 @@ async function runRoomLifecycleRouterTests() {
     });
     test("POST /extendRoom: 400 on missing parameters", missingParamsExt.status === 400 && missingParamsExt.json?.error?.message === "Missing parameters");
 
+    customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_room_duration_hours: 4 }] };
+      }
+      return { rows: [] };
+    };
     const invalidDurationExt = await makeRequest("POST", "/extendRoom", { roomId: "r1", durationSeconds: 20000 }, {
       Authorization: "Bearer token-alice",
     });
-    test("POST /extendRoom: 400 on duration > 10800s", invalidDurationExt.status === 400 && invalidDurationExt.json?.error?.message === "Invalid duration");
+    test("POST /extendRoom: 400 on duration > account entitlement max", invalidDurationExt.status === 400 && invalidDurationExt.json?.error?.message === "Invalid duration");
 
     // 1.3 Room State and Authorization
     customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_room_duration_hours: 4 }] };
+      }
       if (sql.includes('SELECT "startedAt", "expiresAt", "status" FROM rooms')) {
         return { rows: [] }; // room not found or not owner
       }
@@ -203,6 +212,9 @@ async function runRoomLifecycleRouterTests() {
 
     // Status not active/scheduled/inactive
     customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_room_duration_hours: 4 }] };
+      }
       if (sql.includes('SELECT "startedAt", "expiresAt", "status" FROM rooms')) {
         return { rows: [{ startedAt: new Date().toISOString(), expiresAt: new Date().toISOString(), status: "ended" }] };
       }
@@ -213,11 +225,14 @@ async function runRoomLifecycleRouterTests() {
     });
     test("POST /extendRoom: 403 when room is in ended status", endedStatusExt.status === 403);
 
-    // Max duration exceeded (started 2.5 hours ago, adding 1 hour exceeds 3-hour cap)
-    const twoHoursAgo = new Date(Date.now() - 2.5 * 3600000).toISOString();
+    // Max duration exceeded (started 3.5 hours ago on 4h entitlement, adding 1 hour exceeds 4-hour cap)
+    const threeHalfHoursAgo = new Date(Date.now() - 3.5 * 3600000).toISOString();
     customQueryHandler = async (sql) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_room_duration_hours: 4 }] };
+      }
       if (sql.includes('SELECT "startedAt", "expiresAt", "status" FROM rooms')) {
-        return { rows: [{ startedAt: twoHoursAgo, expiresAt: new Date().toISOString(), status: "active" }] };
+        return { rows: [{ startedAt: threeHalfHoursAgo, expiresAt: new Date().toISOString(), status: "active" }] };
       }
       return { rows: [] };
     };
@@ -232,6 +247,9 @@ async function runRoomLifecycleRouterTests() {
     rooms.set("r1", r1);
     const newExpiresDate = new Date(Date.now() + 1800000).toISOString();
     customQueryHandler = async (sql, values) => {
+      if (sql.includes("resolve_account_entitlement")) {
+        return { rows: [{ max_room_duration_hours: 4 }] };
+      }
       if (sql.includes('SELECT "startedAt", "expiresAt", "status" FROM rooms')) {
         return { rows: [{ startedAt: new Date().toISOString(), expiresAt: new Date().toISOString(), status: "active" }] };
       }

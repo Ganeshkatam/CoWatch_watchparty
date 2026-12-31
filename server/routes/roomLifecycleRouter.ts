@@ -64,13 +64,34 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
     }
     const roomId = sanitizeRoomId(rawRoomId);
 
-    // max duration 3 hours = 10800s
-    if (durationSeconds > 10800 || durationSeconds < 0) {
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       res.status(400).json({ error: { code: "FORBIDDEN", message: "Invalid duration" } });
       return;
     }
 
     try {
+      const entRow = await postgres?.query(
+        `SELECT max_room_duration_hours FROM public.resolve_account_entitlement($1)`,
+        [decoded.uid]
+      );
+      const maxDurationHours = entRow?.rows?.[0]?.max_room_duration_hours !== undefined
+        ? Number(entRow.rows[0].max_room_duration_hours)
+        : NaN;
+      if (!Number.isFinite(maxDurationHours) || maxDurationHours <= 0) {
+        res.status(403).json({
+          error: {
+            code: "ACCOUNT_ENTITLEMENT_NOT_FOUND",
+            message: "No active subscription plan found for this account.",
+          },
+        });
+        return;
+      }
+      const maxDurationSeconds = maxDurationHours * 3600;
+      if (durationSeconds > maxDurationSeconds) {
+        res.status(400).json({ error: { code: "FORBIDDEN", message: "Invalid duration" } });
+        return;
+      }
+
       const selectResult = await postgres?.query(
         `SELECT "startedAt", "expiresAt", "status" FROM rooms WHERE ("roomId"::text = $1 OR joining_id = $1) AND owner_id = $2`,
         [roomId, decoded.uid]
@@ -89,7 +110,7 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
 
       const startedAt = new Date(roomRow.startedAt || Date.now()).getTime();
       const proposedExpiresAt = Date.now() + durationSeconds * 1000;
-      const maxExpiresAt = startedAt + 3 * 60 * 60 * 1000; // 3 hours max active duration
+      const maxExpiresAt = startedAt + maxDurationSeconds * 1000;
 
       if (proposedExpiresAt > maxExpiresAt) {
         res.status(400).json({

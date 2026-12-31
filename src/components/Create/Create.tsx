@@ -275,7 +275,7 @@ export const Create = () => {
       setCoverError("");
       return;
     }
-    if (file.size >= 1 * 1024 * 1024) {
+    if (file.size > 1 * 1024 * 1024) {
       setCoverError("Room picture must be less than 1MB.");
       return;
     }
@@ -357,7 +357,7 @@ export const Create = () => {
       }
 
       if (coverPhotoFile && user) {
-        if (coverPhotoFile.size >= 1 * 1024 * 1024) {
+        if (coverPhotoFile.size > 1 * 1024 * 1024) {
           setError("Room picture must be less than 1MB.");
           setLoading(false);
           return;

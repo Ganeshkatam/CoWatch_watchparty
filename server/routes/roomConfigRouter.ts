@@ -152,7 +152,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
   });
 
   // ============================================================================
-  // CHECK PASSCODE AVAILABILITY ENDPOINT
+  // CHECK PASSCODE AVAILABILITY ENDPOINT (Deprecated: passcodes are no longer globally unique)
   // ============================================================================
   router.post("/checkPasscodeAvailability", async (req: Request, res: Response) => {
     const passcode = req.body?.passcode;
@@ -164,6 +164,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
+    res.setHeader("Deprecation", "true");
     res.json({ available: true });
     return;
   });
@@ -259,9 +260,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       });
       return;
     }
-    const planId = typeof entRow.rows[0].plan_id === "string" ? entRow.rows[0].plan_id : undefined;
-    const hasOverrides = Boolean(entRow.rows[0].has_overrides);
-    const isFreePlan = planId === "free" && !hasOverrides;
     const planCapacityCeiling = Number(entRow.rows[0].max_participant_capacity);
     const planDurationCeiling = Number(entRow.rows[0].max_room_duration_hours);
     if (!Number.isFinite(planCapacityCeiling) || !Number.isFinite(planDurationCeiling)) {
@@ -458,12 +456,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
           res.status(400).json({ error: "Passcode is required for protected rooms." });
           return;
         }
-        if (e?.code === "23505" && e?.constraint === "rooms_passcode_fingerprint_key") {
-          res.status(409).json({
-            error: "This passcode is already taken. Each room passcode must be unique.",
-          });
-          return;
-        }
         throw e;
       }
     }
@@ -572,11 +564,12 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
+    const isClearingCover = coverPhoto === null;
     const result = await postgres.query(
       `SELECT public.update_room_metadata_authoritative(
-        $1::uuid, $2::text, NULL, NULL, NULL, $3::text, NULL, NULL, NULL, false
+        $1::uuid, $2::text, NULL, NULL, NULL, $3::text, NULL, NULL, NULL, false, NULL, $4::boolean, false
       ) AS result`,
-      [decoded.uid, cleanRoomId, coverPhoto]
+      [decoded.uid, cleanRoomId, isClearingCover ? null : coverPhoto, isClearingCover]
     );
     if (result.rowCount === 0) {
       res.status(403).json({ error: { code: "FORBIDDEN", message: "Forbidden" } });
@@ -715,21 +708,23 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
               ? "passcode"
               : null;
 
+      const isClearingDescription = typeof roomDescription === "string" && roomDescription.trim() === "";
       await client.query(
         `SELECT public.update_room_metadata_authoritative(
-          $1::uuid, $2::text, $3::text, $4::text, $5::boolean, NULL, $6::text, $7::text, $8::text, $9::boolean, $10::text
+          $1::uuid, $2::text, $3::text, $4::text, $5::boolean, NULL, $6::text, $7::text, $8::text, $9::boolean, $10::text, false, $11::boolean
         )`,
         [
           decoded.uid,
           roomId,
           titleTrimmed,
-          roomDescription || null,
+          isClearingDescription ? null : (roomDescription ?? null),
           isChatDisabled,
           isClearingPassword ? null : passcodeHash,
           isClearingPassword ? null : ownerPasscodeEncrypted,
           isClearingPassword ? null : passcodeFingerprint,
           isClearingPassword,
           nextAccessPolicy,
+          isClearingDescription,
         ]
       );
 
@@ -740,10 +735,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
         await client.query('ROLLBACK');
       } catch { }
       console.error("updateRoomSettings error:", err);
-      if (err?.code === "23505" && err?.constraint === "rooms_passcode_fingerprint_key") {
-        res.status(409).json({ error: "This passcode is already taken by another room. Each room passcode must be unique." });
-        return;
-      }
       res.status(500).json({ error: err.message });
     } finally {
       client.release();

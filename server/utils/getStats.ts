@@ -41,13 +41,12 @@ export async function getStats() {
     roomDescription: string;
     mediaPath: string;
     owner_id: string;
-    password: string;
     video: string;
     videoTS: number;
     creator: string;
     lock: string;
   }>(
-    `SELECT "roomId", joining_id, "creationTime", "lastUpdateTime", "isSubRoom", "roomTitle", "roomDescription", "mediaPath", owner_id, password,
+    `SELECT "roomId", joining_id, "creationTime", "lastUpdateTime", "isSubRoom", "roomTitle", "roomDescription", "mediaPath", owner_id,
     data->'video' as video, data->'videoTS' as "videoTS", data->'creator' as creator, data->'lock' as lock
     FROM rooms
     WHERE "lastUpdateTime" > NOW() - INTERVAL '7 day'
@@ -97,7 +96,6 @@ export async function getStats() {
 
         isSubRoom: dbRoom.isSubRoom || undefined,
         owner: dbRoom.owner_id || undefined,
-        password: dbRoom.password || undefined,
         roomTitle: dbRoom.roomTitle || undefined,
         roomDescription: dbRoom.roomDescription || undefined,
         mediaPath: dbRoom.mediaPath || undefined,
@@ -141,7 +139,8 @@ export async function getStats() {
     (await postgres?.query("SELECT count(1) from rooms"))?.rows[0].count,
   );
   const numSubs = Number(
-    (await postgres?.query("SELECT count(1) from subscriber"))?.rows[0].count,
+    (await postgres?.query("SELECT count(1) FROM public.account_room_limits WHERE plan_id <> 'free'"))
+      ?.rows[0].count ?? 0,
   );
 
   const createRoomErrors = await getRedisCountDay("createRoomError");
