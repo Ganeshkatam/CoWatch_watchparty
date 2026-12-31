@@ -13,14 +13,17 @@
 --   - Security events: Append-only `app_auth.auth_events` (no secrets/tokens).
 --
 -- Safety:
---   - Strictly ADDITIVE: does NOT modify `auth.users`, existing public FKs,
---     `public.admin_members`, RLS policies, Storage policies, or `pg_cron` #1.
+--   - Strictly ADDITIVE: does NOT define destructive cleanup functions, does
+--     NOT add cron jobs or schedules, and does NOT modify `auth.users`,
+--     existing public FKs, `public.admin_members`, RLS policies, or Storage.
 --   - Idempotent (`IF NOT EXISTS`, `DROP TRIGGER IF EXISTS`, `ON CONFLICT DO NOTHING`).
---   - Invisible to `anon` and `authenticated` (zero grants + RLS enabled on all tables).
---   - Zero unintended writes to existing `public.profiles` rows during backfill.
+--   - Profile provisioning trigger uses `ON CONFLICT (id) DO NOTHING` so it can
+--     NEVER overwrite existing customer profile, limit, usage, or pref data.
+--   - Invisible to `PUBLIC`, `anon`, and `authenticated` (zero grants + RLS enabled).
+--   - Includes explicit backfill reconciliation logging (source, inserted,
+--     skipped, and conflicting identity counts).
 --
--- DO NOT apply to production until disposable test + rolled-back live dry run pass
--- and explicit user approval is granted.
+-- DO NOT apply to production without explicit approval.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS app_auth;
@@ -31,7 +34,10 @@ REVOKE ALL ON SCHEMA app_auth FROM authenticated;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA app_auth REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+-- Note: In PostgreSQL, per-schema ALTER DEFAULT PRIVILEGES cannot cancel the
+-- built-in global EXECUTE-to-PUBLIC default on new functions. Every function
+-- in app_auth MUST explicitly REVOKE ALL FROM PUBLIC, anon, authenticated
+-- (enforced below and verified by post-migration assertions).
 
 -- ── 1. Canonical Users ──────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS app_auth.users (
@@ -112,7 +118,7 @@ CREATE INDEX IF NOT EXISTS idx_app_auth_user_sessions_active
   ON app_auth.user_sessions (audience, idle_expires_at, abs_expires_at)
   WHERE revoked_at IS NULL;
 
--- ── 5. Single-Use Challenges (Email, Reset, Email Change, WebAuthn) ─────────
+-- ── 5. Single-Use Challenges (purpose-specific CHECK constraints) ───────────
 CREATE TABLE IF NOT EXISTS app_auth.auth_challenges (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id        uuid REFERENCES app_auth.users(id) ON DELETE CASCADE,
@@ -125,8 +131,31 @@ CREATE TABLE IF NOT EXISTS app_auth.auth_challenges (
   expires_at     timestamptz NOT NULL,
   consumed_at    timestamptz,
   created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT app_auth_challenges_email_change_check CHECK (
-    purpose <> 'change_email' OR pending_email IS NOT NULL
+  CONSTRAINT app_auth_challenges_expiry_order CHECK (expires_at > created_at),
+  CONSTRAINT app_auth_challenges_consumed_order CHECK (consumed_at IS NULL OR consumed_at >= created_at),
+  CONSTRAINT app_auth_challenges_purpose_shape CHECK (
+    (purpose IN ('verify_email', 'reset_password')
+      AND user_id IS NOT NULL
+      AND pending_email IS NULL
+      AND challenge_data IS NULL)
+    OR
+    (purpose = 'change_email'
+      AND user_id IS NOT NULL
+      AND pending_email IS NOT NULL
+      AND position('@' IN pending_email) > 1
+      AND pending_email = lower(trim(pending_email))
+      AND challenge_data IS NULL)
+    OR
+    (purpose = 'webauthn_register'
+      AND user_id IS NOT NULL
+      AND pending_email IS NULL
+      AND challenge_data IS NOT NULL
+      AND jsonb_typeof(challenge_data) = 'object')
+    OR
+    (purpose = 'webauthn_auth'
+      AND pending_email IS NULL
+      AND challenge_data IS NOT NULL
+      AND jsonb_typeof(challenge_data) = 'object')
   )
 );
 
@@ -346,7 +375,9 @@ CREATE TRIGGER trg_app_auth_authenticators_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.touch_updated_at();
 
--- ── 12. Profile Provisioning Trigger (mirrors live public.handle_new_user) ──
+-- ── 12. Profile Provisioning Trigger (strictly non-destructive) ─────────────
+-- Uses ON CONFLICT DO NOTHING everywhere so existing customer profiles, room
+-- limits, room usage, and notification preferences can NEVER be overwritten.
 CREATE OR REPLACE FUNCTION app_auth.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -359,8 +390,6 @@ DECLARE
   v_age_verified_at timestamptz;
   v_username text;
 BEGIN
-  -- If profile, limits, usage, and prefs already exist (e.g., idempotent backfill),
-  -- leave existing customer data untouched.
   IF EXISTS (SELECT 1 FROM public.profiles WHERE id = NEW.id)
      AND EXISTS (SELECT 1 FROM public.account_room_limits WHERE account_id = NEW.id)
      AND EXISTS (SELECT 1 FROM public.account_room_usage WHERE account_id = NEW.id)
@@ -369,49 +398,46 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  v_default_plan := public.get_default_subscription_plan_id();
+  IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = NEW.id) THEN
+    v_terms_agreed_at := COALESCE(
+      (NEW.raw_user_meta_data ->> 'terms_agreed_at')::timestamptz,
+      clock_timestamp()
+    );
+    v_age_verified_at := COALESCE(
+      (NEW.raw_user_meta_data ->> 'age_verified_at')::timestamptz,
+      clock_timestamp()
+    );
+    v_username := public.generate_unique_username(
+      NEW.email,
+      NEW.raw_user_meta_data ->> 'username'
+    );
 
-  v_terms_agreed_at := COALESCE(
-    (NEW.raw_user_meta_data ->> 'terms_agreed_at')::timestamptz,
-    clock_timestamp()
-  );
+    INSERT INTO public.profiles (id, username, avatar_url, display_name, terms_agreed_at, age_verified_at)
+    VALUES (
+      NEW.id,
+      v_username,
+      COALESCE(
+        NEW.raw_user_meta_data ->> 'avatar_url',
+        NEW.raw_user_meta_data ->> 'picture'
+      ),
+      COALESCE(
+        NEW.raw_user_meta_data ->> 'display_name',
+        NEW.raw_user_meta_data ->> 'full_name',
+        NEW.raw_user_meta_data ->> 'name',
+        split_part(NEW.email, '@', 1)
+      ),
+      v_terms_agreed_at,
+      v_age_verified_at
+    )
+    ON CONFLICT (id) DO NOTHING;
+  END IF;
 
-  v_age_verified_at := COALESCE(
-    (NEW.raw_user_meta_data ->> 'age_verified_at')::timestamptz,
-    clock_timestamp()
-  );
-
-  v_username := public.generate_unique_username(
-    NEW.email,
-    NEW.raw_user_meta_data ->> 'username'
-  );
-
-  INSERT INTO public.profiles (id, username, avatar_url, display_name, terms_agreed_at, age_verified_at)
-  VALUES (
-    NEW.id,
-    v_username,
-    COALESCE(
-      NEW.raw_user_meta_data ->> 'avatar_url',
-      NEW.raw_user_meta_data ->> 'picture'
-    ),
-    COALESCE(
-      NEW.raw_user_meta_data ->> 'display_name',
-      NEW.raw_user_meta_data ->> 'full_name',
-      NEW.raw_user_meta_data ->> 'name',
-      split_part(NEW.email, '@', 1)
-    ),
-    v_terms_agreed_at,
-    v_age_verified_at
-  )
-  ON CONFLICT (id) DO UPDATE SET
-    avatar_url      = COALESCE(public.profiles.avatar_url, EXCLUDED.avatar_url),
-    display_name    = COALESCE(public.profiles.display_name, EXCLUDED.display_name),
-    terms_agreed_at = COALESCE(public.profiles.terms_agreed_at, EXCLUDED.terms_agreed_at),
-    age_verified_at = COALESCE(public.profiles.age_verified_at, EXCLUDED.age_verified_at);
-
-  INSERT INTO public.account_room_limits (account_id, plan_id, enabled, created_at, updated_at)
-  VALUES (NEW.id, v_default_plan, true, clock_timestamp(), clock_timestamp())
-  ON CONFLICT (account_id) DO NOTHING;
+  IF NOT EXISTS (SELECT 1 FROM public.account_room_limits WHERE account_id = NEW.id) THEN
+    v_default_plan := public.get_default_subscription_plan_id();
+    INSERT INTO public.account_room_limits (account_id, plan_id, enabled, created_at, updated_at)
+    VALUES (NEW.id, v_default_plan, true, clock_timestamp(), clock_timestamp())
+    ON CONFLICT (account_id) DO NOTHING;
+  END IF;
 
   INSERT INTO public.account_room_usage (account_id, total_rooms, watch_rooms, permanent_rooms, updated_at)
   VALUES (NEW.id, 0, 0, 0, clock_timestamp())
@@ -431,109 +457,103 @@ CREATE TRIGGER on_app_auth_user_created
   FOR EACH ROW
   EXECUTE FUNCTION app_auth.handle_new_user();
 
--- ── 13. Cleanup Function (7-day unconfirmed retention; preserves auth_events)
-CREATE OR REPLACE FUNCTION app_auth.delete_unconfirmed_users()
-RETURNS integer
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO ''
-AS $$
+-- Note: Destructive account/token cleanup and cron scheduling are intentionally
+-- EXCLUDED from Phase 1. They will be introduced separately at cutover.
+
+-- ── 13. Idempotent Backfill with Explicit Reconciliation Counters ───────────
+DO $$
 DECLARE
-  rec RECORD;
-  deleted_count integer := 0;
+  v_users_source int;
+  v_users_inserted int;
+  v_users_skipped int;
+  v_creds_source int;
+  v_creds_inserted int;
+  v_creds_skipped int;
+  v_ids_source int;
+  v_ids_inserted int;
+  v_ids_skipped int;
+  v_id_conflicts int;
 BEGIN
-  FOR rec IN
-    SELECT id FROM app_auth.users
-    WHERE email_verified_at IS NULL
-      AND created_at < now() - interval '7 days'
-    LIMIT 100
-  LOOP
-    DELETE FROM public.rooms WHERE owner_id = rec.id;
-    DELETE FROM storage.objects
-      WHERE bucket_id = 'avatars'
-        AND (name LIKE rec.id::text || '/%');
-    DELETE FROM app_auth.users WHERE id = rec.id;
-    deleted_count := deleted_count + 1;
-  END LOOP;
+  SELECT count(*) INTO v_users_source FROM auth.users WHERE email IS NOT NULL;
 
-  DELETE FROM app_auth.user_sessions
-    WHERE abs_expires_at < now() - interval '30 days'
-       OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '30 days');
+  INSERT INTO app_auth.users (
+    id, email, email_verified_at, raw_user_meta_data,
+    disabled_at, last_sign_in_at, created_at, updated_at
+  )
+  SELECT
+    u.id,
+    lower(trim(u.email)),
+    u.email_confirmed_at,
+    COALESCE(u.raw_user_meta_data, '{}'::jsonb),
+    CASE WHEN u.banned_until IS NOT NULL AND u.banned_until > now() THEN now() ELSE NULL END,
+    u.last_sign_in_at,
+    COALESCE(u.created_at, clock_timestamp()),
+    COALESCE(u.updated_at, clock_timestamp())
+  FROM auth.users u
+  WHERE u.email IS NOT NULL
+  ON CONFLICT (id) DO NOTHING;
+  GET DIAGNOSTICS v_users_inserted = ROW_COUNT;
+  v_users_skipped := v_users_source - v_users_inserted;
 
-  DELETE FROM app_auth.auth_challenges
-    WHERE expires_at < now() - interval '7 days'
-       OR (consumed_at IS NOT NULL AND consumed_at < now() - interval '7 days');
+  SELECT count(*) INTO v_creds_source
+  FROM auth.users u
+  WHERE NULLIF(u.encrypted_password, '') IS NOT NULL;
 
-  RETURN deleted_count;
+  INSERT INTO app_auth.user_credentials (
+    user_id, password_hash, password_algo, params_version, created_at, updated_at
+  )
+  SELECT
+    u.id,
+    u.encrypted_password,
+    'bcrypt_legacy',
+    1,
+    COALESCE(u.created_at, clock_timestamp()),
+    COALESCE(u.updated_at, clock_timestamp())
+  FROM auth.users u
+  INNER JOIN app_auth.users au ON au.id = u.id
+  WHERE NULLIF(u.encrypted_password, '') IS NOT NULL
+  ON CONFLICT (user_id) DO NOTHING;
+  GET DIAGNOSTICS v_creds_inserted = ROW_COUNT;
+  v_creds_skipped := v_creds_source - v_creds_inserted;
+
+  SELECT count(*) INTO v_ids_source
+  FROM auth.identities i
+  WHERE i.provider IN ('email', 'google');
+
+  SELECT count(*) INTO v_id_conflicts
+  FROM auth.identities i
+  INNER JOIN app_auth.identities ai
+    ON ai.provider = i.provider
+   AND ai.provider_user_id = i.provider_id
+   AND ai.user_id <> i.user_id
+  WHERE i.provider IN ('email', 'google');
+
+  IF v_id_conflicts > 0 THEN
+    RAISE EXCEPTION 'Backfill conflict detected: % identity row(s) map to a different user_id', v_id_conflicts;
+  END IF;
+
+  INSERT INTO app_auth.identities (
+    id, user_id, provider, provider_user_id, provider_email,
+    last_sign_in_at, created_at, updated_at
+  )
+  SELECT
+    i.id,
+    i.user_id,
+    i.provider,
+    i.provider_id,
+    lower(trim(COALESCE(i.email, i.identity_data ->> 'email'))),
+    i.last_sign_in_at,
+    COALESCE(i.created_at, clock_timestamp()),
+    COALESCE(i.updated_at, clock_timestamp())
+  FROM auth.identities i
+  INNER JOIN app_auth.users au ON au.id = i.user_id
+  WHERE i.provider IN ('email', 'google')
+  ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS v_ids_inserted = ROW_COUNT;
+  v_ids_skipped := v_ids_source - v_ids_inserted;
+
+  RAISE NOTICE 'RECONCILE users: source=%, inserted=%, skipped=%', v_users_source, v_users_inserted, v_users_skipped;
+  RAISE NOTICE 'RECONCILE credentials: source=%, inserted=%, skipped=%', v_creds_source, v_creds_inserted, v_creds_skipped;
+  RAISE NOTICE 'RECONCILE identities: source=%, inserted=%, skipped=%, conflicts=%', v_ids_source, v_ids_inserted, v_ids_skipped, v_id_conflicts;
 END;
 $$;
-
-REVOKE ALL ON FUNCTION app_auth.delete_unconfirmed_users() FROM PUBLIC, anon, authenticated;
-
--- ── 14. Idempotent Backfill from auth.users & auth.identities ───────────────
-INSERT INTO app_auth.users (
-  id,
-  email,
-  email_verified_at,
-  raw_user_meta_data,
-  disabled_at,
-  last_sign_in_at,
-  created_at,
-  updated_at
-)
-SELECT
-  u.id,
-  lower(trim(u.email)),
-  u.email_confirmed_at,
-  COALESCE(u.raw_user_meta_data, '{}'::jsonb),
-  CASE WHEN u.banned_until IS NOT NULL AND u.banned_until > now() THEN now() ELSE NULL END,
-  u.last_sign_in_at,
-  COALESCE(u.created_at, clock_timestamp()),
-  COALESCE(u.updated_at, clock_timestamp())
-FROM auth.users u
-WHERE u.email IS NOT NULL
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO app_auth.user_credentials (
-  user_id,
-  password_hash,
-  password_algo,
-  params_version,
-  created_at,
-  updated_at
-)
-SELECT
-  u.id,
-  u.encrypted_password,
-  'bcrypt_legacy',
-  1,
-  COALESCE(u.created_at, clock_timestamp()),
-  COALESCE(u.updated_at, clock_timestamp())
-FROM auth.users u
-INNER JOIN app_auth.users au ON au.id = u.id
-WHERE NULLIF(u.encrypted_password, '') IS NOT NULL
-ON CONFLICT (user_id) DO NOTHING;
-
-INSERT INTO app_auth.identities (
-  id,
-  user_id,
-  provider,
-  provider_user_id,
-  provider_email,
-  last_sign_in_at,
-  created_at,
-  updated_at
-)
-SELECT
-  i.id,
-  i.user_id,
-  i.provider,
-  i.provider_id,
-  lower(trim(COALESCE(i.email, i.identity_data ->> 'email'))),
-  i.last_sign_in_at,
-  COALESCE(i.created_at, clock_timestamp()),
-  COALESCE(i.updated_at, clock_timestamp())
-FROM auth.identities i
-INNER JOIN app_auth.users au ON au.id = i.user_id
-WHERE i.provider IN ('email', 'google')
-ON CONFLICT DO NOTHING;
