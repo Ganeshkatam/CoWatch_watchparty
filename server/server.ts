@@ -24,6 +24,7 @@ import { profileRouter } from "./routes/profile.ts";
 import { createStorageRouter } from "./routes/storageRouter.ts";
 import { createFeedbackRouter } from "./routes/feedbackRouter.ts";
 import { createOperatorRouter } from "./routes/operatorRouter.ts";
+import { createAdminRouter } from "./routes/adminRouter.ts";
 import { createMediaMetadataRouter } from "./routes/mediaMetadataRouter.ts";
 import { createRoomLifecycleRouter } from "./routes/roomLifecycleRouter.ts";
 import { createRoomConfigRouter } from "./routes/roomConfigRouter.ts";
@@ -205,6 +206,18 @@ const getCorsOptions = (): cors.CorsOptions => {
   }
 
   const allowedOrigins = new Set<string>(config.ALLOWED_ORIGINS);
+
+  if (config.ADMIN_ORIGINS) {
+    for (const rawOrigin of String(config.ADMIN_ORIGINS).split(",")) {
+      const trimmed = rawOrigin.trim();
+      if (!trimmed) continue;
+      try {
+        allowedOrigins.add(new URL(trimmed).origin);
+      } catch {
+        console.warn("[CORS] Ignoring malformed ADMIN_ORIGINS entry");
+      }
+    }
+  }
 
   if (config.APP_URL) {
     try {
@@ -454,6 +467,7 @@ dynamicRoomNsp.use(async (socket, next) => {
 
   app.use(compression());
   app.use(createOperatorRouter({ postgres }));
+  app.use(createAdminRouter({ postgres, rooms, io, unregisterRoomNamespace }));
   app.use(createMediaMetadataRouter({ postgres }));
   app.use(createRoomLifecycleRouter({ rooms, io, postgres, getOrCreateRoom, unregisterRoomNamespace }));
   app.use(createRoomConfigRouter({ rooms, io, postgres }));

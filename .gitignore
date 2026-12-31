@@ -11,6 +11,7 @@ node_modules/
 # production
 /build
 /dist
+admin/dist/
 
 # misc
 .DS_Store

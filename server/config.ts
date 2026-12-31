@@ -36,6 +36,7 @@ const defaults = {
   SUBSCRIBER_ROOM_LIMIT: 10, // The maximum number of rooms a subscriber can have
   BETA_USER_EMAILS: "", // Comma-delimited list of user emails to include in the beta / auth
   APP_URL: "https://cowatch.grkone.in", // Canonical web application URL for notifications and deep links
+  ADMIN_ORIGINS: "", // Optional comma-separated origins for the standalone admin panel (e.g. https://admin.cowatch.grkone.in)
   ALLOWED_ORIGINS: [
     "https://cowatch.grkone.in",
     "https://www.cowatch.grkone.in",

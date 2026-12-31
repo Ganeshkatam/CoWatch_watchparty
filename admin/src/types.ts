@@ -1,0 +1,286 @@
+export type AdminRole = "super_admin" | "moderator" | "support" | "analyst";
+
+export type AdminPermission =
+  | "overview:read"
+  | "users:read"
+  | "users:write"
+  | "rooms:read"
+  | "rooms:moderate"
+  | "moderation:read"
+  | "moderation:write"
+  | "subscriptions:read"
+  | "subscriptions:write"
+  | "announcements:read"
+  | "announcements:write"
+  | "emails:read"
+  | "emails:write"
+  | "system:read"
+  | "audit:read"
+  | "access:manage";
+
+export interface AdminPrincipal {
+  userId: string;
+  email: string;
+  displayName: string | null;
+  role: AdminRole;
+  permissions: AdminPermission[];
+}
+
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  pagination: Pagination;
+}
+
+export interface OverviewData {
+  generatedAt: string;
+  users: { total: number; verified: number; unverified: number; disabled_rooms: number };
+  rooms: {
+    total: number;
+    active: number;
+    inactive: number;
+    permanent: number;
+    expired: number;
+    ended: number;
+    liveInMemory: number;
+    liveParticipants: number;
+  };
+  moderation: {
+    reports: { total: number; pending: number; investigating: number };
+    feedback: { total: number; new_count: number };
+  };
+  emails: { pending: number; processing: number; sent: number; failed: number; suppressions: number };
+  announcements: { total: number; active: number };
+  services: {
+    database: string;
+    redisCore: string;
+    redisEdge: string;
+    redisMetrics: string;
+    emailServiceConfigured: boolean;
+    turnMode: string;
+  };
+  recentAudit: Array<{
+    id: string;
+    actor_label: string;
+    actor_role: string;
+    action: string;
+    target_type: string;
+    target_id: string | null;
+    created_at: string;
+  }>;
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  email_confirmed_at: string | null;
+  created_at: string;
+  last_sign_in_at: string | null;
+  banned_until: string | null;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  plan_id: string | null;
+  rooms_enabled: boolean;
+  total_rooms: number;
+  permanent_rooms: number;
+  admin_role: AdminRole | null;
+}
+
+export interface AdminRoomRow {
+  roomId: string;
+  joining_id: string | null;
+  roomTitle: string | null;
+  status: string;
+  isPermanent: boolean;
+  access_policy: string;
+  isChatDisabled: boolean;
+  participants_locked: boolean;
+  max_participants: number;
+  owner_id: string;
+  owner_username: string | null;
+  owner_display_name: string | null;
+  creationTime: string;
+  lastUpdateTime: string | null;
+  expiresAt: string | null;
+  endedAt: string | null;
+  liveInMemory: boolean;
+  liveParticipants: number;
+}
+
+export interface AbuseReportRow {
+  id: string;
+  reporter_user_id: string;
+  reporter_username: string | null;
+  target_user_id: string | null;
+  target_username: string | null;
+  target_room_id: string | null;
+  category: string;
+  reason: string;
+  context: Record<string, unknown> | null;
+  status: string;
+  created_at: string;
+  resolved_at: string | null;
+  resolved_by: string | null;
+}
+
+export interface FeedbackRow {
+  id: string;
+  user_id: string | null;
+  type: string;
+  rating: number | null;
+  message: string;
+  context: string;
+  app_version: string | null;
+  platform: string | null;
+  status: string;
+  reviewer_id: string | null;
+  review_notes: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface RoomBanRow {
+  id: string;
+  roomId: string;
+  roomTitle: string | null;
+  user_id: string | null;
+  username: string | null;
+  client_identity: string;
+  banned_by: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionPlanRow {
+  id: string;
+  display_name: string;
+  description: string | null;
+  is_default: boolean;
+  is_active: boolean;
+  max_total_rooms: number;
+  max_watch_rooms: number;
+  max_permanent_rooms: number;
+  max_participant_capacity: number;
+  max_room_duration_hours: number;
+  account_count: number;
+}
+
+export interface AccountEntitlementRow {
+  account_id: string;
+  email: string | null;
+  username: string | null;
+  display_name: string | null;
+  plan_id: string;
+  plan_display_name: string | null;
+  enabled: boolean;
+  override_total_rooms: number | null;
+  override_watch_rooms: number | null;
+  override_permanent_rooms: number | null;
+  override_participant_capacity: number | null;
+  override_room_duration_hours: number | null;
+  usage_total_rooms: number;
+  usage_watch_rooms: number;
+  usage_permanent_rooms: number;
+  updated_at: string;
+}
+
+export interface AnnouncementRow {
+  id: string;
+  title: string;
+  body: string;
+  level: string;
+  action_label: string | null;
+  action_url: string | null;
+  is_active: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmailOutboxRow {
+  id: string;
+  notification_id: string | null;
+  user_id: string | null;
+  template_key: string;
+  delivery_profile: string | null;
+  status: string;
+  attempt_count: number;
+  last_error_code: string | null;
+  provider: string | null;
+  provider_message_id: string | null;
+  provider_delivery_status: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface EmailSuppressionRow {
+  email_hash: string;
+  reason: string;
+  source: string | null;
+  created_at: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  actor_id: string | null;
+  actor_label: string;
+  actor_role: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  reason: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+}
+
+export interface AdminMemberRow {
+  user_id: string;
+  email: string | null;
+  username: string | null;
+  display_name: string | null;
+  role: AdminRole;
+  granted_by: string | null;
+  granted_at: string;
+  revoked_at: string | null;
+  notes: string | null;
+}
+
+export interface SystemHealthData {
+  checkedAt: string;
+  api: { status: string; uptimeSeconds: number; nodeVersion: string };
+  memory: { rss: number; heapUsed: number; heapTotal: number };
+  turn: { status: string; configured: boolean };
+  roomsInMemory: number;
+  database: {
+    status: string;
+    latencyMs?: number;
+    version?: string;
+    sizeBytes?: number;
+    connections?: number;
+    cronJobs?: Array<{ jobid: number; jobname: string; schedule: string; active: boolean }>;
+    error?: string;
+  };
+  redis: {
+    core: string;
+    edge: string;
+    metrics: string;
+    snapshot?: Record<string, unknown>;
+  };
+  emailService: {
+    status: string;
+    httpStatus?: number;
+    latencyMs?: number;
+    details?: Record<string, unknown>;
+    error?: string;
+  };
+}

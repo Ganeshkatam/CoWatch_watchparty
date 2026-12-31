@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import type { Request } from 'express';
 import config from '../config.ts';
 import { supabaseAdmin } from './supabase.ts';
+import { postgres as defaultPostgres } from './postgres.ts';
 
 export function timingSafeEqualStrings(a: unknown, b: unknown): boolean {
   if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || b.length === 0) {
@@ -63,12 +64,21 @@ export async function authenticateOperator(
       const client = customSupabaseClient || supabaseAdmin;
       const { data: { user }, error } = await client.auth.getUser(token);
       if (!error && user) {
-        // Enforce: ONLY server-controlled app_metadata is authoritative for admin authority.
+        // Enforce: ONLY server-controlled app_metadata or active public.admin_members row is authoritative.
         const isAdmin =
           user.app_metadata?.role === "admin" ||
           user.app_metadata?.is_admin === true;
         if (isAdmin) {
           return { authorized: true, operatorId: user.id };
+        }
+        if (defaultPostgres && !customSupabaseClient) {
+          const memberRes = await defaultPostgres.query<{ role: string }>(
+            `SELECT role FROM public.admin_members WHERE user_id = $1::uuid AND revoked_at IS NULL LIMIT 1`,
+            [user.id],
+          ).catch(() => ({ rows: [] }));
+          if (memberRes.rows.length > 0) {
+            return { authorized: true, operatorId: user.id };
+          }
         }
       }
     } catch {
