@@ -14,6 +14,7 @@ interface AuthContextValue {
   refreshPrincipal: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<string | null>;
   requestPasswordReset: (email: string) => Promise<string | null>;
+  resendVerification: (email: string) => Promise<string | null>;
   updatePassword: (newPassword: string) => Promise<string | null>;
   clearRecovery: () => void;
   signOut: () => Promise<void>;
@@ -117,6 +118,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return null;
   };
 
+  const resendVerification = async (email: string): Promise<string | null> => {
+    if (!adminAuth) return "Authentication environment variables are not configured.";
+    const trimmed = email.trim();
+    if (!trimmed) return "No administrator email address available.";
+    const { error } = await adminAuth.resend({
+      type: "signup",
+      email: trimmed,
+      options: {
+        emailRedirectTo:
+          typeof window !== "undefined" ? `${window.location.origin}/login` : undefined,
+      },
+    });
+    if (error) return error.message;
+    return null;
+  };
+
   const updatePassword = async (newPassword: string): Promise<string | null> => {
     if (!adminAuth) return "Authentication environment variables are not configured.";
     const { error } = await adminAuth.updateUser({ password: newPassword });
@@ -152,6 +169,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshPrincipal: loadPrincipal,
         signIn,
         requestPasswordReset,
+        resendVerification,
         updatePassword,
         clearRecovery,
         signOut,

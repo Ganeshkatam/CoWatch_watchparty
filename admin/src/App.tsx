@@ -13,6 +13,7 @@ import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -177,6 +178,10 @@ const AdminAppContent: React.FC = () => {
     return <ResetPasswordPage />;
   }
 
+  if (location.pathname === "/verify-email") {
+    return <VerifyEmailPage />;
+  }
+
   if (isDenied) {
     return (
       <div className="cw-auth-screen">
@@ -198,6 +203,7 @@ const AdminAppContent: React.FC = () => {
       <Routes>
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     );

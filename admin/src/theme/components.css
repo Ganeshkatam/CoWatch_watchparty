@@ -508,6 +508,67 @@
   }
 }
 
+/* ── Verify Your Email (AUTH-004) ────────────────────────────────────────── */
+.cw-verify-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  max-width: 460px;
+}
+
+.cw-verify-title {
+  margin: 0;
+  font-size: clamp(30px, 3.2vw, 40px);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.025em;
+  color: var(--text-heading);
+  line-height: 1.1;
+}
+
+.cw-verify-subtitle {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-secondary);
+}
+
+.cw-verify-email-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-primary-soft);
+  color: var(--brand-text-on-soft);
+  font-weight: var(--weight-semibold);
+  word-break: break-all;
+}
+
+.cw-verify-help {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+}
+
+.cw-verify-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .cw-verify-content {
+    align-items: center;
+    text-align: center;
+    margin: 0 auto;
+  }
+  .cw-verify-actions {
+    justify-content: center;
+  }
+}
+
 .cw-mobile-menu-btn {
   display: none;
 }
