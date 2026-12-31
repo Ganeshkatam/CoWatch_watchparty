@@ -1,26 +1,20 @@
+/* Legacy page-class bridge mapped strictly to Graphite + Burnt Orange tokens. */
 :root {
-  --bg-root: #0a0b10;
-  --bg-surface: #11131a;
-  --bg-elevated: #171a24;
-  --bg-hover: #1e2230;
-  --border: #252938;
-  --border-strong: #32374a;
-  --text-primary: #eef0f6;
-  --text-secondary: #9aa1b8;
-  --text-muted: #6c738a;
-  --accent: #6c63ff;
-  --accent-hover: #7d75ff;
-  --accent-soft: rgba(108, 99, 255, 0.14);
-  --success: #22c55e;
-  --success-soft: rgba(34, 197, 94, 0.14);
-  --warning: #f59e0b;
-  --warning-soft: rgba(245, 158, 11, 0.14);
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.14);
-  --info: #38bdf8;
-  --info-soft: rgba(56, 189, 248, 0.14);
-  --radius: 10px;
-  --radius-sm: 6px;
+  --bg-root: var(--bg-canvas);
+  --border-strong: var(--border-hover);
+  --accent: var(--brand-primary);
+  --accent-hover: var(--brand-primary-hover);
+  --accent-soft: var(--brand-primary-soft);
+  --success: var(--status-success-fg);
+  --success-soft: var(--status-success-bg);
+  --warning: var(--status-warning-fg);
+  --warning-soft: var(--status-warning-bg);
+  --danger: var(--status-danger-fg);
+  --danger-soft: var(--status-danger-bg);
+  --info: var(--status-info-fg);
+  --info-soft: var(--status-info-bg);
+  --radius: var(--radius-lg);
+  --radius-sm: var(--radius-md);
 }
 
 * {
@@ -72,7 +66,7 @@ body,
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #6c63ff, #3a86ff);
+  background: var(--brand-primary);
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -348,7 +342,7 @@ body,
 .badge-accent {
   background: var(--accent-soft);
   color: #c7c3ff;
-  border-color: rgba(108, 99, 255, 0.35);
+  border-color: var(--brand-primary);
 }
 
 .table-wrap {

@@ -22,9 +22,17 @@ admin/
 │   │   ├── tokens.css              # Light/Dark semantic tokens, type, spacing, radii, z-index, breakpoints
 │   │   ├── components.css          # .cw-* component styles (token-only, zero hardcoded HEX)
 │   │   └── ThemeContext.tsx        # Light / Dark / System provider + useTheme() + persistence
+│   ├── lib/
+│   │   ├── api.ts                  # Typed Bearer fetch wrapper
+│   │   ├── supabase.ts             # Auth-only Supabase wrapper (no DB/RPC/Storage)
+│   │   └── permissions.ts          # 6-item horizontal nav & quick-search builders (live backend keys)
 │   ├── layouts/
 │   │   ├── AdminApplicationShell.tsx
 │   │   └── index.ts
+│   ├── pages/
+│   │   └── LoginPage.tsx           # Upgraded to .cw-* foundation (+ existing real-data pages)
+│   ├── App.tsx                     # Wired to AdminApplicationShell, ToastProvider, Ctrl+K, /account, /analytics
+│   ├── styles.css                  # Legacy variable bridge mapped to Graphite + Burnt Orange tokens
 │   └── components/
 │       ├── ui/controls.tsx (+ index.ts)
 │       ├── navigation/navigation.tsx (+ index.ts)

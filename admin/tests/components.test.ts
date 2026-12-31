@@ -13,6 +13,7 @@ import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirm
 import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate } from "../src/components/operational/operational.tsx";
 import { Breadcrumbs, PageHeader, TopNavigation } from "../src/components/navigation/navigation.tsx";
 import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
+import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "../src/lib/permissions.ts";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -473,6 +474,49 @@ test("AdminApplicationShell renders horizontal TopNavigation without any permane
     ),
   );
   assert.match(navOnly, /cw-brand-mark/);
+});
+
+/* 8. Permission-Filtered 6-Item Horizontal Navigation & Legacy Violet Removal */
+test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted backend permissions", () => {
+  const superNav = buildAdminNavEntries([
+    "overview:read",
+    "users:read",
+    "rooms:read",
+    "moderation:read",
+    "subscriptions:read",
+    "announcements:read",
+    "emails:read",
+    "system:read",
+    "audit:read",
+    "access:manage",
+  ]);
+  assert.deepEqual(
+    superNav.map((e) => e.label),
+    ["Overview", "Users", "Rooms", "Moderation", "Analytics", "More"],
+  );
+  const moreGroup = superNav.find((e) => e.id === "more");
+  assert.ok(moreGroup && moreGroup.kind === "group");
+  assert.ok(moreGroup.items.some((i) => i.id === "access"));
+  assert.ok(moreGroup.items.some((i) => i.id === "account"));
+
+  const modNav = buildAdminNavEntries(["overview:read", "users:read", "rooms:read", "moderation:read"]);
+  assert.deepEqual(
+    modNav.map((e) => e.label),
+    ["Overview", "Users", "Rooms", "Moderation", "Analytics", "More"],
+  );
+  const modMore = modNav.find((e) => e.id === "more");
+  assert.ok(modMore && modMore.kind === "group");
+  assert.deepEqual(modMore.items.map((i) => i.id), ["account"]);
+
+  const search = buildSearchDestinations(["users:read"]);
+  assert.deepEqual(search.map((d) => d.to), ["/users", "/account"]);
+  assert.equal(formatRoleLabel("super_admin"), "Super Administrator");
+  assert.equal(formatRoleLabel("analyst"), "Read-only Analyst");
+});
+
+test("legacy styles.css contains zero violet/purple hardcoded colours", () => {
+  const legacyCss = fs.readFileSync(path.resolve("admin/src/styles.css"), "utf8");
+  assert.doesNotMatch(legacyCss, /#6c63ff|#7c6cff|#7d75ff|#5a4be7|rgba\(108,\s*99,\s*255/i);
 });
 
 console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);

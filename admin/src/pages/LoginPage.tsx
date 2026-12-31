@@ -1,21 +1,29 @@
 import React, { useState } from "react";
-import { Shield } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../theme/ThemeContext";
+import { Button, IconButton } from "../components/ui/index";
+import { FormError, FormField, PasswordInput, TextInput } from "../components/forms";
+import { Alert } from "../components/feedback";
 
 export const LoginPage: React.FC = () => {
   const { signIn, configured, authError } = useAuth();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || !password) {
-      setError("Enter both email and password.");
-      return;
-    }
+    const nextErrors: { email?: string; password?: string } = {};
+    if (!email.trim()) nextErrors.email = "Administrator email is required.";
+    if (!password) nextErrors.password = "Password is required.";
+    setFieldErrors(nextErrors);
+    if (nextErrors.email || nextErrors.password) return;
+
     setSubmitting(true);
     const err = await signIn(email, password);
     setSubmitting(false);
@@ -23,62 +31,77 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="center-screen">
-      <div className="login-card">
-        <div className="row-gap" style={{ marginBottom: 18 }}>
-          <div className="brand-mark">
-            <Shield size={16} />
-          </div>
+    <div className="cw-auth-screen">
+      <div className="cw-auth-theme-toggle">
+        <IconButton
+          label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          onClick={toggleTheme}
+        >
+          {resolvedTheme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </IconButton>
+      </div>
+
+      <div className="cw-auth-card">
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
+          <span className="cw-brand-mark" aria-hidden="true">CW</span>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>CoWatch Platform Admin</div>
-            <div className="brand-sub">Restricted operator sign-in</div>
+            <div style={{ fontWeight: "var(--weight-semibold)", fontSize: "var(--text-lg)", color: "var(--text-heading)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              <span>CoWatch</span>
+              <span className="cw-brand-pill">ADMIN</span>
+            </div>
+            <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
+              Restricted operator sign-in
+            </div>
           </div>
         </div>
 
-        {!configured && (
-          <div className="alert alert-warning">
-            Missing <code>VITE_SUPABASE_URL</code> or <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>. Configure{" "}
-            <code>admin/.env</code> to enable sign-in.
-          </div>
-        )}
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", marginBottom: "var(--space-4)" }}>
+          {!configured && (
+            <Alert tone="warning" title="Authentication not configured">
+              Missing <span className="cw-mono">VITE_SUPABASE_URL</span> or{" "}
+              <span className="cw-mono">VITE_SUPABASE_PUBLISHABLE_KEY</span> in{" "}
+              <span className="cw-mono">admin/.env</span>.
+            </Alert>
+          )}
+          <FormError message={error || authError} />
+        </div>
 
-        {(error || authError) && <div className="alert alert-error">{error || authError}</div>}
-
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label htmlFor="admin-email">Administrator Email</label>
-            <input
+        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }} noValidate>
+          <FormField label="Administrator Email" htmlFor="admin-email" required error={fieldErrors.email}>
+            <TextInput
               id="admin-email"
-              className="input"
               type="email"
               autoComplete="email"
+              invalid={Boolean(fieldErrors.email)}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
+              placeholder="admin@cowatch.grkone.in"
               disabled={!configured || submitting}
             />
-          </div>
-          <div className="field">
-            <label htmlFor="admin-password">Password</label>
-            <input
+          </FormField>
+
+          <FormField label="Password" htmlFor="admin-password" required error={fieldErrors.password}>
+            <PasswordInput
               id="admin-password"
-              className="input"
-              type="password"
               autoComplete="current-password"
+              invalid={Boolean(fieldErrors.password)}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Enter password"
               disabled={!configured || submitting}
             />
-          </div>
-          <button
+          </FormField>
+
+          <Button
             type="submit"
-            className="btn btn-primary"
-            style={{ width: "100%", marginTop: 6 }}
-            disabled={!configured || submitting}
+            variant="primary"
+            size="lg"
+            loading={submitting}
+            disabled={!configured}
+            style={{ width: "100%" }}
           >
             {submitting ? "Verifying..." : "Sign In"}
-          </button>
+          </Button>
         </form>
       </div>
     </div>
