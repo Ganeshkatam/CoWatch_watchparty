@@ -33,7 +33,7 @@ Set CoWatch's `EMAIL_SERVICE_URL` to this service's HTTPS URL. Do not expose the
 
 Configure all ZeptoMail credentials and sender identities in this service's deployment environment, never in the CoWatch server environment.
 
-**ZeptoMail is the sole supported email provider.** Any other value for `EMAIL_PROVIDER` or `EMAIL_BINDING_<BINDING_UPPER>_PROVIDER` is rejected at startup.
+**ZeptoMail is the sole supported email provider.** No `EMAIL_PROVIDER` or `EMAIL_BINDING_*_PROVIDER` variables are needed; if explicitly set to anything other than `zeptomail`, startup fails.
 
 The service supports four transactional delivery profiles (`transactional_default`, `transactional_invitation`, `transactional_security`, `transactional_system`). Customer support (`support@cowatch.grkone.in`) is kept as a separate support channel, not a transactional profile.
 
