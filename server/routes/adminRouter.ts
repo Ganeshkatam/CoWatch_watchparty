@@ -44,6 +44,7 @@ import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
 import { coreRedis, edgeRedis, metricsRedis, RedisMetrics } from "../utils/redis.ts";
+import { createAuthRepository } from "../auth/repository.ts";
 import {
   ADMIN_ROLES,
   ROLE_PERMISSIONS,
@@ -58,6 +59,19 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_HASH_RE = /^[0-9a-f]{64}$/i;
 const REPORT_STATUSES = ["pending", "investigating", "resolved", "dismissed"] as const;
+
+function getAuthSql() {
+  const isCustom = config.AUTH_ENGINE === "custom";
+  return {
+    isCustom,
+    table: isCustom ? "app_auth.users" : "auth.users",
+    verifiedCol: isCustom ? "email_verified_at" : "email_confirmed_at",
+    bannedCol: isCustom ? "disabled_at" : "banned_until",
+    providerExpr: isCustom
+      ? "(SELECT i.provider FROM app_auth.identities i WHERE i.user_id = u.id ORDER BY i.created_at ASC LIMIT 1)"
+      : "u.raw_app_meta_data->>'provider'",
+  };
+}
 const ANNOUNCEMENT_LEVELS = ["info", "warning", "maintenance", "critical"] as const;
 
 type AuthedRequest = Request & { admin?: AdminPrincipal };
@@ -167,10 +181,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         pool.query<{ total: number; verified: number; unverified: number; disabled_rooms: number }>(`
           SELECT
             COUNT(*)::int AS total,
-            COUNT(*) FILTER (WHERE u.email_confirmed_at IS NOT NULL)::int AS verified,
-            COUNT(*) FILTER (WHERE u.email_confirmed_at IS NULL)::int AS unverified,
+            COUNT(*) FILTER (WHERE u.${getAuthSql().verifiedCol} IS NOT NULL)::int AS verified,
+            COUNT(*) FILTER (WHERE u.${getAuthSql().verifiedCol} IS NULL)::int AS unverified,
             (SELECT COUNT(*)::int FROM public.account_room_limits WHERE enabled = false) AS disabled_rooms
-          FROM auth.users u
+          FROM ${getAuthSql().table} u
         `),
         pool.query<{ total: number; active: number; inactive: number; permanent: number; expired: number; ended: number }>(`
           SELECT
@@ -270,14 +284,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     try {
       const countRes = await pool.query<{ total: number }>(
         `SELECT COUNT(*)::int AS total
-         FROM auth.users u
+         FROM ${getAuthSql().table} u
          LEFT JOIN public.profiles p ON p.id = u.id
          WHERE ($1::text IS NULL
                 OR lower(u.email) LIKE lower($1)
                 OR lower(COALESCE(p.username, '')) LIKE lower($1)
                 OR lower(COALESCE(p.display_name, '')) LIKE lower($1)
                 OR u.id::text = $2)
-           AND ($3::boolean IS NULL OR (u.email_confirmed_at IS NOT NULL) = $3)`,
+           AND ($3::boolean IS NULL OR (u.${getAuthSql().verifiedCol} IS NOT NULL) = $3)`,
         [likePattern, search || null, verifiedFilter],
       );
       const total = Number(countRes.rows[0]?.total) || 0;
@@ -286,10 +300,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         `SELECT
            u.id,
            u.email,
-           u.email_confirmed_at,
+           u.${getAuthSql().verifiedCol} AS email_confirmed_at,
            u.created_at,
            u.last_sign_in_at,
-           u.banned_until,
+           u.${getAuthSql().bannedCol} AS banned_until,
            p.username,
            p.display_name,
            p.avatar_url,
@@ -299,7 +313,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            COALESCE(aru.total_rooms, 0) AS total_rooms,
            COALESCE(aru.permanent_rooms, 0) AS permanent_rooms,
            am.role AS admin_role
-         FROM auth.users u
+         FROM ${getAuthSql().table} u
          LEFT JOIN public.profiles p ON p.id = u.id
          LEFT JOIN public.account_room_limits arl ON arl.account_id = u.id
          LEFT JOIN public.account_room_usage aru ON aru.account_id = u.id
@@ -309,7 +323,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
                 OR lower(COALESCE(p.username, '')) LIKE lower($1)
                 OR lower(COALESCE(p.display_name, '')) LIKE lower($1)
                 OR u.id::text = $2)
-           AND ($3::boolean IS NULL OR (u.email_confirmed_at IS NOT NULL) = $3)
+           AND ($3::boolean IS NULL OR (u.${getAuthSql().verifiedCol} IS NOT NULL) = $3)
          ORDER BY u.created_at DESC
          LIMIT $4 OFFSET $5`,
         [likePattern, search || null, verifiedFilter, limit, offset],
@@ -337,8 +351,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     try {
       const userRes = await pool.query(
         `SELECT
-           u.id, u.email, u.email_confirmed_at, u.created_at, u.last_sign_in_at, u.banned_until,
-           u.raw_app_meta_data->>'provider' AS auth_provider,
+           u.id, u.email, u.${getAuthSql().verifiedCol} AS email_confirmed_at, u.created_at, u.last_sign_in_at, u.${getAuthSql().bannedCol} AS banned_until,
+           ${getAuthSql().providerExpr} AS auth_provider,
            p.username, p.display_name, p.avatar_url, p.terms_agreed_at,
            arl.plan_id, COALESCE(arl.enabled, true) AS rooms_enabled,
            arl.override_total_rooms, arl.override_watch_rooms, arl.override_permanent_rooms,
@@ -347,7 +361,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            COALESCE(aru.watch_rooms, 0) AS watch_rooms,
            COALESCE(aru.permanent_rooms, 0) AS permanent_rooms,
            am.role AS admin_role
-         FROM auth.users u
+         FROM ${getAuthSql().table} u
          LEFT JOIN public.profiles p ON p.id = u.id
          LEFT JOIN public.account_room_limits arl ON arl.account_id = u.id
          LEFT JOIN public.account_room_usage aru ON aru.account_id = u.id
@@ -468,7 +482,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       res.status(400).json({ error: "A reason (min 3 characters) is required" });
       return;
     }
-    if (!sb?.auth?.admin?.updateUserById) {
+    if (!getAuthSql().isCustom && !sb?.auth?.admin?.updateUserById) {
       res.status(503).json({ error: "Auth administration client unavailable" });
       return;
     }
@@ -480,6 +494,26 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       );
       if (targetAdminRes.rows.length > 0 && req.admin!.role !== "super_admin") {
         res.status(403).json({ error: "Only super_admin can suspend another administrator" });
+        return;
+      }
+
+      if (getAuthSql().isCustom) {
+        const authRepo = createAuthRepository(pool as Pool);
+        if (suspended) {
+          await authRepo.disableUserAndRevokeSessions(id, cleanReason);
+        } else {
+          await authRepo.enableUser(id);
+        }
+        await recordAdminAuditLog(pool, {
+          actor: req.admin!,
+          action: suspended ? "user.suspended" : "user.unsuspended",
+          targetType: "user",
+          targetId: id,
+          afterState: { suspended },
+          reason: cleanReason,
+          req,
+        });
+        res.json({ success: true, suspended, bannedUntil: suspended ? new Date().toISOString() : null });
         return;
       }
 
@@ -606,7 +640,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            r."creationTime", r."lastUpdateTime", r."startedAt", r."expiresAt", r."endedAt"
          FROM public.rooms r
          LEFT JOIN public.profiles p ON p.id = r.owner_id
-         LEFT JOIN auth.users u ON u.id = r.owner_id
+         LEFT JOIN ${getAuthSql().table} u ON u.id = r.owner_id
          WHERE r."roomId" = $1::uuid
          LIMIT 1`,
         [id],
@@ -1014,7 +1048,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
          LEFT JOIN public.subscription_plans sp ON sp.id = arl.plan_id
          LEFT JOIN public.account_room_usage aru ON aru.account_id = arl.account_id
          LEFT JOIN public.profiles p ON p.id = arl.account_id
-         LEFT JOIN auth.users u ON u.id = arl.account_id
+         LEFT JOIN ${getAuthSql().table} u ON u.id = arl.account_id
          WHERE ($1::text IS NULL OR arl.plan_id = $1)
          ORDER BY arl.updated_at DESC
          LIMIT $2 OFFSET $3`,
@@ -1306,7 +1340,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         ? await pool.query(
           `INSERT INTO public.notifications (user_id, type, title, body, metadata, event_id)
            SELECT u.id, 'SYSTEM_ANNOUNCEMENT', $1, $2, $3::jsonb, $4
-           FROM auth.users u
+           FROM ${getAuthSql().table} u
            WHERE u.id = ANY($5::uuid[])
            ON CONFLICT (user_id, event_id, type) DO NOTHING`,
           [title.trim(), body.trim(), metadata, eventId, targetIds],
@@ -1314,8 +1348,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         : await pool.query(
           `INSERT INTO public.notifications (user_id, type, title, body, metadata, event_id)
            SELECT u.id, 'SYSTEM_ANNOUNCEMENT', $1, $2, $3::jsonb, $4
-           FROM auth.users u
-           WHERE u.email_confirmed_at IS NOT NULL
+           FROM ${getAuthSql().table} u
+           WHERE u.${getAuthSql().verifiedCol} IS NOT NULL
            ON CONFLICT (user_id, event_id, type) DO NOTHING`,
           [title.trim(), body.trim(), metadata, eventId],
         );
@@ -1635,7 +1669,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         SELECT am.user_id, u.email, p.username, p.display_name, am.role,
                am.granted_by, am.granted_at, am.revoked_at, am.notes
         FROM public.admin_members am
-        LEFT JOIN auth.users u ON u.id = am.user_id
+        LEFT JOIN ${getAuthSql().table} u ON u.id = am.user_id
         LEFT JOIN public.profiles p ON p.id = am.user_id
         ORDER BY (CASE WHEN am.revoked_at IS NULL THEN 0 ELSE 1 END), am.granted_at ASC
       `);
@@ -1662,10 +1696,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     try {
       let targetUser: { id: string; email: string } | undefined;
       if (typeof userId === "string" && UUID_RE.test(userId)) {
-        const uRes = await pool.query<{ id: string; email: string }>(`SELECT id, email FROM auth.users WHERE id = $1::uuid LIMIT 1`, [userId]);
+        const uRes = await pool.query<{ id: string; email: string }>(`SELECT id, email FROM ${getAuthSql().table} WHERE id = $1::uuid LIMIT 1`, [userId]);
         targetUser = uRes.rows[0];
       } else if (typeof email === "string" && email.trim()) {
-        const uRes = await pool.query<{ id: string; email: string }>(`SELECT id, email FROM auth.users WHERE lower(email) = lower($1) LIMIT 1`, [email.trim()]);
+        const uRes = await pool.query<{ id: string; email: string }>(`SELECT id, email FROM ${getAuthSql().table} WHERE lower(email) = lower($1) LIMIT 1`, [email.trim()]);
         targetUser = uRes.rows[0];
       } else {
         res.status(400).json({ error: "Provide an existing user email or userId" });

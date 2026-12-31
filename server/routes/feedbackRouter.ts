@@ -13,7 +13,9 @@ try {
 } catch {
   // ignore
 }
-import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
+import { supabaseAdmin as defaultSupabaseAdmin, validateToken } from "../utils/supabase.ts";
+import config from "../config.ts";
+import { parseCookieValue } from "../auth/crypto.ts";
 import { checkDurableAbuseReportRateLimit } from "../utils/durableRateLimit.ts";
 import { recordAbuseReportAttempt } from "../utils/abuseReportRateLimit.ts";
 import { checkFeedbackRateLimit, recordFeedbackAttempt } from "../utils/feedbackRateLimit.ts";
@@ -38,33 +40,47 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
     try {
       const ip = getClientIp(req);
 
-      // 1. Authentication check: Bearer token is strictly required
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        res.status(401).json({ error: "Missing or invalid authorization header" });
-        return;
-      }
-      const token = authHeader.split(" ")[1];
-      if (!token) {
-        res.status(401).json({ error: "Bearer token missing" });
-        return;
-      }
-
+      // 1. Authentication check: opaque cw_sid cookie (custom) or Bearer JWT (supabase)
       let reporterUserId: string;
-      try {
-        if (!supabaseAdmin) {
+      if (config.AUTH_ENGINE === "custom") {
+        const rawCookie = parseCookieValue(req.headers.cookie, "cw_sid");
+        if (!rawCookie) {
+          res.status(401).json({ error: "Authentication required" });
+          return;
+        }
+        const verified = await validateToken(rawCookie, false);
+        if (!verified || verified === "EMAIL_NOT_VERIFIED") {
           res.status(401).json({ error: "Unauthorized session or token expired" });
           return;
         }
-        const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-        if (error || !user?.id) {
-          res.status(401).json({ error: "Unauthorized session or token expired" });
+        reporterUserId = verified.uid;
+      } else {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+          res.status(401).json({ error: "Missing or invalid authorization header" });
           return;
         }
-        reporterUserId = user.id;
-      } catch (_authErr: unknown) {
-        res.status(401).json({ error: "Failed to authenticate session token" });
-        return;
+        const token = authHeader.split(" ")[1];
+        if (!token) {
+          res.status(401).json({ error: "Bearer token missing" });
+          return;
+        }
+
+        try {
+          if (!supabaseAdmin) {
+            res.status(401).json({ error: "Unauthorized session or token expired" });
+            return;
+          }
+          const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+          if (error || !user?.id) {
+            res.status(401).json({ error: "Unauthorized session or token expired" });
+            return;
+          }
+          reporterUserId = user.id;
+        } catch (_authErr: unknown) {
+          res.status(401).json({ error: "Failed to authenticate session token" });
+          return;
+        }
       }
 
       // 2. Strict Payload Validation
@@ -218,18 +234,28 @@ export function createFeedbackRouter(options?: FeedbackRouterOptions): Router {
 
       // 3. Zero-Trust Identity: Strictly derive from verified server session, NEVER from client body or header
       let userId: string | null = null;
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith("Bearer ")) {
-        const token = authHeader.split(" ")[1];
-        try {
-          if (supabaseAdmin) {
-            const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-            if (!error && user?.id) {
-              userId = user.id;
-            }
+      if (config.AUTH_ENGINE === "custom") {
+        const rawCookie = parseCookieValue(req.headers.cookie, "cw_sid");
+        if (rawCookie) {
+          const verified = await validateToken(rawCookie, false);
+          if (verified && verified !== "EMAIL_NOT_VERIFIED") {
+            userId = verified.uid;
           }
-        } catch (_authErr: unknown) {
-          userId = null;
+        }
+      } else {
+        const authHeader = req.headers.authorization;
+        if (authHeader && authHeader.startsWith("Bearer ")) {
+          const token = authHeader.split(" ")[1];
+          try {
+            if (supabaseAdmin) {
+              const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+              if (!error && user?.id) {
+                userId = user.id;
+              }
+            }
+          } catch (_authErr: unknown) {
+            userId = null;
+          }
         }
       }
 

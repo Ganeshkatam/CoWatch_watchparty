@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import config from "../config.ts";
+import { sha256Hex } from "../auth/crypto.ts";
 
 const supabaseUrl = config.SUPABASE_URL || "";
 const supabaseSecretKey = config.SUPABASE_SECRET_KEY || "";
@@ -84,8 +85,55 @@ async function resolveVerifiedSupabaseUser(token: string): Promise<CachedUserRes
 /**
  * Pure token validation extracting the verified user subject from Supabase Auth.
  */
+async function resolveCustomSessionUser(rawToken: string): Promise<CachedUserResult["user"]> {
+  if (!postgres || !rawToken) return null;
+  try {
+    const res = await postgres.query<{
+      id: string;
+      email: string;
+      email_verified_at: string | null;
+      raw_user_meta_data: Record<string, unknown> | null;
+    }>(
+      `SELECT u.id, u.email, u.email_verified_at, u.raw_user_meta_data
+       FROM app_auth.user_sessions s
+       INNER JOIN app_auth.users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.audience = 'customer'
+         AND s.revoked_at IS NULL
+         AND s.mfa_pending = false
+         AND s.idle_expires_at > clock_timestamp()
+         AND s.abs_expires_at > clock_timestamp()
+         AND u.disabled_at IS NULL
+       LIMIT 1`,
+      [sha256Hex(rawToken)],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      email_confirmed_at: row.email_verified_at,
+      user_metadata: row.raw_user_meta_data || {},
+    };
+  } catch (err) {
+    console.error("[CustomAuth] Session validation error:", err);
+    return null;
+  }
+}
+
 export async function validateToken(token: string, requireConfirmation: boolean = true) {
-  if (!supabaseAdmin || !token) {
+  if (!token) {
+    return undefined;
+  }
+  if (config.AUTH_ENGINE === "custom") {
+    const user = await resolveCustomSessionUser(token);
+    if (!user) return undefined;
+    if (requireConfirmation && user.email_confirmed_at == null) {
+      return "EMAIL_NOT_VERIFIED";
+    }
+    return { uid: user.id, email: user.email, email_verified: user.email_confirmed_at != null };
+  }
+  if (!supabaseAdmin) {
     return undefined;
   }
   try {
@@ -122,7 +170,22 @@ export async function validateUserToken(
 ): Promise<ValidatedUserToken | "EMAIL_NOT_VERIFIED" | undefined> {
   const actualToken = token || uidOrToken;
   const claimedUid = token ? uidOrToken : undefined;
-  if (!supabaseAdmin || !actualToken) {
+  if (!actualToken) {
+    return undefined;
+  }
+  if (config.AUTH_ENGINE === "custom") {
+    const user = await resolveCustomSessionUser(actualToken);
+    if (!user) return undefined;
+    if (claimedUid && claimedUid !== user.id) return undefined;
+    if (requireConfirmation && user.email_confirmed_at == null) return "EMAIL_NOT_VERIFIED";
+    return {
+      uid: user.id,
+      email: user.email,
+      email_verified: user.email_confirmed_at != null,
+      user_metadata: user.user_metadata as Record<string, unknown> | undefined,
+    };
+  }
+  if (!supabaseAdmin) {
     return undefined;
   }
   try {
@@ -156,8 +219,23 @@ export async function validateUserToken(
 
 // Administrative operations (bypass RLS)
 export async function getUserByEmail(email: string) {
-  if (!supabaseUrl || !supabaseSecretKey) return null;
   const cleanEmail = email.trim().toLowerCase();
+  if (config.AUTH_ENGINE === "custom") {
+    try {
+      const result = await postgres?.query<{ id: string; email: string }>(
+        "SELECT id, email FROM app_auth.users WHERE lower(email) = $1 LIMIT 1",
+        [cleanEmail],
+      );
+      if (result && result.rows.length > 0) {
+        return { uid: result.rows[0].id, email: result.rows[0].email };
+      }
+      return null;
+    } catch (e: any) {
+      console.log(email, e.message);
+      return null;
+    }
+  }
+  if (!supabaseUrl || !supabaseSecretKey) return null;
   try {
     // Supabase JS doesn't have a direct getUserByEmail, but we can query auth.users directly since we have pg connected as superuser.
     const result = await postgres?.query("SELECT id, email FROM auth.users WHERE lower(email) = $1 LIMIT 1", [cleanEmail]);
@@ -191,6 +269,29 @@ export async function getUserByEmail(email: string) {
 }
 
 export async function getUser(uid: string) {
+  if (config.AUTH_ENGINE === "custom") {
+    if (!postgres) return null;
+    try {
+      const res = await postgres.query(
+        `SELECT id, email, email_verified_at, raw_user_meta_data, last_sign_in_at, created_at, updated_at
+         FROM app_auth.users WHERE id = $1::uuid LIMIT 1`,
+        [uid],
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      return {
+        id: row.id,
+        email: row.email,
+        email_confirmed_at: row.email_verified_at,
+        user_metadata: row.raw_user_meta_data || {},
+        last_sign_in_at: row.last_sign_in_at,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    } catch {
+      return null;
+    }
+  }
   if (!supabaseUrl || !supabaseSecretKey) return null;
   try {
     const { data: { user }, error } = await supabaseAdmin.auth.admin.getUserById(uid);
@@ -208,6 +309,11 @@ export async function getUserEmail(uid: string) {
 }
 
 export async function deleteUser(uid: string) {
+  if (config.AUTH_ENGINE === "custom") {
+    if (!postgres) return null;
+    const res = await postgres.query(`DELETE FROM app_auth.users WHERE id = $1::uuid`, [uid]);
+    return { data: { deleted: (res.rowCount ?? 0) > 0 }, error: null };
+  }
   if (!supabaseUrl || !supabaseSecretKey) return null;
   return supabaseAdmin.auth.admin.deleteUser(uid);
 }

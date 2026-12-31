@@ -241,3 +241,21 @@ export function createPkcePair(): { codeVerifier: string; codeChallenge: string 
   const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
   return { codeVerifier, codeChallenge };
 }
+
+export function parseCookieValue(cookieHeader: string | string[] | undefined, cookieName: string): string | null {
+  if (!cookieHeader) return null;
+  const raw = Array.isArray(cookieHeader) ? cookieHeader.join("; ") : cookieHeader;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key !== cookieName) continue;
+    const val = part.slice(idx + 1).trim();
+    try {
+      return val ? decodeURIComponent(val) : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}

@@ -15,6 +15,7 @@ import config from "../config.ts";
 import { postgres as defaultPostgres } from "./postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "./supabase.ts";
 import { getClientIp } from "./rateLimit.ts";
+import { constantTimeEqual, parseCookieValue, sha256Hex } from "../auth/crypto.ts";
 
 export type AdminRole = "super_admin" | "moderator" | "support" | "analyst";
 
@@ -191,6 +192,79 @@ export async function resolveAdminSession(
   req: Request,
   deps?: AdminAuthDeps,
 ): Promise<AdminAuthResult> {
+  const db = deps?.postgres !== undefined ? deps.postgres : defaultPostgres;
+
+  // Custom backend-owned auth mode: opaque `cw_admin_sid` HttpOnly cookie + mandatory MFA + CSRF on mutations
+  if (config.AUTH_ENGINE === "custom") {
+    const rawCookie = parseCookieValue(req.headers.cookie, "cw_admin_sid");
+    if (!rawCookie) {
+      return { authorized: false, statusCode: 401, error: "Authentication required" };
+    }
+    if (!db) {
+      return { authorized: false, statusCode: 503, error: "Database unavailable" };
+    }
+    try {
+      const res = await db.query<{
+        user_id: string;
+        email: string;
+        email_verified_at: string | null;
+        disabled_at: string | null;
+        mfa_pending: boolean;
+        mfa_verified_at: string | null;
+        csrf_token_hash: string;
+        role: string;
+        display_name: string | null;
+      }>(
+        `SELECT u.id AS user_id, u.email, u.email_verified_at, u.disabled_at,
+                s.mfa_pending, s.mfa_verified_at, s.csrf_token_hash,
+                am.role, p.display_name
+         FROM app_auth.user_sessions s
+         INNER JOIN app_auth.users u ON u.id = s.user_id
+         INNER JOIN public.admin_members am ON am.user_id = u.id AND am.revoked_at IS NULL
+         LEFT JOIN public.profiles p ON p.id = u.id
+         WHERE s.token_hash = $1
+           AND s.audience = 'admin'
+           AND s.revoked_at IS NULL
+           AND s.idle_expires_at > clock_timestamp()
+           AND s.abs_expires_at > clock_timestamp()
+         LIMIT 1`,
+        [sha256Hex(rawCookie)],
+      );
+      const row = res.rows[0];
+      if (!row || row.disabled_at) {
+        return { authorized: false, statusCode: 401, error: "Invalid or expired session" };
+      }
+      if (!row.email_verified_at) {
+        return { authorized: false, statusCode: 403, error: "Verified email is required for admin access" };
+      }
+      if (row.mfa_pending || !row.mfa_verified_at) {
+        return { authorized: false, statusCode: 403, error: "Multi-factor authentication verification required" };
+      }
+      if (!isValidAdminRole(row.role)) {
+        return { authorized: false, statusCode: 403, error: "Admin access is not enabled for this account" };
+      }
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase())) {
+        const csrfHeader = req.headers["x-csrf-token"];
+        if (typeof csrfHeader !== "string" || csrfHeader.length < 16 || !constantTimeEqual(sha256Hex(csrfHeader.trim()), row.csrf_token_hash)) {
+          return { authorized: false, statusCode: 403, error: "Invalid or missing CSRF token" };
+        }
+      }
+      return {
+        authorized: true,
+        principal: {
+          userId: row.user_id,
+          email: row.email,
+          role: row.role,
+          permissions: ROLE_PERMISSIONS[row.role],
+          displayName: row.display_name,
+        },
+      };
+    } catch (err) {
+      console.error("[AdminAuth] Failed to resolve custom admin session:", err);
+      return { authorized: false, statusCode: 503, error: "Unable to verify administrator session" };
+    }
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
     return { authorized: false, statusCode: 401, error: "Authentication required" };
@@ -201,7 +275,6 @@ export async function resolveAdminSession(
   }
 
   const sb = deps?.supabaseAdmin !== undefined ? deps.supabaseAdmin : defaultSupabaseAdmin;
-  const db = deps?.postgres !== undefined ? deps.postgres : defaultPostgres;
 
   if (!sb) {
     return { authorized: false, statusCode: 503, error: "Authentication service unavailable" };

@@ -6,6 +6,9 @@ import {
   deleteUser as defaultDeleteUser,
   getUserByEmail as defaultGetUserByEmail,
 } from "../utils/supabase.js";
+import config from "../config.js";
+import { postgres as defaultPostgres } from "../utils/postgres.js";
+import { constantTimeEqual, parseCookieValue, sha256Hex } from "../auth/crypto.js";
 import {
   checkRateLimit as defaultCheckRateLimit,
   recordAttempt as defaultRecordAttempt,
@@ -109,20 +112,58 @@ export function createAuthAccountRouter(options: AuthAccountRouterOptions = {}):
 
   router.post("/api/account/delete", async (req: Request, res: Response) => {
     try {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        res.status(401).json({ error: "Missing or invalid Authorization header" });
-        return;
-      }
-      const token = authHeader.split(" ")[1];
+      let uid: string;
+      if (config.AUTH_ENGINE === "custom") {
+        const db = options.postgres ?? defaultPostgres;
+        const rawCookie = parseCookieValue(req.headers.cookie, "cw_sid");
+        if (!rawCookie || !db) {
+          res.status(401).json({ error: "Authentication required" });
+          return;
+        }
+        const sRes = await db.query<{
+          user_id: string;
+          csrf_token_hash: string;
+          disabled_at: string | null;
+        }>(
+          `SELECT s.user_id, s.csrf_token_hash, u.disabled_at
+           FROM app_auth.user_sessions s
+           INNER JOIN app_auth.users u ON u.id = s.user_id
+           WHERE s.token_hash = $1
+             AND s.audience = 'customer'
+             AND s.revoked_at IS NULL
+             AND s.mfa_pending = false
+             AND s.idle_expires_at > clock_timestamp()
+             AND s.abs_expires_at > clock_timestamp()
+           LIMIT 1`,
+          [sha256Hex(rawCookie)],
+        );
+        const row = sRes.rows[0];
+        if (!row || row.disabled_at) {
+          res.status(401).json({ error: "Invalid or expired session" });
+          return;
+        }
+        const csrfHeader = req.headers["x-csrf-token"];
+        if (typeof csrfHeader !== "string" || csrfHeader.length < 16 || !constantTimeEqual(sha256Hex(csrfHeader.trim()), row.csrf_token_hash)) {
+          res.status(403).json({ error: "Invalid or missing CSRF token" });
+          return;
+        }
+        uid = row.user_id;
+      } else {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+          res.status(401).json({ error: "Missing or invalid Authorization header" });
+          return;
+        }
+        const token = authHeader.split(" ")[1];
 
-      // Authenticate and derive uid strictly from verified JWT (never from req.body)
-      const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-      if (error || !user) {
-        res.status(401).json({ error: "Invalid token" });
-        return;
+        // Authenticate and derive uid strictly from verified JWT (never from req.body)
+        const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+        if (error || !user) {
+          res.status(401).json({ error: "Invalid token" });
+          return;
+        }
+        uid = user.id;
       }
-      const uid = user.id;
 
       await executeAccountTeardown(uid, {
         rooms: options.rooms,
