@@ -26,15 +26,17 @@ jobs:
           node-version: 24.22.3
       - run: npm ci
       - name: Audit root dependencies
+        run: npm audit --audit-level=high
+      - name: Audit server package dependencies
+        working-directory: server
         run: |
-          npm audit --json > /tmp/root-audit.json || true
-          node -e 'const a=require("/tmp/root-audit.json"); for (const [n,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({package:n,severity:v.severity,range:v.range,via:v.via.map(x=>typeof x === "string" ? x : {title:x.title,url:x.url,range:x.range}),fixAvailable:v.fixAvailable})); console.log("ROOT_AUDIT_TOTALS", JSON.stringify(a.metadata?.vulnerabilities || {}))'
+          npm ci
+          npm audit --audit-level=high
       - name: Verify standalone email service package
         working-directory: email-service
         run: |
           npm ci
-          npm audit --json > /tmp/email-service-audit.json || true
-          node -e 'const a=require("/tmp/email-service-audit.json"); for (const [n,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({package:n,severity:v.severity,range:v.range,via:v.via.map(x=>typeof x === "string" ? x : {title:x.title,url:x.url,range:x.range}),fixAvailable:v.fixAvailable})); console.log("EMAIL_SERVICE_AUDIT_TOTALS", JSON.stringify(a.metadata?.vulnerabilities || {}))'
+          npm audit --audit-level=high
           npm run typecheck
           npm test
       - run: npm run build --if-present

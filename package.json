@@ -93,18 +93,16 @@
     "@supabase/supabase-js": "^2.112.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.0",
-    "axios": "^1.13.2",
+    "axios": "^1.23.0",
     "bcryptjs": "^3.0.3",
     "body-parser": "^2.4.0",
-    "compression": "^1.8.1",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dayjs": "^1.11.23",
     "emoji-mart": "^5.6.0",
     "express": "^5.2.1",
     "ioredis": "^5.8.2",
-    "node-ssh": "^13.2.1",
     "pg": "^8.23.0",
-    "pm2": "^7.0.4",
     "react-qr-code": "^2.2.0",
     "socket.io": "^4.8.1",
     "twitch-m3u8": "^1.1.5"
@@ -130,6 +128,8 @@
     "eventemitter3": "^4.0.7",
     "hls.js": "^1.7.4",
     "mediasoup-client": "^3.18.1",
+    "node-ssh": "^13.2.1",
+    "pm2": "^7.0.4",
     "react": "^18.3.1",
     "react-countup": "^6.5.3",
     "react-dom": "^18.3.1",
@@ -141,14 +141,16 @@
     "socket.io-client": "^4.8.1",
     "tsx": "^4.23.11",
     "typescript": "^5.9.3",
-    "vite": "^7.2.7",
+    "vite": "^7.3.8",
     "webtorrent": "^2.8.5"
   },
   "overrides": {
     "ip": "npm:@bybrave/ip2@^3.0.0",
     "js-yaml": "^4.3.2",
     "linkify-it": "^5.0.2",
-    "uuid": "^11.1.1"
+    "proxy-addr": "^2.0.8",
+    "uuid": "^11.1.1",
+    "ws": "^8.23.4"
   },
   "browserslist": {
     "production": [

@@ -131,7 +131,9 @@ export default defineConfig({
             cert: fs.readFileSync(process.env.SSL_CRT_FILE),
           }
         : undefined,
-    allowedHosts: true,
+    allowedHosts: process.env.VITE_DEV_ALLOWED_HOSTS
+      ? process.env.VITE_DEV_ALLOWED_HOSTS.split(",").map((h) => h.trim()).filter(Boolean)
+      : ["localhost", "127.0.0.1"],
     proxy: {
       "/socket.io": {
         target: "http://localhost:8080",
