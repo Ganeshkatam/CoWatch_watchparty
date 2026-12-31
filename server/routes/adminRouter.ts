@@ -293,7 +293,6 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            p.username,
            p.display_name,
            p.avatar_url,
-           p.age_verified_at,
            p.terms_agreed_at,
            arl.plan_id,
            COALESCE(arl.enabled, true) AS rooms_enabled,
@@ -340,7 +339,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         `SELECT
            u.id, u.email, u.email_confirmed_at, u.created_at, u.last_sign_in_at, u.banned_until,
            u.raw_app_meta_data->>'provider' AS auth_provider,
-           p.username, p.display_name, p.avatar_url, p.age_verified_at, p.terms_agreed_at,
+           p.username, p.display_name, p.avatar_url, p.terms_agreed_at,
            arl.plan_id, COALESCE(arl.enabled, true) AS rooms_enabled,
            arl.override_total_rooms, arl.override_watch_rooms, arl.override_permanent_rooms,
            arl.override_participant_capacity, arl.override_room_duration_hours,

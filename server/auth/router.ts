@@ -206,7 +206,6 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
         displayName: typeof req.body?.displayName === "string" ? req.body.displayName : undefined,
         username: typeof req.body?.username === "string" ? req.body.username : undefined,
         termsAgreed: Boolean(req.body?.termsAgreed),
-        ageVerified: Boolean(req.body?.ageVerified),
         audience: parseAudience(req.body?.audience),
         ipAddress: ip,
         userAgent: String(req.headers["user-agent"] || ""),

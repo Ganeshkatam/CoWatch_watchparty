@@ -219,7 +219,6 @@ export function createAuthService(deps: AuthServiceDeps) {
       displayName?: string;
       username?: string;
       termsAgreed?: boolean;
-      ageVerified?: boolean;
       audience?: AuthAudience;
       ipAddress?: string | null;
       userAgent?: string | null;
@@ -255,7 +254,6 @@ export function createAuthService(deps: AuthServiceDeps) {
           ...(input.username ? { username: input.username.trim().slice(0, 40) } : {}),
           terms_agreed: Boolean(input.termsAgreed),
           terms_agreed_at: new Date().toISOString(),
-          age_verified_at: input.ageVerified ? new Date().toISOString() : undefined,
         },
         provider: "email",
         providerUserId: email,

@@ -49,6 +49,8 @@ jobs:
           npm run test:email-service-gateway
           npm run test:duplicate-signup-security
       - name: Run deterministic server and contract test matrix
+        env:
+          NODE_ENV: test
         run: |
           npm run test:config
           npm run test:playback-coordinator

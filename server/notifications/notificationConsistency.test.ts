@@ -97,14 +97,22 @@ async function runConsistencyTests() {
   // 3. Verify Template Registry completeness
   // ---------------------------------------------------------------------------
   console.log('Case 3: Checking template registry coverage...');
+  const AUTH_TRANSACTIONAL_TEMPLATES = new Set([
+    'AUTH_VERIFY_EMAIL',
+    'AUTH_RESET_PASSWORD',
+    'AUTH_SECURITY_ALERT',
+  ]);
+  const notificationTemplateKeys = new Set(
+    [...REGISTERED_TEMPLATE_KEYS].filter((k) => !AUTH_TRANSACTIONAL_TEMPLATES.has(k)),
+  );
   assert(
-    REGISTERED_TEMPLATE_KEYS.size === EMAIL_ELIGIBLE_TYPES.size,
-    `Template registry size (${REGISTERED_TEMPLATE_KEYS.size}) must match email eligible types (${EMAIL_ELIGIBLE_TYPES.size})`,
+    notificationTemplateKeys.size === EMAIL_ELIGIBLE_TYPES.size,
+    `Notification template registry size (${notificationTemplateKeys.size}) must match email eligible types (${EMAIL_ELIGIBLE_TYPES.size})`,
   );
 
   for (const type of EMAIL_ELIGIBLE_TYPES) {
     assert(
-      REGISTERED_TEMPLATE_KEYS.has(type),
+      notificationTemplateKeys.has(type),
       `Template for email-eligible type "${type}" must be registered in EMAIL_TEMPLATES`,
     );
     const profile = resolveDeliveryProfile(type);
@@ -113,7 +121,23 @@ async function runConsistencyTests() {
       `Template "${type}" must be allowed on resolved delivery profile "${profile}"`,
     );
   }
-  console.log(`  PASSED: All email-eligible types have registered templates`);
+  for (const key of AUTH_TRANSACTIONAL_TEMPLATES) {
+    assert(
+      REGISTERED_TEMPLATE_KEYS.has(key),
+      `Auth transactional template "${key}" must be registered`,
+    );
+    assert(
+      isTemplateAllowedForProfile(key, 'transactional_security'),
+      `Auth template "${key}" must be allowed on transactional_security`,
+    );
+    assert(
+      !isTemplateAllowedForProfile(key, 'transactional_default') &&
+        !isTemplateAllowedForProfile(key, 'transactional_invitation') &&
+        !isTemplateAllowedForProfile(key, 'transactional_system'),
+      `Auth template "${key}" must be restricted exclusively to transactional_security`,
+    );
+  }
+  console.log(`  PASSED: All email-eligible and auth transactional templates match policy`);
 
   // ---------------------------------------------------------------------------
   // 4. Verify Policy Evaluation rules
