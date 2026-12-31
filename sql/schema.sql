@@ -2237,7 +2237,6 @@ CREATE INDEX IF NOT EXISTS idx_room_bans_user_id ON public.room_bans USING btree
 CREATE INDEX IF NOT EXISTS idx_room_invitations_inviter_id ON public.room_invitations USING btree (inviter_id);
 CREATE INDEX IF NOT EXISTS idx_room_invitations_room_id ON public.room_invitations USING btree (room_id);
 CREATE INDEX IF NOT EXISTS idx_room_invitations_target_user_id ON public.room_invitations USING btree (target_user_id);
-CREATE INDEX IF NOT EXISTS idx_room_invitations_token_hash ON public.room_invitations USING btree (token_hash);
 CREATE INDEX IF NOT EXISTS idx_room_lifecycle_events_room_id ON public.room_lifecycle_events USING btree ("roomId");
 CREATE INDEX IF NOT EXISTS idx_room_lifecycle_events_timestamp ON public.room_lifecycle_events USING btree ("timestamp");
 CREATE INDEX IF NOT EXISTS idx_room_media_sessions_room_id ON public.room_media_sessions USING btree (room_id);
