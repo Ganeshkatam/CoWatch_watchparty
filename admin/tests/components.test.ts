@@ -460,7 +460,8 @@ test("AdminApplicationShell renders horizontal TopNavigation without any permane
     ),
   );
   assert.match(html, /cw-topnav/);
-  assert.match(html, /ADMIN/);
+  assert.match(html, /cowatch-admin-logo-light\.webp/);
+  assert.match(html, /cowatch-admin-logo-dark\.webp/);
   assert.match(html, /PROD/);
   assert.match(html, /Users/);
   assert.match(html, /is-active/);
@@ -474,7 +475,7 @@ test("AdminApplicationShell renders horizontal TopNavigation without any permane
       React.createElement(TopNavigation, { entries: [], activePath: "/", onNavigate: () => {} }),
     ),
   );
-  assert.match(navOnly, /cw-brand-mark/);
+  assert.match(navOnly, /cowatch-admin-logo-light\.webp/);
 });
 
 /* 8. Permission-Filtered 6-Item Horizontal Navigation & Legacy Violet Removal */

@@ -73,6 +73,25 @@
   white-space: nowrap;
 }
 
+.cw-brand-logo {
+  display: block;
+  height: 32px;
+  width: auto;
+  object-fit: contain;
+}
+.cw-brand-logo-lg {
+  height: 44px;
+}
+.cw-brand-logo-dark {
+  display: none;
+}
+[data-theme="dark"] .cw-brand-logo-light {
+  display: none;
+}
+[data-theme="dark"] .cw-brand-logo-dark {
+  display: block;
+}
+
 .cw-brand-mark {
   width: 28px;
   height: 28px;

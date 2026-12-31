@@ -42,16 +42,23 @@ export const LoginPage: React.FC = () => {
       </div>
 
       <div className="cw-auth-card">
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-          <span className="cw-brand-mark" aria-hidden="true">CW</span>
-          <div>
-            <div style={{ fontWeight: "var(--weight-semibold)", fontSize: "var(--text-lg)", color: "var(--text-heading)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-              <span>CoWatch</span>
-              <span className="cw-brand-pill">ADMIN</span>
-            </div>
-            <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
-              Restricted operator sign-in
-            </div>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "var(--space-2)", marginBottom: "var(--space-5)" }}>
+          <img
+            src="/brand/cowatch-admin-logo-light.webp"
+            alt="CoWatch Admin Panel"
+            className="cw-brand-logo cw-brand-logo-lg cw-brand-logo-light"
+            width={129}
+            height={44}
+          />
+          <img
+            src="/brand/cowatch-admin-logo-dark.webp"
+            alt="CoWatch Admin Panel"
+            className="cw-brand-logo cw-brand-logo-lg cw-brand-logo-dark"
+            width={129}
+            height={44}
+          />
+          <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
+            Restricted operator sign-in
           </div>
         </div>
 

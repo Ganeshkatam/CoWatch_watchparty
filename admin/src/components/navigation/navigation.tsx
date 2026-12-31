@@ -275,14 +275,26 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       <a
         href="/"
         className="cw-brand"
+        aria-label={`${brandLabel} Admin Panel`}
         onClick={(e) => {
           e.preventDefault();
           onNavigate("/");
         }}
       >
-        <span className="cw-brand-mark" aria-hidden="true">CW</span>
-        <span>{brandLabel}</span>
-        <span className="cw-brand-pill">ADMIN</span>
+        <img
+          src="/brand/cowatch-admin-logo-light.webp"
+          alt={`${brandLabel} Admin Panel`}
+          className="cw-brand-logo cw-brand-logo-light"
+          width={94}
+          height={32}
+        />
+        <img
+          src="/brand/cowatch-admin-logo-dark.webp"
+          alt={`${brandLabel} Admin Panel`}
+          className="cw-brand-logo cw-brand-logo-dark"
+          width={94}
+          height={32}
+        />
       </a>
       {environment && <span className="cw-env-pill">{environment}</span>}
     </div>
