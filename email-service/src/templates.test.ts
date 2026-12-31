@@ -88,3 +88,32 @@ test('system announcement footer directs support enquiries to support@cowatch.gr
   assert.ok(rendered.html.includes('support@cowatch.grkone.in'));
   assert.ok(rendered.text.includes('support@cowatch.grkone.in'));
 });
+
+test('auth templates render cleanly, enforce HTTPS in production, and bind strictly to transactional_security', async () => {
+  const { isTemplateAllowedForProfile } = await import('./templates.ts');
+  for (const key of ['AUTH_VERIFY_EMAIL', 'AUTH_RESET_PASSWORD', 'AUTH_SECURITY_ALERT']) {
+    assert.equal(isTemplateAllowedForProfile(key, 'transactional_security'), true);
+    assert.equal(isTemplateAllowedForProfile(key, 'transactional_default'), false);
+    assert.equal(isTemplateAllowedForProfile(key, 'transactional_invitation'), false);
+  }
+  const verify = renderEmailTemplate('auth_verify_email', {
+    actionUrl: 'https://cowatch.grkone.in/verify-email?token=abc',
+  }, 'production');
+  assert.ok(verify && verify.html.includes('Verify Email') && verify.text.includes('token=abc'));
+
+  const reset = renderEmailTemplate('auth_reset_password', {
+    actionUrl: 'https://cowatch.grkone.in/reset-password?token=xyz',
+  }, 'production');
+  assert.ok(reset && reset.html.includes('Reset Password') && reset.text.includes('token=xyz'));
+
+  assert.throws(() => renderEmailTemplate('AUTH_RESET_PASSWORD', {
+    actionUrl: 'http://cowatch.grkone.in/reset-password?token=xyz',
+  }, 'production'), /INVALID_TEMPLATE_URL/);
+
+  const alert = renderEmailTemplate('auth_security_alert', {
+    eventTitle: 'Password Changed',
+    message: 'Your password was updated.',
+    actionUrl: 'https://cowatch.grkone.in/settings/security',
+  }, 'production');
+  assert.ok(alert && alert.subject.includes('Password Changed') && alert.html.includes('security@cowatch.grkone.in'));
+});

@@ -1,3 +1,4 @@
+import type { Pool } from "pg";
 import {
   redisCore,
   atomicIncrWithTtl,
@@ -5,11 +6,13 @@ import {
   getRateLimitTtl,
   delRateLimit,
 } from "./redis.ts";
+import { postgres as defaultPostgres } from "./postgres.ts";
 
 export interface RateLimitResult {
   allowed: boolean;
   retryAfterSeconds: number;
   remainingAttempts: number;
+  backendUnavailable?: boolean;
 }
 
 // In-memory sliding window fallback store (key -> array of timestamps in ms)
@@ -233,4 +236,91 @@ export function getClientIp(req: {
 
 export function clearInMemoryRateLimitsForTesting(): void {
   inMemoryStore.clear();
+}
+
+/**
+ * Atomic, fail-closed authentication rate limiter.
+ * - Primary: Redis atomic INCR+TTL (single round-trip, zero check-then-record race).
+ * - Fallback: PostgreSQL `public.consume_durable_rate_limit` (FOR UPDATE token bucket).
+ * - In production, NEVER silently falls back to in-memory storage; returns
+ *   `{ allowed: false, backendUnavailable: true }` so callers respond HTTP 503.
+ */
+export async function consumeAuthRateLimit(
+  key: string,
+  maxAttempts: number,
+  windowSeconds: number,
+  options?: {
+    db?: Pool | null;
+    nodeEnv?: string;
+    redisIncrFn?: (redisKey: string, ttlSeconds: number) => Promise<number>;
+    redisAvailable?: boolean;
+  },
+): Promise<RateLimitResult> {
+  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV ?? "production";
+  const db = options?.db !== undefined ? options.db : defaultPostgres;
+  const redisKey = `ratelimit:auth:${key}`;
+  const useRedis = options?.redisAvailable !== undefined ? options.redisAvailable : redisCore.isAvailable();
+
+  if (useRedis) {
+    try {
+      const count = options?.redisIncrFn
+        ? await options.redisIncrFn(redisKey, windowSeconds)
+        : await atomicIncrWithTtl(redisKey, windowSeconds, "ratelimit");
+      if (count > maxAttempts) {
+        const ttl = options?.redisIncrFn ? windowSeconds : await getRateLimitTtl(redisKey);
+        return {
+          allowed: false,
+          retryAfterSeconds: ttl > 0 ? ttl : windowSeconds,
+          remainingAttempts: 0,
+        };
+      }
+      return {
+        allowed: true,
+        retryAfterSeconds: 0,
+        remainingAttempts: Math.max(0, maxAttempts - count),
+      };
+    } catch (err) {
+      console.warn("[RateLimit] Redis atomic auth limit failed; trying PostgreSQL durable fallback:", err);
+    }
+  }
+
+  if (db) {
+    try {
+      const res = await db.query<{
+        allowed: boolean;
+        remaining: number;
+        retry_after_seconds: number;
+      }>(
+        `SELECT allowed, remaining, retry_after_seconds
+         FROM public.consume_durable_rate_limit($1::text, $2::integer, $3::integer, 1)`,
+        [`auth:${key}`, maxAttempts, windowSeconds],
+      );
+      const row = res.rows[0];
+      if (row) {
+        return {
+          allowed: Boolean(row.allowed),
+          remainingAttempts: Math.max(0, Number(row.remaining) || 0),
+          retryAfterSeconds: Math.max(0, Number(row.retry_after_seconds) || 0),
+        };
+      }
+    } catch (err) {
+      console.error("[RateLimit] PostgreSQL durable auth limit failed:", err);
+    }
+  }
+
+  if (nodeEnv === "production") {
+    return {
+      allowed: false,
+      retryAfterSeconds: 30,
+      remainingAttempts: 0,
+      backendUnavailable: true,
+    };
+  }
+
+  // Non-production local development convenience only
+  const check = await checkRateLimit(`auth:${key}`, maxAttempts, windowSeconds);
+  if (check.allowed) {
+    await recordAttempt(`auth:${key}`, windowSeconds);
+  }
+  return check;
 }

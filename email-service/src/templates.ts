@@ -134,6 +134,52 @@ export function renderEmailTemplate(
           '\n\nAutomated notice from CoWatch. For assistance, contact ' + supportEmail + '.',
       };
     }
+    case 'AUTH_VERIFY_EMAIL': {
+      const actionUrl = safeUrl(requiredText(payload, 'actionUrl', 2048), nodeEnv);
+      const securityEmail = contacts.security || DEFAULT_CONTACTS.security;
+      return {
+        subject: 'Verify your CoWatch email address',
+        html: base('Verify Email',
+          '<p>Please confirm your email address to activate your CoWatch account.</p>' +
+          '<a href="' + escapeHtml(actionUrl) + '" class="cta">Verify Email</a>' +
+          '<p style="margin-top:16px;font-size:13px;">This link expires in 24 hours. If you did not create a CoWatch account, you can safely ignore this email.</p>',
+          'Security notice from CoWatch. Need help? Contact <a href="mailto:' + escapeHtml(securityEmail) + '">' + escapeHtml(securityEmail) + '</a>.'),
+        text: 'Verify your CoWatch email address:\n' + actionUrl +
+          '\n\nThis link expires in 24 hours. If you did not request this, ignore this email.\nSecurity contact: ' + securityEmail,
+      };
+    }
+    case 'AUTH_RESET_PASSWORD': {
+      const actionUrl = safeUrl(requiredText(payload, 'actionUrl', 2048), nodeEnv);
+      const securityEmail = contacts.security || DEFAULT_CONTACTS.security;
+      return {
+        subject: 'Reset your CoWatch password',
+        html: base('Password Reset',
+          '<p>We received a request to reset your CoWatch password. Click the button below to choose a new password.</p>' +
+          '<a href="' + escapeHtml(actionUrl) + '" class="cta">Reset Password</a>' +
+          '<p style="margin-top:16px;font-size:13px;">This single-use link expires in 1 hour. If you did not request a password reset, no changes have been made to your account.</p>',
+          'Security notice from CoWatch. To report suspicious activity, contact <a href="mailto:' + escapeHtml(securityEmail) + '">' + escapeHtml(securityEmail) + '</a>.'),
+        text: 'Reset your CoWatch password:\n' + actionUrl +
+          '\n\nThis single-use link expires in 1 hour. If you did not request this, no changes were made.\nSecurity contact: ' + securityEmail,
+      };
+    }
+    case 'AUTH_SECURITY_ALERT': {
+      const eventTitle = requiredText(payload, 'eventTitle', 160);
+      const message = requiredText(payload, 'message', 2000);
+      const ctaUrl = optionalText(payload, 'actionUrl');
+      const safeCta = ctaUrl ? safeUrl(ctaUrl, nodeEnv) : '';
+      const securityEmail = contacts.security || DEFAULT_CONTACTS.security;
+      return {
+        subject: 'CoWatch Security Notice: ' + eventTitle,
+        html: base('Security Notice',
+          '<p><strong>' + escapeHtml(eventTitle) + '</strong></p>' +
+          '<p>' + escapeHtml(message) + '</p>' +
+          (safeCta ? '<a href="' + escapeHtml(safeCta) + '" class="cta">Review Account Security</a>' : ''),
+          'Security notice from CoWatch. To report suspicious activity, contact <a href="mailto:' + escapeHtml(securityEmail) + '">' + escapeHtml(securityEmail) + '</a>.'),
+        text: 'CoWatch Security Notice: ' + eventTitle + '\n\n' + message +
+          (safeCta ? '\n\nReview: ' + safeCta : '') +
+          '\n\nSecurity contact: ' + securityEmail,
+      };
+    }
     default:
       return null;
   }
@@ -184,6 +230,9 @@ export const TEMPLATE_ALLOWED_PROFILES: Readonly<Record<string, ReadonlySet<Deli
   ROOM_INVITATION: new Set<DeliveryProfileId>(['transactional_invitation']),
   ROOM_STARTED: new Set<DeliveryProfileId>(['transactional_invitation']),
   SYSTEM_ANNOUNCEMENT: new Set<DeliveryProfileId>(['transactional_system']),
+  AUTH_VERIFY_EMAIL: new Set<DeliveryProfileId>(['transactional_security']),
+  AUTH_RESET_PASSWORD: new Set<DeliveryProfileId>(['transactional_security']),
+  AUTH_SECURITY_ALERT: new Set<DeliveryProfileId>(['transactional_security']),
 };
 
 export function normalizeTemplateKey(key: string): string {
