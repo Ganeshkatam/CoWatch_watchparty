@@ -1,0 +1,478 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { StaticRouter } from "react-router-dom";
+
+import { resolveTheme, isThemePreference } from "../src/theme/ThemeContext.tsx";
+import { Button, IconButton, Tabs, SegmentedControl, Pagination, DateRangePicker } from "../src/components/ui/controls.tsx";
+import { FormField, FormError, TextInput, PasswordInput, Select, MultiSelect, Checkbox, RadioGroup, Switch } from "../src/components/forms/forms.tsx";
+import { StatusBadge, inferStatusTone, Avatar, getInitials, DataTable, EmptyState, MetricCard, DataSummary } from "../src/components/data-display/dataDisplay.tsx";
+import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirmationInput, ConfirmationDialog, Modal, Drawer } from "../src/components/feedback/feedback.tsx";
+import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate } from "../src/components/operational/operational.tsx";
+import { Breadcrumbs, PageHeader, TopNavigation } from "../src/components/navigation/navigation.tsx";
+import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`  PASS: ${name}`);
+}
+
+console.log("=== CoWatch Admin Reusable Component & Theme Test Suite ===\n");
+
+/* 1. Theme Resolution & Token Parity */
+test("resolveTheme handles light, dark, and system preferences", () => {
+  assert.equal(resolveTheme("light", true), "light");
+  assert.equal(resolveTheme("dark", false), "dark");
+  assert.equal(resolveTheme("system", true), "dark");
+  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(isThemePreference("dark"), true);
+  assert.equal(isThemePreference("light"), true);
+  assert.equal(isThemePreference("system"), true);
+  assert.equal(isThemePreference("violet"), false);
+  assert.equal(isThemePreference(null), false);
+});
+
+test("tokens.css defines identical semantic token names for Light and Dark themes with zero violet/purple", () => {
+  const css = fs.readFileSync(path.resolve("admin/src/theme/tokens.css"), "utf8");
+  const lightMatch = css.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
+  const darkMatch = css.match(/\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/);
+  assert.ok(lightMatch && darkMatch, "Both [data-theme='light'] and [data-theme='dark'] blocks must exist");
+
+  const extractVars = (block: string) =>
+    [...block.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]).sort();
+  const lightVars = extractVars(lightMatch[1]);
+  const darkVars = extractVars(darkMatch[1]);
+  assert.deepEqual(lightVars, darkVars, "Light and Dark themes must expose identical semantic token names");
+
+  // Brand colours locked to Graphite + Burnt Orange
+  assert.match(css, /--brand-primary:\s*#e1642d/i);
+  assert.match(css, /--brand-primary-hover:\s*#d5521d/i);
+  assert.match(css, /--brand-primary-active:\s*#bf4716/i);
+  assert.match(css, /--brand-primary-deep:\s*#9f3a12/i);
+  assert.match(css, /#fee6db/i);
+  assert.match(css, /#3a1d12/i);
+
+  // Zero violet/purple tokens (scan CSS declarations, ignoring header comments)
+  const cssWithoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(cssWithoutComments, /#6c63ff|#7c6cff|#7d75ff|#5a4be7|\b(violet|purple)\b/i);
+});
+
+test("components.css and all new component TS/TSX files have zero hardcoded HEX colours, zero Supabase imports, zero customer imports, zero native dialogs", () => {
+  const componentsCss = fs.readFileSync(path.resolve("admin/src/theme/components.css"), "utf8");
+  assert.doesNotMatch(componentsCss, /#[0-9a-f]{3,8}\b/i, "components.css must consume semantic tokens only");
+
+  const dirs = [
+    "admin/src/theme",
+    "admin/src/layouts",
+    "admin/src/components/ui",
+    "admin/src/components/navigation",
+    "admin/src/components/data-display",
+    "admin/src/components/forms",
+    "admin/src/components/feedback",
+    "admin/src/components/operational",
+  ];
+  let scanned = 0;
+  for (const dir of dirs) {
+    for (const file of fs.readdirSync(path.resolve(dir))) {
+      if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
+      scanned++;
+      const src = fs.readFileSync(path.resolve(dir, file), "utf8");
+      assert.doesNotMatch(src, /#[0-9a-f]{3,8}\b/i, `${dir}/${file} must not hardcode HEX colours`);
+      assert.doesNotMatch(src, /@supabase\/supabase-js|lib\/supabase/i, `${dir}/${file} must not access Supabase directly`);
+      assert.doesNotMatch(src, /from\s+["']\.\.\/\.\.\/\.\.\/src/i, `${dir}/${file} must not import customer app code`);
+      assert.doesNotMatch(src, /\bwindow\.(alert|confirm|prompt)\b/, `${dir}/${file} must not call native dialogs`);
+    }
+  }
+  assert.ok(scanned >= 13, `Expected >= 13 files scanned, got ${scanned}`);
+});
+
+/* 2. UI Controls */
+test("Button renders variants, sizes, and loading aria-busy state", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(Button, { variant: "primary", size: "lg", loading: true }, "Save"),
+  );
+  assert.match(html, /cw-btn-primary/);
+  assert.match(html, /cw-btn-lg/);
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, /disabled=""/);
+  assert.match(html, /cw-spinner/);
+});
+
+test("IconButton exposes accessible label", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(IconButton, { label: "Close panel" }, "X"),
+  );
+  assert.match(html, /aria-label="Close panel"/);
+});
+
+test("Tabs and SegmentedControl render active ARIA semantics", () => {
+  const tabsHtml = renderToStaticMarkup(
+    React.createElement(Tabs, {
+      value: "reports",
+      onChange: () => {},
+      ariaLabel: "Moderation tabs",
+      options: [
+        { value: "reports", label: "Reports", count: 4 },
+        { value: "bans", label: "Bans", disabled: true },
+      ],
+    }),
+  );
+  assert.match(tabsHtml, /role="tablist"/);
+  assert.match(tabsHtml, /aria-selected="true"/);
+  assert.match(tabsHtml, /cw-badge-brand/);
+  assert.match(tabsHtml, /disabled=""/);
+
+  const segHtml = renderToStaticMarkup(
+    React.createElement(SegmentedControl, {
+      value: "dark",
+      onChange: () => {},
+      ariaLabel: "Theme",
+      options: [
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" },
+      ],
+    }),
+  );
+  assert.match(segHtml, /role="radiogroup"/);
+  assert.match(segHtml, /aria-checked="true"/);
+});
+
+test("Pagination handles zero totals and clamps boundary pages", () => {
+  assert.equal(
+    renderToStaticMarkup(React.createElement(Pagination, { page: 1, pageSize: 25, total: 0, onPageChange: () => {} })),
+    "",
+  );
+  const clamped = renderToStaticMarkup(
+    React.createElement(Pagination, { page: 99, pageSize: 25, total: 60, onPageChange: () => {} }),
+  );
+  assert.match(clamped, /Showing 51–60 of 60/);
+  assert.match(clamped, /3 \/ 3/);
+});
+
+test("DateRangePicker renders bounded date inputs", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(DateRangePicker, { value: { from: "2026-12-01", to: "2026-12-31" }, onChange: () => {} }),
+  );
+  assert.match(html, /min="2026-12-01"/);
+  assert.match(html, /max="2026-12-31"/);
+});
+
+/* 3. Data Display */
+test("StatusBadge and Avatar helpers map tones and initials cleanly", () => {
+  assert.equal(inferStatusTone("healthy"), "success");
+  assert.equal(inferStatusTone("degraded"), "warning");
+  assert.equal(inferStatusTone("suspended"), "danger");
+  assert.equal(inferStatusTone("ended"), "info");
+  assert.equal(inferStatusTone("super_admin"), "brand");
+  assert.equal(inferStatusTone("something-custom"), "neutral");
+
+  assert.equal(getInitials("katamganesh61@gmail.com"), "KG");
+  assert.equal(getInitials("Ganesh Katam"), "GK");
+  assert.equal(getInitials(""), "?");
+
+  const badge = renderToStaticMarkup(React.createElement(StatusBadge, { value: "active" }));
+  assert.match(badge, /cw-badge-success/);
+  const avatar = renderToStaticMarkup(React.createElement(Avatar, { name: "Ganesh Katam", size: "lg" }));
+  assert.match(avatar, /GK/);
+  assert.match(avatar, /cw-avatar-lg/);
+});
+
+test("DataTable renders loading skeletons, empty state, and populated rows", () => {
+  const cols = [{ key: "name", header: "Name", render: (r: { id: string; name: string }) => r.name }];
+  const loadingHtml = renderToStaticMarkup(
+    React.createElement(DataTable, { columns: cols, rows: [], rowKey: (r) => r.id, loading: true, skeletonRows: 3 }),
+  );
+  assert.equal((loadingHtml.match(/cw-skeleton/g) || []).length, 3);
+
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(DataTable, {
+      columns: cols,
+      rows: [],
+      rowKey: (r) => r.id,
+      empty: React.createElement(EmptyState, { title: "No rooms found" }),
+    }),
+  );
+  assert.match(emptyHtml, /No rooms found/);
+
+  const populatedHtml = renderToStaticMarkup(
+    React.createElement(DataTable, {
+      columns: cols,
+      rows: [{ id: "1", name: "Room Alpha" }],
+      rowKey: (r) => r.id,
+      selectedKey: "1",
+    }),
+  );
+  assert.match(populatedHtml, /Room Alpha/);
+  assert.match(populatedHtml, /is-selected/);
+});
+
+test("MetricCard and DataSummary render real values", () => {
+  const metricHtml = renderToStaticMarkup(
+    React.createElement(MetricCard, { label: "Active Rooms", value: 2, meta: "Live now" }),
+  );
+  assert.match(metricHtml, /Active Rooms/);
+  assert.match(metricHtml, />2</);
+  const summaryHtml = renderToStaticMarkup(
+    React.createElement(DataSummary, { items: [{ label: "Role", value: "super_admin" }] }),
+  );
+  assert.match(summaryHtml, /super_admin/);
+});
+
+/* 4. Forms */
+test("Form components expose error roles and aria-invalid state", () => {
+  const fieldHtml = renderToStaticMarkup(
+    React.createElement(
+      FormField,
+      { label: "Email", htmlFor: "email", required: true, error: "Invalid email" },
+      React.createElement(TextInput, { id: "email", invalid: true, defaultValue: "bad" }),
+    ),
+  );
+  assert.match(fieldHtml, /role="alert"/);
+  assert.match(fieldHtml, /Invalid email/);
+  assert.match(fieldHtml, /aria-invalid="true"/);
+
+  const errHtml = renderToStaticMarkup(React.createElement(FormError, { message: "Server rejected input" }));
+  assert.match(errHtml, /Server rejected input/);
+
+  const pwdHtml = renderToStaticMarkup(React.createElement(PasswordInput, { id: "pw" }));
+  assert.match(pwdHtml, /type="password"/);
+  assert.match(pwdHtml, /Show password/);
+
+  const selHtml = renderToStaticMarkup(
+    React.createElement(Select, { placeholder: "Pick", options: [{ value: "a", label: "Alpha" }] }),
+  );
+  assert.match(selHtml, /Pick/);
+  assert.match(selHtml, /Alpha/);
+
+  const multiHtml = renderToStaticMarkup(
+    React.createElement(MultiSelect, {
+      ariaLabel: "Roles",
+      value: ["mod"],
+      onChange: () => {},
+      options: [{ value: "mod", label: "Moderator" }, { value: "sup", label: "Support" }],
+    }),
+  );
+  assert.match(multiHtml, /aria-pressed="true"/);
+  assert.match(multiHtml, /aria-pressed="false"/);
+
+  const checkHtml = renderToStaticMarkup(React.createElement(Checkbox, { label: "Remember", defaultChecked: true }));
+  assert.match(checkHtml, /type="checkbox"/);
+
+  const radioHtml = renderToStaticMarkup(
+    React.createElement(RadioGroup, {
+      name: "tier",
+      ariaLabel: "Tier",
+      value: "free",
+      onChange: () => {},
+      options: [{ value: "free", label: "Free" }],
+    }),
+  );
+  assert.match(radioHtml, /role="radiogroup"/);
+
+  const switchHtml = renderToStaticMarkup(
+    React.createElement(Switch, { checked: true, onChange: () => {}, label: "Chat enabled" }),
+  );
+  assert.match(switchHtml, /role="switch"/);
+  assert.match(switchHtml, /aria-checked="true"/);
+});
+
+/* 5. Feedback & 3-Tier Confirmation Validation */
+test("validateConfirmationInput enforces all 3 destructive-action tiers", () => {
+  assert.equal(validateConfirmationInput({ tier: "reversible", reason: "", typedValue: "" }).valid, true);
+
+  const t2Fail = validateConfirmationInput({ tier: "reason-required", reason: "no", typedValue: "" });
+  assert.equal(t2Fail.valid, false);
+  assert.ok(t2Fail.reasonError);
+
+  const t2Pass = validateConfirmationInput({ tier: "reason-required", reason: "Abuse verified", typedValue: "" });
+  assert.equal(t2Pass.valid, true);
+
+  const t3Fail = validateConfirmationInput({
+    tier: "typed-confirm",
+    reason: "Compromised account",
+    typedValue: "wrong",
+    confirmPhrase: "REVOKE ADMIN",
+  });
+  assert.equal(t3Fail.valid, false);
+  assert.ok(t3Fail.phraseError);
+
+  const t3Pass = validateConfirmationInput({
+    tier: "typed-confirm",
+    reason: "Compromised account",
+    typedValue: "REVOKE ADMIN",
+    confirmPhrase: "REVOKE ADMIN",
+  });
+  assert.equal(t3Pass.valid, true);
+});
+
+test("Alert, ErrorState, ProgressIndicator, LoadingIndicator, Modal, Drawer render properly", () => {
+  const alertHtml = renderToStaticMarkup(React.createElement(Alert, { tone: "danger", title: "Failed" }, "Timeout"));
+  assert.match(alertHtml, /role="alert"/);
+  assert.match(alertHtml, /cw-alert-danger/);
+
+  const errHtml = renderToStaticMarkup(
+    React.createElement(ErrorState, { message: "DB unavailable", statusCode: 503, onRetry: () => {} }),
+  );
+  assert.match(errHtml, /503/);
+  assert.match(errHtml, /Retry/);
+
+  const progHtml = renderToStaticMarkup(React.createElement(ProgressIndicator, { value: 150, max: 100 }));
+  assert.match(progHtml, /aria-valuenow="100"/);
+
+  const loadHtml = renderToStaticMarkup(React.createElement(LoadingIndicator, { label: "Fetching" }));
+  assert.match(loadHtml, /Fetching/);
+
+  assert.equal(
+    renderToStaticMarkup(React.createElement(Modal, { open: false, title: "Hidden", onClose: () => {} }, "Body")),
+    "",
+  );
+  const openModal = renderToStaticMarkup(
+    React.createElement(Modal, { open: true, title: "Edit Plan", onClose: () => {} }, "Body"),
+  );
+  assert.match(openModal, /role="dialog"/);
+  assert.match(openModal, /Edit Plan/);
+
+  const openDrawer = renderToStaticMarkup(
+    React.createElement(Drawer, { open: true, title: "Room Detail", subtitle: "rm_123", onClose: () => {} }, "Details"),
+  );
+  assert.match(openDrawer, /cw-drawer/);
+  assert.match(openDrawer, /rm_123/);
+
+  const confirmHtml = renderToStaticMarkup(
+    React.createElement(ConfirmationDialog, {
+      open: true,
+      tier: "typed-confirm",
+      title: "Revoke Admin",
+      description: "Revokes access immediately.",
+      confirmPhrase: "REVOKE",
+      onCancel: () => {},
+      onConfirm: () => {},
+    }),
+  );
+  assert.match(confirmHtml, /REVOKE/);
+});
+
+/* 6. Operational Components & PermissionGate */
+test("Operational components and PermissionGate render accurately", () => {
+  assert.match(renderToStaticMarkup(React.createElement(HealthIndicator, { state: "healthy" })), /cw-health-healthy/);
+  assert.match(
+    renderToStaticMarkup(React.createElement(ServiceStatus, { name: "PostgreSQL", state: "healthy", latencyMs: 12 })),
+    /12 ms/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      React.createElement(ActivityTimeline, {
+        entries: [{ id: "1", title: "Room ended", timestamp: "2027-01-01T00:00Z", state: "degraded" }],
+      }),
+    ),
+    /Room ended/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      React.createElement(AuditEvent, {
+        action: "room.ended",
+        actorLabel: "owner@example.com",
+        actorRole: "super_admin",
+        targetType: "room",
+        targetId: "abc",
+        timestamp: "2027-01-01T00:00Z",
+      }),
+    ),
+    /room\.ended/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      React.createElement(ReportSummary, {
+        title: "Harassment",
+        status: "pending",
+        reporter: "user-a",
+        target: "user-b",
+        reason: "Spam",
+        createdAt: "2027-01-01T00:00Z",
+      }),
+    ),
+    /Harassment/,
+  );
+
+  // PermissionGate denies unauthorized and renders fallback
+  const deniedHtml = renderToStaticMarkup(
+    React.createElement(
+      PermissionGate,
+      {
+        permission: "access:manage",
+        grantedPermissions: ["overview:read"],
+        fallback: React.createElement("span", null, "No access"),
+      },
+      React.createElement("button", null, "Grant Admin"),
+    ),
+  );
+  assert.doesNotMatch(deniedHtml, /Grant Admin/);
+  assert.match(deniedHtml, /No access/);
+
+  const allowedHtml = renderToStaticMarkup(
+    React.createElement(
+      PermissionGate,
+      { permission: "access:manage", grantedPermissions: ["access:manage"] },
+      React.createElement("button", null, "Grant Admin"),
+    ),
+  );
+  assert.match(allowedHtml, /Grant Admin/);
+});
+
+/* 7. Horizontal Navigation & Shell (No Permanent Sidebar) */
+test("AdminApplicationShell renders horizontal TopNavigation without any permanent sidebar", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      StaticRouter,
+      { location: "/users" },
+      React.createElement(
+        AdminApplicationShell,
+        {
+          environment: "PROD",
+          activePath: "/users",
+          onNavigate: () => {},
+          onOpenSearch: () => {},
+          navEntries: [
+            { kind: "link", id: "overview", label: "Overview", to: "/", end: true },
+            { kind: "link", id: "users", label: "Users", to: "/users" },
+            {
+              kind: "group",
+              id: "mod",
+              label: "Moderation",
+              items: [{ id: "reports", label: "Abuse Reports", to: "/moderation/reports" }],
+            },
+          ],
+        },
+        React.createElement(
+          PageHeader,
+          {
+            title: "Users",
+            breadcrumbs: React.createElement(Breadcrumbs, { items: [{ label: "Platform" }, { label: "Users" }] }),
+          },
+        ),
+      ),
+    ),
+  );
+  assert.match(html, /cw-topnav/);
+  assert.match(html, /ADMIN/);
+  assert.match(html, /PROD/);
+  assert.match(html, /Users/);
+  assert.match(html, /is-active/);
+  assert.match(html, /aria-current="page"/);
+  assert.doesNotMatch(html, /<aside[^>]*class="[^"]*sidebar/i, "Must not render a permanent sidebar");
+
+  const navOnly = renderToStaticMarkup(
+    React.createElement(
+      StaticRouter,
+      { location: "/" },
+      React.createElement(TopNavigation, { entries: [], activePath: "/", onNavigate: () => {} }),
+    ),
+  );
+  assert.match(navOnly, /cw-brand-mark/);
+});
+
+console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);

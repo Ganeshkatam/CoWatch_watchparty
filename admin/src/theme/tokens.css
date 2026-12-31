@@ -1,0 +1,199 @@
+/* ============================================================================
+ * CoWatch Admin — Design Tokens (Graphite + Burnt Orange)
+ * Identical semantic token names across Light and Dark themes.
+ * No violet, no purple, no blue brand accents.
+ * ============================================================================ */
+
+:root {
+  /* Brand (shared across both themes) */
+  --brand-primary: #e1642d;
+  --brand-primary-hover: #d5521d;
+  --brand-primary-active: #bf4716;
+  --brand-primary-deep: #9f3a12;
+  --brand-on-primary: #ffffff;
+
+  /* Data visualisation (charts only — never navigation or brand) */
+  --viz-teal: #14b8a6;
+  --viz-lime: #84cc16;
+  --viz-amber: #f59e0b;
+  --viz-pink: #fb7185;
+  --viz-fuchsia: #ec4899;
+
+  /* Typography */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 13.5px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.45;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing (4px base grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Layout */
+  --topnav-height: 60px;
+  --container-max: 1440px;
+  --form-max: 720px;
+  --drawer-width: 520px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+
+  /* Breakpoints (reference constants for CSS media queries & docs) */
+  --bp-mobile: 767px;
+  --bp-tablet: 1023px;
+  --bp-desktop: 1024px;
+
+  /* Transitions */
+  --transition-fast: 120ms ease;
+  --transition-base: 180ms ease;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-dropdown: 40;
+  --z-drawer: 60;
+  --z-modal: 80;
+  --z-toast: 100;
+}
+
+/* ── Light Theme ─────────────────────────────────────────────────────────── */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --brand-primary-soft: #fee6db;
+  --brand-text-on-soft: #9f3a12;
+  --brand-link: #bf4716;
+
+  /* Backgrounds & surfaces */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-hover: #e9eef4;
+  --bg-disabled: #f3f4f6;
+  --bg-input: #ffffff;
+  --bg-backdrop: rgba(15, 23, 42, 0.44);
+
+  /* Typography */
+  --text-heading: #0f172a;
+  --text-primary: #334155;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-disabled: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* Borders */
+  --border: #dce3eb;
+  --border-hover: #c9d5e2;
+  --divider: #e5eaf0;
+  --border-input: #d1d9e0;
+
+  /* Semantic status */
+  --status-success-fg: #16a34a;
+  --status-success-bg: #dcfce7;
+  --status-warning-fg: #d97706;
+  --status-warning-bg: #fef3c7;
+  --status-danger-fg: #dc2626;
+  --status-danger-bg: #fee2e2;
+  --status-info-fg: #0ea5e9;
+  --status-info-bg: #e0f2fe;
+  --status-neutral-fg: #6b7280;
+  --status-neutral-bg: #f3f4f6;
+
+  /* Optional restrained gradients */
+  --gradient-primary: linear-gradient(135deg, #e1642d, #bf4716);
+  --gradient-surface: linear-gradient(180deg, #fff7ed, #fee6db);
+
+  /* Elevation (floating layers only) */
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-overlay: 0 20px 48px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+
+  /* Focus ring */
+  --focus-ring: 2px solid var(--brand-primary);
+  --focus-offset: 2px;
+}
+
+/* ── Dark Theme ──────────────────────────────────────────────────────────── */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --brand-primary-soft: #3a1d12;
+  --brand-text-on-soft: #f8fafc;
+  --brand-link: #e1642d;
+
+  /* Backgrounds & surfaces */
+  --bg-canvas: #0f1115;
+  --bg-surface: #16181d;
+  --bg-card: #1d2026;
+  --bg-elevated: #252a31;
+  --bg-hover: #2b3139;
+  --bg-disabled: #20242a;
+  --bg-input: #16181d;
+  --bg-backdrop: rgba(0, 0, 0, 0.64);
+
+  /* Typography */
+  --text-heading: #f8fafc;
+  --text-primary: #d1d5db;
+  --text-secondary: #b3bac5;
+  --text-muted: #94a3b8;
+  --text-disabled: #64748b;
+  --text-inverse: #0f1115;
+
+  /* Borders */
+  --border: #374049;
+  --border-hover: #45515e;
+  --divider: #2b3139;
+  --border-input: #3f4852;
+
+  /* Semantic status */
+  --status-success-fg: #22c55e;
+  --status-success-bg: #123522;
+  --status-warning-fg: #f59e0b;
+  --status-warning-bg: #3a2a12;
+  --status-danger-fg: #ef4444;
+  --status-danger-bg: #3b191b;
+  --status-info-fg: #06b6d4;
+  --status-info-bg: #12313a;
+  --status-neutral-fg: #9ca3af;
+  --status-neutral-bg: #252a31;
+
+  /* Optional restrained gradients */
+  --gradient-primary: linear-gradient(135deg, #e1642d, #9f3a12);
+  --gradient-surface: linear-gradient(180deg, #16181d, #1d2026);
+
+  /* Elevation (floating layers only) */
+  --shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-overlay: 0 24px 56px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.4);
+
+  /* Focus ring */
+  --focus-ring: 2px solid var(--brand-primary);
+  --focus-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms;
+    --transition-base: 0ms;
+  }
+}

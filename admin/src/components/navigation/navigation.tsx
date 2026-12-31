@@ -1,0 +1,381 @@
+import React from "react";
+import { NavLink } from "react-router-dom";
+import { Bell, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Moon, Search, Settings, Sun, Monitor } from "lucide-react";
+import { Dropdown, IconButton } from "../ui/controls";
+import { Avatar } from "../data-display/dataDisplay";
+import { HealthIndicator, type HealthState } from "../operational/operational";
+import type { ThemePreference } from "../../theme/ThemeContext";
+
+/* ── Navigation Types ────────────────────────────────────────────────────── */
+export interface NavLinkSpec {
+  id: string;
+  label: string;
+  to: string;
+  end?: boolean;
+}
+
+export interface NavGroupSpec {
+  id: string;
+  label: string;
+  items: NavLinkSpec[];
+}
+
+export type TopNavEntry =
+  | ({ kind: "link" } & NavLinkSpec)
+  | ({ kind: "group" } & NavGroupSpec);
+
+/* ── NavigationItem & NavigationDropdown ─────────────────────────────────── */
+export const NavigationItem: React.FC<{
+  to: string;
+  label: string;
+  end?: boolean;
+  onClick?: () => void;
+}> = ({ to, label, end, onClick }) => (
+  <NavLink
+    to={to}
+    end={end}
+    onClick={onClick}
+    className={({ isActive }) => `cw-nav-item${isActive ? " is-active" : ""}`}
+  >
+    {label}
+  </NavLink>
+);
+
+export const NavigationDropdown: React.FC<{
+  label: string;
+  active?: boolean;
+  items: NavLinkSpec[];
+  onNavigate?: (to: string) => void;
+}> = ({ label, active, items, onNavigate }) => (
+  <Dropdown
+    align="left"
+    ariaLabel={`${label} menu`}
+    trigger={({ open, toggle }) => (
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={`cw-nav-item${active ? " is-active" : ""}`}
+        onClick={toggle}
+      >
+        <span>{label}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+    )}
+    items={items.map((item) => ({
+      id: item.id,
+      label: item.label,
+      onSelect: () => onNavigate?.(item.to),
+    }))}
+  />
+);
+
+/* ── GlobalSearch, NotificationMenu, AdminProfileMenu ────────────────────── */
+export const GlobalSearch: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
+  <button
+    type="button"
+    className="cw-btn cw-btn-sm"
+    onClick={onOpen}
+    aria-label="Open global search"
+    style={{ color: "var(--text-muted)", minWidth: 112, justifyContent: "space-between" }}
+  >
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <Search size={14} aria-hidden="true" />
+      <span>Search</span>
+    </span>
+    <kbd className="cw-mono" style={{ fontSize: 10, color: "var(--text-muted)" }}>
+      Ctrl K
+    </kbd>
+  </button>
+);
+
+export const NotificationMenu: React.FC<{
+  unreadCount?: number;
+  healthState?: HealthState;
+  onViewHealth?: () => void;
+  children?: React.ReactNode;
+}> = ({ unreadCount = 0, healthState = "healthy", onViewHealth, children }) => (
+  <Dropdown
+    align="right"
+    ariaLabel="Notifications"
+    trigger={({ open, toggle }) => (
+      <IconButton
+        label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Bell size={16} />
+      </IconButton>
+    )}
+  >
+    {(close) => (
+      <div style={{ padding: "var(--space-3)", minWidth: 260, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", fontSize: "var(--text-sm)" }}>
+            Platform Alerts
+          </span>
+          <HealthIndicator state={healthState} />
+        </div>
+        {children ?? (
+          <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
+            {unreadCount > 0 ? `${unreadCount} alert(s) require attention.` : "All quiet — no active alerts."}
+          </div>
+        )}
+        {onViewHealth && (
+          <button
+            type="button"
+            className="cw-menu-item"
+            onClick={() => {
+              onViewHealth();
+              close();
+            }}
+          >
+            View System Health
+          </button>
+        )}
+      </div>
+    )}
+  </Dropdown>
+);
+
+export interface AdminProfileMenuProps {
+  name: string;
+  email: string;
+  role: string;
+  themePreference: ThemePreference;
+  onThemeChange: (next: ThemePreference) => void;
+  onOpenAccount?: () => void;
+  onSignOut: () => void;
+}
+
+export const AdminProfileMenu: React.FC<AdminProfileMenuProps> = ({
+  name,
+  email,
+  role,
+  themePreference,
+  onThemeChange,
+  onOpenAccount,
+  onSignOut,
+}) => (
+  <Dropdown
+    align="right"
+    ariaLabel="Administrator menu"
+    trigger={({ open, toggle }) => (
+      <button
+        type="button"
+        className="cw-btn cw-btn-sm cw-btn-ghost"
+        aria-expanded={open}
+        aria-label="Administrator menu"
+        onClick={toggle}
+        style={{ padding: "0 6px" }}
+      >
+        <Avatar name={name || email} size="sm" />
+        <ChevronDown size={13} aria-hidden="true" />
+      </button>
+    )}
+  >
+    {(close) => (
+      <div style={{ minWidth: 230, padding: "var(--space-1)" }}>
+        <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--divider)", marginBottom: "var(--space-1)" }}>
+          <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", fontSize: "var(--text-sm)" }}>
+            {name || email}
+          </div>
+          <div style={{ color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>{role}</div>
+        </div>
+        <div style={{ padding: "4px 10px 6px", fontSize: "var(--text-xs)", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          Appearance
+        </div>
+        <button
+          type="button"
+          className={`cw-menu-item${themePreference === "light" ? " is-active" : ""}`}
+          onClick={() => onThemeChange("light")}
+        >
+          <Sun size={14} /> Light
+        </button>
+        <button
+          type="button"
+          className={`cw-menu-item${themePreference === "dark" ? " is-active" : ""}`}
+          onClick={() => onThemeChange("dark")}
+        >
+          <Moon size={14} /> Dark
+        </button>
+        <button
+          type="button"
+          className={`cw-menu-item${themePreference === "system" ? " is-active" : ""}`}
+          onClick={() => onThemeChange("system")}
+        >
+          <Monitor size={14} /> System
+        </button>
+        <div className="cw-menu-divider" />
+        {onOpenAccount && (
+          <button
+            type="button"
+            className="cw-menu-item"
+            onClick={() => {
+              onOpenAccount();
+              close();
+            }}
+          >
+            <Settings size={14} /> Account Settings
+          </button>
+        )}
+        <button
+          type="button"
+          className="cw-menu-item is-danger"
+          onClick={() => {
+            onSignOut();
+            close();
+          }}
+        >
+          <LogOut size={14} /> Sign Out
+        </button>
+      </div>
+    )}
+  </Dropdown>
+);
+
+/* ── TopNavigation (Horizontal — No Permanent Sidebar) ──────────────────── */
+export interface TopNavigationProps {
+  brandLabel?: string;
+  environment?: string;
+  entries: TopNavEntry[];
+  activePath: string;
+  onNavigate: (to: string) => void;
+  onOpenSearch?: () => void;
+  onOpenMobileMenu?: () => void;
+  notifications?: React.ReactNode;
+  profileMenu?: React.ReactNode;
+}
+
+export const TopNavigation: React.FC<TopNavigationProps> = ({
+  brandLabel = "CoWatch",
+  environment,
+  entries,
+  activePath,
+  onNavigate,
+  onOpenSearch,
+  onOpenMobileMenu,
+  notifications,
+  profileMenu,
+}) => (
+  <header className="cw-topnav">
+    <div className="cw-topnav-left">
+      {onOpenMobileMenu && (
+        <IconButton
+          label="Open navigation menu"
+          className="cw-mobile-menu-btn"
+          onClick={onOpenMobileMenu}
+        >
+          <MenuIcon size={18} />
+        </IconButton>
+      )}
+      <a
+        href="/"
+        className="cw-brand"
+        onClick={(e) => {
+          e.preventDefault();
+          onNavigate("/");
+        }}
+      >
+        <span className="cw-brand-mark" aria-hidden="true">CW</span>
+        <span>{brandLabel}</span>
+        <span className="cw-brand-pill">ADMIN</span>
+      </a>
+      {environment && <span className="cw-env-pill">{environment}</span>}
+    </div>
+
+    <nav className="cw-topnav-center" aria-label="Primary navigation">
+      {entries.map((entry) => {
+        if (entry.kind === "link") {
+          return <NavigationItem key={entry.id} to={entry.to} label={entry.label} end={entry.end} />;
+        }
+        const groupActive = entry.items.some((item) =>
+          item.to === "/" ? activePath === "/" : activePath.startsWith(item.to),
+        );
+        return (
+          <NavigationDropdown
+            key={entry.id}
+            label={entry.label}
+            active={groupActive}
+            items={entry.items}
+            onNavigate={onNavigate}
+          />
+        );
+      })}
+    </nav>
+
+    <div className="cw-topnav-right">
+      {onOpenSearch && <GlobalSearch onOpen={onOpenSearch} />}
+      {notifications}
+      {profileMenu}
+    </div>
+  </header>
+);
+
+/* ── Breadcrumbs, PageContainer, PageHeader ──────────────────────────────── */
+export interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
+export const Breadcrumbs: React.FC<{
+  items: BreadcrumbItem[];
+  onNavigate?: (to: string) => void;
+}> = ({ items, onNavigate }) => {
+  if (items.length === 0) return null;
+  return (
+    <nav className="cw-breadcrumbs" aria-label="Breadcrumb">
+      {items.map((item, idx) => {
+        const isLast = idx === items.length - 1;
+        return (
+          <React.Fragment key={`${item.label}-${idx}`}>
+            {idx > 0 && <ChevronRight size={13} aria-hidden="true" />}
+            {isLast || !item.to ? (
+              <span className="cw-breadcrumb-current" aria-current={isLast ? "page" : undefined}>
+                {item.label}
+              </span>
+            ) : (
+              <a
+                href={item.to}
+                className="cw-breadcrumb-link"
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    onNavigate(item.to!);
+                  }
+                }}
+              >
+                {item.label}
+              </a>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </nav>
+  );
+};
+
+export const PageContainer: React.FC<{
+  narrow?: boolean;
+  children: React.ReactNode;
+}> = ({ narrow = false, children }) => (
+  <main className={`cw-main${narrow ? " cw-main-narrow" : ""}`}>{children}</main>
+);
+
+export const PageHeader: React.FC<{
+  title: string;
+  subtitle?: string;
+  breadcrumbs?: React.ReactNode;
+  actions?: React.ReactNode;
+}> = ({ title, subtitle, breadcrumbs, actions }) => (
+  <header>
+    {breadcrumbs}
+    <div className="cw-page-header">
+      <div>
+        <h1 className="cw-page-title">{title}</h1>
+        {subtitle && <p className="cw-page-subtitle">{subtitle}</p>}
+      </div>
+      {actions && <div className="cw-page-actions">{actions}</div>}
+    </div>
+  </header>
+);
