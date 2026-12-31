@@ -35,6 +35,7 @@ import { createPublicUtilityRouter } from "./routes/publicUtilityRouter.ts";
 import { createInternalOperationsRouter } from "./routes/internalOperationsRouter.ts";
 import { createMediaProxyRouter } from "./routes/mediaProxyRouter.ts";
 import { createAuthAccountRouter } from "./routes/authAccountRouter.ts";
+import { createAuthRouter } from "./auth/router.ts";
 import { createAccountTeardownRouter } from "./routes/accountTeardownRouter.ts";
 import { createIceServersRouter } from "./routes/iceServersRouter.ts";
 import { registerNotificationNamespace } from "./notifications/notificationSocketNamespace.ts";
@@ -477,7 +478,8 @@ dynamicRoomNsp.use(async (socket, next) => {
   app.use(createPublicUtilityRouter({ postgres }));
   app.use(createIceServersRouter({ rooms, postgres }));
 
-  // AUTH & ACCOUNT SELF-SERVICE: Handled by modular router (routes/authAccountRouter.ts)
+  // AUTH & ACCOUNT SELF-SERVICE: Handled by modular routers (auth/router.ts & routes/authAccountRouter.ts)
+  app.use(createAuthRouter({ postgres }));
   app.use(createAuthAccountRouter({ rooms, postgres, unregisterRoomNamespaceFn: unregisterRoomNamespace }));
 
   // FEEDBACK & ABUSE REPORTING: Handled by modular router mounted above (routes/feedbackRouter.ts)

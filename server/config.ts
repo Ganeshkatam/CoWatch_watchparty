@@ -27,6 +27,15 @@ const defaults = {
   DATABASE_URL: "", // Optional, for permanent rooms (PostgreSQL)
   SUPABASE_URL: "", // Optional, required for Supabase integration
   SUPABASE_SECRET_KEY: "", // Optional, required for Supabase integration
+  AUTH_ENGINE: "supabase", // "supabase" | "custom" (feature flag for zero-downtime auth cutover)
+  AUTH_JWT_SECRET: "", // Required when AUTH_ENGINE="custom" (min 32 characters)
+  AUTH_JWT_ISSUER: "cowatch",
+  AUTH_ACCESS_TTL_SEC: 900, // 15 minutes
+  AUTH_REFRESH_TTL_SEC: 2592000, // 30 days
+  AUTH_COOKIE_DOMAIN: "", // Optional cookie domain for refresh tokens (e.g. .cowatch.grkone.in)
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+  GOOGLE_REDIRECT_URI: "",
   PORT: 8080, // Port to use for server
   HOST: "0.0.0.0", // Host interface to bind server to
   SHARD: undefined, // Shard ID of the web server (configure in ecosystem.config.js)
@@ -270,6 +279,18 @@ export function createConfig(customEnv: NodeJS.ProcessEnv = process.env) {
       customEnv.TURN_PORT_TLS,
       defaults.TURN_PORT_TLS,
       { min: 1, max: 65535, propertyName: "TURN_PORT_TLS" }
+    ),
+    AUTH_ENGINE:
+      customEnv.AUTH_ENGINE === "custom" ? "custom" : "supabase",
+    AUTH_ACCESS_TTL_SEC: parseBoundedInteger(
+      customEnv.AUTH_ACCESS_TTL_SEC,
+      defaults.AUTH_ACCESS_TTL_SEC,
+      { min: 60, max: 86400, propertyName: "AUTH_ACCESS_TTL_SEC" }
+    ),
+    AUTH_REFRESH_TTL_SEC: parseBoundedInteger(
+      customEnv.AUTH_REFRESH_TTL_SEC,
+      defaults.AUTH_REFRESH_TTL_SEC,
+      { min: 3600, max: 7776000, propertyName: "AUTH_REFRESH_TTL_SEC" }
     ),
   };
 }
