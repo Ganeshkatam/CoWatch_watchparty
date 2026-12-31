@@ -2,17 +2,12 @@ import express, { type Request, type Response, Router } from "express";
 import config from "../config.ts";
 import { searchYoutube as defaultSearchYoutube, youtubePlaylist as defaultYoutubePlaylist } from "../utils/youtube.ts";
 import { redisCount as defaultRedisCount } from "../utils/redis.ts";
-import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
+import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { checkRateLimit as defaultCheckRateLimit, recordAttempt as defaultRecordAttempt } from "../utils/rateLimit.ts";
 import { postgres as defaultPostgres, upsertObject as defaultUpsertObject } from "../utils/postgres.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    return token || undefined;
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export interface MediaMetadataRouterOptions {

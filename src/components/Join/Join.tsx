@@ -34,6 +34,7 @@ import {
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { safeGetSession, getCachedSupabaseToken } from "../../utils/supabaseClient";
+import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
 import { serverPath, getOrCreateSessionId, apiFetch } from "../../utils/utils";
 import type { RoomSummary, ListRoomsResult } from "../MyRooms/MyRooms";
 import { parseJoinRoute, normalizeRoomId } from "../../utils/notificationAction";
@@ -237,7 +238,7 @@ export const Join: React.FC = () => {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const previewRes = await fetch(
+        const previewRes = await authAwareFetch(
           `${serverPath}/api/invitations/by-id/${encodeURIComponent(queryInvitationId)}`,
           { headers }
         );
@@ -307,7 +308,7 @@ export const Join: React.FC = () => {
 
       let acceptRes: Response;
       if (routeToken) {
-        acceptRes = await fetch(
+        acceptRes = await authAwareFetch(
           `${serverPath}/api/invitations/${encodeURIComponent(routeToken)}/accept`,
           {
             method: "POST",
@@ -318,7 +319,7 @@ export const Join: React.FC = () => {
           }
         );
       } else if (queryInvitationId) {
-        acceptRes = await fetch(
+        acceptRes = await authAwareFetch(
           `${serverPath}/api/invitations/accept-target`,
           {
             method: "POST",
@@ -393,7 +394,7 @@ export const Join: React.FC = () => {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(
+        const res = await authAwareFetch(
           `${serverPath}/roomInfo/${encodeURIComponent(cleanRouteRoomId)}`,
           { headers }
         );
@@ -483,7 +484,7 @@ export const Join: React.FC = () => {
         } else {
           // Participant (No-passcode): obtain server-issued admission token directly
           try {
-            const verifyResp = await fetch(`${serverPath}/verifyPasscode`, {
+            const verifyResp = await authAwareFetch(`${serverPath}/verifyPasscode`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
@@ -561,7 +562,7 @@ export const Join: React.FC = () => {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(
+        const res = await authAwareFetch(
           `${serverPath}/roomInfo/${encodeURIComponent(cleanRouteRoomId)}`,
           { headers }
         );
@@ -595,16 +596,17 @@ export const Join: React.FC = () => {
     if (!cleanRouteRoomId) return;
     try {
       const session = await safeGetSession(1000);
-      const token = session?.data?.session?.access_token || getCachedSupabaseToken();
-      if (!token) {
+      const customAuth = isCustomAuthEnabled();
+      const token = customAuth ? undefined : (session?.data?.session?.access_token || getCachedSupabaseToken());
+      if (!customAuth && !token) {
         setFormError("Authentication required to start session.");
         return;
       }
-      const resp = await fetch(`${serverPath}/startRoom`, {
+      const resp = await authAwareFetch(`${serverPath}/startRoom`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ roomId: cleanRouteRoomId }),
       });
@@ -628,7 +630,7 @@ export const Join: React.FC = () => {
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(
+      const res = await authAwareFetch(
         `${serverPath}/roomInfo/${encodeURIComponent(cleanRouteRoomId)}`,
         { headers }
       );
@@ -719,7 +721,7 @@ export const Join: React.FC = () => {
       };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const resp = await fetch(`${serverPath}/verifyPasscode`, {
+      const resp = await authAwareFetch(`${serverPath}/verifyPasscode`, {
         method: "POST",
         headers,
         body: JSON.stringify({

@@ -4,7 +4,7 @@ import {
   validateExternalUrl as defaultValidateExternalUrl,
   safeExternalGet as defaultSafeExternalGet,
 } from "../utils/ssrfValidator.js";
-import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.js";
+import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.js";
 import {
   checkRateLimit as defaultCheckRateLimit,
   recordAttempt as defaultRecordAttempt,
@@ -90,8 +90,7 @@ export function createMediaProxyRouter(options: MediaProxyRouterOptions = {}): R
       }
 
       if (!isAllowlistedProxyHost(host)) {
-        const authHeader = req.headers.authorization;
-        const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+        const bearerToken = extractCustomerToken(req) ?? "";
         if (!bearerToken) {
           res.status(403).send("Forbidden proxy target: host is not allowlisted");
           return;

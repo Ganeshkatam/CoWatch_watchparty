@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import config from "../config.js";
+import { adaptCustomUser, authClient, isCustomAuthEnabled } from "./authClient.js";
 
 const supabaseUrl = config.VITE_SUPABASE_URL;
 const supabaseKey = config.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -87,6 +88,28 @@ export function hasCachedSupabaseToken(): boolean {
 }
 
 export async function safeGetSession(timeoutMs = 4000) {
+  if (isCustomAuthEnabled()) {
+    try {
+      const session = await Promise.race([
+        authClient.getSession(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      ]);
+      if (!session) {
+        return { data: { session: null }, error: null };
+      }
+      return {
+        data: {
+          session: {
+            access_token: "",
+            user: adaptCustomUser(session.user) as unknown as User,
+          },
+        },
+        error: null,
+      };
+    } catch (err) {
+      return { data: { session: null }, error: err as Error };
+    }
+  }
   try {
     const sessionPromise = supabase.auth.getSession();
     const timeoutPromise = new Promise<{ data: { session: null }; error: Error }>((resolve) =>
@@ -98,7 +121,27 @@ export async function safeGetSession(timeoutMs = 4000) {
   }
 }
 
+export async function getCurrentUser(): Promise<{ data: { user: User | null }; error: Error | null }> {
+  if (isCustomAuthEnabled()) {
+    try {
+      const session = await authClient.getSession();
+      return {
+        data: { user: session ? (adaptCustomUser(session.user) as unknown as User) : null },
+        error: null,
+      };
+    } catch (err) {
+      return { data: { user: null }, error: err as Error };
+    }
+  }
+  const { data, error } = await supabase.auth.getUser();
+  return { data: { user: data.user }, error };
+}
+
 export async function getAccessToken(timeoutMs = 2500): Promise<string | undefined> {
+  if (isCustomAuthEnabled()) {
+    // Custom auth uses HttpOnly cw_sid cookie; no client-readable bearer token exists.
+    return undefined;
+  }
   try {
     const { data } = await safeGetSession(timeoutMs);
     if (data.session?.access_token) {

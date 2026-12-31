@@ -13,6 +13,7 @@ import {
   getCachedSupabaseUser,
   safeGetSession,
 } from "./utils/supabaseClient";
+import { isCustomAuthEnabled, subscribeAuthSync } from "./utils/authClient";
 import { serverPath, resolveProfile, autoCreateUsername, uploadAvatarViaServer } from "./utils/utils";
 import { TopBar } from "./components/TopBar/TopBar";
 import { Footer } from "./components/Footer/Footer";
@@ -304,15 +305,17 @@ class CoWatch extends React.Component {
     window.localStorage.removeItem("cowatch-username");
     window.localStorage.removeItem("cowatch-avatar");
 
-    if (supabaseUrl && config.VITE_SUPABASE_PUBLISHABLE_KEY) {
+    if (isCustomAuthEnabled() || (supabaseUrl && config.VITE_SUPABASE_PUBLISHABLE_KEY)) {
+      const customAuth = isCustomAuthEnabled();
       const handleSession = async (session: any) => {
         const user = session?.user;
         const token = session?.access_token;
+        const sessionKey = customAuth ? (user?.id ?? null) : token;
 
-        if (this.lastSessionToken === token && user && this.state.user) {
+        if (this.lastSessionToken === sessionKey && user && this.state.user) {
           return;
         }
-        this.lastSessionToken = token;
+        this.lastSessionToken = sessionKey;
 
         if (this.authTimeout) {
           clearTimeout(this.authTimeout);
@@ -434,32 +437,34 @@ class CoWatch extends React.Component {
               userAppearance: activeAppearance,
             });
 
-            // Set up realtime sync for cross-device preferences
-            if (this.profileChannel) {
-              supabase.removeChannel(this.profileChannel);
-            }
-            this.profileChannel = supabase
-              .channel(`public:profiles:${user.id}`)
-              .on(
-                "postgres_changes",
-                { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${user.id}` },
-                (payload) => {
-                  const newMode = payload.new.pref_appearance_mode;
-                  if (newMode && newMode !== this.state.userAppearance) {
-                    this.setState({ userAppearance: newMode });
-                    try {
-                      window.localStorage.setItem("cowatch-appearance", newMode);
-                      const cached = window.localStorage.getItem("cowatch-cached-profile");
-                      if (cached) {
-                        const parsed = JSON.parse(cached);
-                        parsed.pref_appearance_mode = newMode;
-                        window.localStorage.setItem("cowatch-cached-profile", JSON.stringify(parsed));
-                      }
-                    } catch (e) {}
+            // Set up realtime sync for cross-device preferences (Supabase Auth mode only)
+            if (!customAuth) {
+              if (this.profileChannel) {
+                supabase.removeChannel(this.profileChannel);
+              }
+              this.profileChannel = supabase
+                .channel(`public:profiles:${user.id}`)
+                .on(
+                  "postgres_changes",
+                  { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${user.id}` },
+                  (payload) => {
+                    const newMode = payload.new.pref_appearance_mode;
+                    if (newMode && newMode !== this.state.userAppearance) {
+                      this.setState({ userAppearance: newMode });
+                      try {
+                        window.localStorage.setItem("cowatch-appearance", newMode);
+                        const cached = window.localStorage.getItem("cowatch-cached-profile");
+                        if (cached) {
+                          const parsed = JSON.parse(cached);
+                          parsed.pref_appearance_mode = newMode;
+                          window.localStorage.setItem("cowatch-cached-profile", JSON.stringify(parsed));
+                        }
+                      } catch (e) {}
+                    }
                   }
-                }
-              )
-              .subscribe();
+                )
+                .subscribe();
+            }
 
             // Notify user and sync terms agreement upon returning from an external OAuth sign-in flow
             try {
@@ -470,7 +475,7 @@ class CoWatch extends React.Component {
 
                 // Sync terms agreement to user metadata if accepted prior to OAuth redirect
                 const termsAgreed = window.sessionStorage?.getItem("cowatch_signup_terms_agreed") === "true";
-                if (termsAgreed && user && !user.user_metadata?.terms_agreed) {
+                if (!customAuth && termsAgreed && user && !user.user_metadata?.terms_agreed) {
                   supabase.auth.updateUser({
                     data: {
                       terms_agreed: true,
@@ -526,19 +531,38 @@ class CoWatch extends React.Component {
         }
       }, 4000);
 
-      // Listen for changes. Defer handleSession via setTimeout(0) to prevent GoTrue mutex deadlock.
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === "SIGNED_OUT") {
+      // Listen for auth state changes (cross-tab BroadcastChannel in custom mode; GoTrue in supabase mode).
+      if (customAuth) {
+        const unsubscribe = subscribeAuthSync((type) => {
+          if (type === "logout") {
+            setTimeout(() => {
+              handleSession(null);
+            }, 0);
+          } else {
+            safeGetSession(4000)
+              .then(({ data }: any) => {
+                setTimeout(() => {
+                  handleSession(data?.session ?? null);
+                }, 0);
+              })
+              .catch(() => {});
+          }
+        });
+        this.authSubscription = { unsubscribe };
+      } else {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT") {
+            setTimeout(() => {
+              handleSession(null);
+            }, 0);
+            return;
+          }
           setTimeout(() => {
-            handleSession(null);
+            handleSession(session);
           }, 0);
-          return;
-        }
-        setTimeout(() => {
-          handleSession(session);
-        }, 0);
-      });
-      this.authSubscription = subscription;
+        });
+        this.authSubscription = subscription;
+      }
 
       // Fetch initial session with safe fallback that preserves cached session on refresh
       safeGetSession(4000)

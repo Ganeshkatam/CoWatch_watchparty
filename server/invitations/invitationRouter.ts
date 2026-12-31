@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import express, { type Request, type Response, type RequestHandler } from 'express';
-import { supabaseAdmin, validateToken } from '../utils/supabase.ts';
+import { supabaseAdmin, validateToken, extractCustomerToken } from '../utils/supabase.ts';
 import { postgres } from '../utils/postgres.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
 import { generateAdmissionToken, issueRoomAdmissionToken } from '../utils/admissionToken.ts';
@@ -47,10 +47,7 @@ export function resetInvitationRateLimitsForTesting(): void {
 }
 
 async function extractVerifiedCaller(req: Request): Promise<{ uid: string; email?: string } | 'EMAIL_NOT_VERIFIED' | null> {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : undefined;
+  const token = extractCustomerToken(req);
 
   if (!token) return null;
 

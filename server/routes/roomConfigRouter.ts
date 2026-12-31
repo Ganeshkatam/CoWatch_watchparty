@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import config from "../config.ts";
 import { Room } from "../room.ts";
 import { redisCount as defaultRedisCount } from "../utils/redis.ts";
-import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
+import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { makeRoomName as defaultMakeRoomName } from "../utils/moniker.ts";
 import {
@@ -15,12 +15,7 @@ import {
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    return token || undefined;
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export type AccessPolicy = "open" | "passcode";

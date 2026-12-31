@@ -1,7 +1,7 @@
 import express, { type Request, type Response, Router } from "express";
 import type { Pool } from "pg";
 import type { Room } from "../room.ts";
-import { validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
+import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { verifyAdmissionToken as defaultVerifyAdmissionToken } from "../utils/admissionToken.ts";
 import { checkRateLimit as defaultCheckRateLimit, getClientIp } from "../utils/rateLimit.ts";
 import { CoturnHmacProvider, type TurnProvider } from "../services/turnProvider.ts";
@@ -9,12 +9,7 @@ import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    return token || undefined;
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export interface IceServersRouterOptions {

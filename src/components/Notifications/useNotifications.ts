@@ -15,6 +15,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { serverPath, apiFetch } from '../../utils/utils';
 import { getAccessToken } from '../../utils/supabaseClient';
+import { isCustomAuthEnabled } from '../../utils/authClient';
 import type { User } from '@supabase/supabase-js';
 import type {
   NotificationItem,
@@ -224,13 +225,14 @@ export function useNotifications(user: User | null | undefined) {
     let isDisposed = false;
 
     async function initSocket() {
-      const token = await getAccessToken();
-      if (!token || isDisposed) return;
+      const customAuth = isCustomAuthEnabled();
+      const token = customAuth ? undefined : await getAccessToken();
+      if ((!customAuth && !token) || isDisposed) return;
 
-      // Connect strictly via handshake auth token
+      // Connect strictly via handshake auth token (supabase) or HttpOnly cw_sid cookie (custom)
       const namespaceUrl = `${serverPath.replace(/\/+$/, '')}/notifications`;
       const socket = io(namespaceUrl, {
-        auth: { token },
+        ...(customAuth ? { withCredentials: true } : { auth: { token } }),
         transports: ['websocket', 'polling'],
         reconnection: true,
         reconnectionAttempts: Infinity,

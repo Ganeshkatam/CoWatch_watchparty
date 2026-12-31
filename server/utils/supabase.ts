@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
+import type { NextFunction, Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import config from "../config.ts";
-import { sha256Hex } from "../auth/crypto.ts";
+import { constantTimeEqual, parseCookieValue, sha256Hex } from "../auth/crypto.ts";
 
 const supabaseUrl = config.SUPABASE_URL || "";
 const supabaseSecretKey = config.SUPABASE_SECRET_KEY || "";
@@ -316,4 +317,112 @@ export async function deleteUser(uid: string) {
   }
   if (!supabaseUrl || !supabaseSecretKey) return null;
   return supabaseAdmin.auth.admin.deleteUser(uid);
+}
+
+/**
+ * Extracts the customer auth credential from an HTTP request.
+ * - "custom": strictly reads the HttpOnly `cw_sid` cookie.
+ * - "supabase" (default): strictly reads the `Authorization: Bearer <jwt>` header.
+ */
+export function extractCustomerToken(req: {
+  headers?: { authorization?: string | string[]; cookie?: string | string[] };
+}): string | undefined {
+  if (config.AUTH_ENGINE === "custom") {
+    return parseCookieValue(req.headers?.cookie, "cw_sid") ?? undefined;
+  }
+  const authHeader = req.headers?.authorization;
+  if (typeof authHeader === "string") {
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    return match?.[1]?.trim() || undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Extracts the customer auth credential from a Socket.IO handshake.
+ * - "custom": strictly reads the HttpOnly `cw_sid` cookie from handshake headers.
+ * - "supabase" (default): strictly reads `handshake.auth.token`.
+ */
+export function extractCustomerSocketToken(handshake: {
+  auth?: { token?: unknown };
+  headers?: { cookie?: string | string[] };
+}): string | undefined {
+  if (config.AUTH_ENGINE === "custom") {
+    return parseCookieValue(handshake.headers?.cookie, "cw_sid") ?? undefined;
+  }
+  return typeof handshake.auth?.token === "string" && handshake.auth.token.trim()
+    ? handshake.auth.token.trim()
+    : undefined;
+}
+
+const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const CSRF_EXEMPT_PREFIXES = [
+  "/api/auth/",
+  "/api/admin/",
+  "/api/webhooks/",
+  "/api/internal/",
+  "/api/email-service/",
+  "/api/operator/",
+  "/api/feedback",
+];
+
+/**
+ * Enforces synchronizer CSRF validation (`x-csrf-token`) on state-changing HTTP
+ * requests authenticated via the `cw_sid` cookie when `AUTH_ENGINE=custom`.
+ */
+export async function requireCustomCookieCsrfMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  if (config.AUTH_ENGINE !== "custom" || CSRF_SAFE_METHODS.has(req.method.toUpperCase())) {
+    next();
+    return;
+  }
+  if (CSRF_EXEMPT_PREFIXES.some((prefix) => req.path.startsWith(prefix))) {
+    next();
+    return;
+  }
+  const rawCookie = parseCookieValue(req.headers.cookie, "cw_sid");
+  if (!rawCookie) {
+    next();
+    return;
+  }
+  if (!postgres) {
+    res.status(503).json({ error: "Authentication service unavailable" });
+    return;
+  }
+  const csrfHeader = req.headers["x-csrf-token"];
+  if (typeof csrfHeader !== "string" || csrfHeader.trim().length < 16) {
+    res.status(403).json({ error: "Invalid or missing CSRF token" });
+    return;
+  }
+  try {
+    const result = await postgres.query<{ csrf_token_hash: string; disabled_at: string | null }>(
+      `SELECT s.csrf_token_hash, u.disabled_at
+       FROM app_auth.user_sessions s
+       INNER JOIN app_auth.users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.audience = 'customer'
+         AND s.revoked_at IS NULL
+         AND s.mfa_pending = false
+         AND s.idle_expires_at > clock_timestamp()
+         AND s.abs_expires_at > clock_timestamp()
+       LIMIT 1`,
+      [sha256Hex(rawCookie)],
+    );
+    const row = result.rows[0];
+    if (!row || row.disabled_at) {
+      res.status(401).json({ error: "Invalid or expired session" });
+      return;
+    }
+    if (!constantTimeEqual(sha256Hex(csrfHeader.trim()), row.csrf_token_hash)) {
+      res.status(403).json({ error: "Invalid or missing CSRF token" });
+      return;
+    }
+    next();
+  } catch (err) {
+    console.error("[CustomAuth] CSRF validation error:", err);
+    res.status(503).json({ error: "Authentication service unavailable" });
+  }
 }

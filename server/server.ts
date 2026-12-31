@@ -9,7 +9,12 @@ import http from "node:http";
 import { Server } from "socket.io";
 import { Room } from "./room.ts";
 import { metricsRedis, edgeRedis } from "./utils/redis.ts";
-import { supabaseAdmin, validateToken } from "./utils/supabase.ts";
+import {
+  supabaseAdmin,
+  validateToken,
+  extractCustomerSocketToken,
+  requireCustomCookieCsrfMiddleware,
+} from "./utils/supabase.ts";
 import { verifyAdmissionToken } from "./utils/admissionToken.ts";
 
 import { postgres } from "./utils/postgres.ts";
@@ -338,7 +343,7 @@ dynamicRoomNsp.use(async (socket, next) => {
     let memoryRoom = rooms.get(cleanId);
     if (!memoryRoom) {
       // Authorize caller & admission BEFORE hydrating a Room or attaching a namespace
-      const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
+      const token = extractCustomerSocketToken(socket.handshake) ?? "";
       if (!token) {
         return next(new Error("Authentication required"));
       }
@@ -457,6 +462,7 @@ dynamicRoomNsp.use(async (socket, next) => {
     }),
   );
   app.use(bodyParser.raw({ type: "text/plain", limit: 1000000 }));
+  app.use(requireCustomCookieCsrfMiddleware);
   app.use("/api/notifications", createNotificationRouter(io, (roomId) => rooms.get(roomId)));
   app.use("/api/invitations", createInvitationRouter({ roomLookup: (roomId) => rooms.get(roomId), rooms }));
   app.use("/api", profileRouter);

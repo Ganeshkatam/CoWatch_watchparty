@@ -45,7 +45,7 @@ import {
 } from "@tabler/icons-react";
 import { getRoomUrl, isTerminalRoom, apiFetch } from "../../utils/utils";
 import { formatJoiningCodeForDisplay } from "../../utils/roomIdentifier";
-import { supabase } from "../../utils/supabaseClient";
+import { getCurrentUser } from "../../utils/supabaseClient";
 import styles from "./RoomDetails.module.css";
 import { EditRoomModal } from "./RoomCard";
 import { InviteModal } from "../Modal/InviteModal";
@@ -230,7 +230,7 @@ export const RoomDetails = () => {
       setIsRefreshing(true);
     }
     try {
-      const user = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (!user.data.user) throw new Error("Not authenticated");
 
       const data = await apiFetch<RoomDetailsData>(`/roomDetails?roomId=${encodeURIComponent(roomId)}`, {

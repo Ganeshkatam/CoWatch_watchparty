@@ -13,6 +13,7 @@ import {
   Badge,
 } from "@mantine/core";
 import { supabase } from "../../utils/supabaseClient";
+import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
 import { updateUserProfile } from "../../api/profile";
 import { serverPath, openFileSelector, apiFetch, uploadAvatarViaServer } from "../../utils/utils";
 import { parseAccountParams } from "../../utils/routeParams";
@@ -144,7 +145,11 @@ export const Profile: React.FC = () => {
   };
 
   const onSignOut = async () => {
-    await supabase.auth.signOut();
+    if (isCustomAuthEnabled()) {
+      await authClient.logout();
+    } else {
+      await supabase.auth.signOut();
+    }
     window.location.href = "/";
   };
 
@@ -153,7 +158,11 @@ export const Profile: React.FC = () => {
       setResetErrorMessage(null);
       setResetSuccessMessage(null);
       if (context.user?.email) {
-        await supabase.auth.resetPasswordForEmail(context.user.email);
+        if (isCustomAuthEnabled()) {
+          await authClient.forgotPassword(context.user.email);
+        } else {
+          await supabase.auth.resetPasswordForEmail(context.user.email);
+        }
         setResetDisabled(true);
         setResetSuccessMessage(`Password reset link sent to ${context.user.email}. Please check your inbox.`);
       }
@@ -203,10 +212,12 @@ export const Profile: React.FC = () => {
         // Authoritative backend profile update
         await updateUserProfile({ avatar_url: publicUrl });
 
-        // Update auth.users metadata
-        await supabase.auth.updateUser({
-          data: { avatar_url: publicUrl },
-        });
+        // Update auth.users metadata (Supabase Auth mode only)
+        if (!isCustomAuthEnabled()) {
+          await supabase.auth.updateUser({
+            data: { avatar_url: publicUrl },
+          });
+        }
 
         context.setMetadata({ avatarUrl: publicUrl });
       } finally {
@@ -253,12 +264,14 @@ export const Profile: React.FC = () => {
 
     try {
       await updateUserProfile({ display_name: finalDisplayName });
-      try {
-        await supabase.auth.updateUser({
-          data: { display_name: finalDisplayName },
-        });
-      } catch (authErr) {
-        console.warn("Failed to sync auth display name:", authErr);
+      if (!isCustomAuthEnabled()) {
+        try {
+          await supabase.auth.updateUser({
+            data: { display_name: finalDisplayName },
+          });
+        } catch (authErr) {
+          console.warn("Failed to sync auth display name:", authErr);
+        }
       }
     } catch (error: unknown) {
       console.error("Failed to save display name:", error);
@@ -315,7 +328,11 @@ export const Profile: React.FC = () => {
         method: "POST",
         requireAuth: true,
       });
-      await supabase.auth.signOut({ scope: "local" });
+      if (isCustomAuthEnabled()) {
+        await authClient.logout().catch(() => {});
+      } else {
+        await supabase.auth.signOut({ scope: "local" });
+      }
       window.location.href = "/";
     } catch (e: unknown) {
       console.warn("Failed to delete account on server:", e);

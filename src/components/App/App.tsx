@@ -45,6 +45,7 @@ import { PasscodeModal } from "../Modal/PasscodeModal";
 import { ScreenShareModal } from "../Modal/ScreenShareModal";
 import { FileShareModal } from "../Modal/FileShareModal";
 import { supabase, safeGetSession, getAccessToken, getCachedSupabaseToken, getCachedSupabaseUser } from "../../utils/supabaseClient";
+import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
 import { fetchPublicProfile } from "../../api/profile";
 import { HTML } from "./HTML";
 import { YouTube } from "./YouTube";
@@ -488,7 +489,7 @@ export class App extends React.Component<AppProps, AppState> {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(`${serverPath}/roomInfo/${encodeURIComponent(cleanId)}`, {
+        const res = await authAwareFetch(`${serverPath}/roomInfo/${encodeURIComponent(cleanId)}`, {
           headers,
           signal: AbortSignal.timeout(2500),
         });
@@ -525,7 +526,7 @@ export class App extends React.Component<AppProps, AppState> {
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(`${serverPath}/roomInfo/${encodeURIComponent(cleanId)}`, {
+      const res = await authAwareFetch(`${serverPath}/roomInfo/${encodeURIComponent(cleanId)}`, {
         headers,
         signal: AbortSignal.timeout(3000),
       });
@@ -550,13 +551,14 @@ export class App extends React.Component<AppProps, AppState> {
     if (!cleanId) return;
     try {
       const session = await safeGetSession(1200);
-      const token = session?.data?.session?.access_token || getCachedSupabaseToken();
-      if (token) {
-        const resp = await fetch(`${serverPath}/startRoom`, {
+      const customAuth = isCustomAuthEnabled();
+      const token = customAuth ? undefined : (session?.data?.session?.access_token || getCachedSupabaseToken());
+      if (customAuth || token) {
+        const resp = await authAwareFetch(`${serverPath}/startRoom`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ roomId: cleanId }),
         });
@@ -899,7 +901,7 @@ export class App extends React.Component<AppProps, AppState> {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const infoResp = await fetch(`${serverPath}/roomInfo/${encodeURIComponent(roomId)}`, {
+        const infoResp = await authAwareFetch(`${serverPath}/roomInfo/${encodeURIComponent(roomId)}`, {
           headers,
           signal: AbortSignal.timeout(4000),
         });
@@ -1085,7 +1087,7 @@ export class App extends React.Component<AppProps, AppState> {
             }
             const user = sessionData?.data?.session?.user;
             const token = sessionData?.data?.session?.access_token;
-            if (user?.id && token) {
+            if (user?.id && (token || isCustomAuthEnabled())) {
               const restoreResult = await restoreAdmissionSession(effectiveRoomId, serverPath, token, user.id);
               if (!isCurrentGeneration()) {
                 this.socketConnecting = false;
@@ -1212,6 +1214,7 @@ export class App extends React.Component<AppProps, AppState> {
       );
 
       const socket = io(serverPath + "/" + safeNamespace, {
+        ...(isCustomAuthEnabled() ? { withCredentials: true } : {}),
         transports: ["websocket", "polling"],
         reconnection: true,
         reconnectionAttempts: RETRY_ATTEMPT_BUDGET,
@@ -1392,7 +1395,7 @@ export class App extends React.Component<AppProps, AppState> {
                 if (!isCurrentGeneration()) return;
                 const user = sessionData?.data?.session?.user;
                 const token = sessionData?.data?.session?.access_token;
-                if (user?.id && token) {
+                if (user?.id && (token || isCustomAuthEnabled())) {
                   const recovery = await restoreAdmissionSession(cleanRoomId, serverPath, token, user.id);
                   if (!isCurrentGeneration()) return;
                   if (recovery.valid && recovery.admissionToken && recovery.sessionId) {
@@ -3898,15 +3901,15 @@ export class App extends React.Component<AppProps, AppState> {
       const token = sessionData?.data?.session?.access_token;
       if (!user) throw new Error("Not logged in");
 
-      const response = await fetch(`${serverPath}/endRoom`, {
+      const response = await authAwareFetch(`${serverPath}/endRoom`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token || ""}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           uid: user.id,
-          token,
+          ...(token ? { token } : {}),
           roomId: this.state.roomId,
         }),
       });

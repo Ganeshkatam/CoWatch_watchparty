@@ -9,7 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { MODAL_SIZES } from "../../utils/designSystem";
 import { apiFetch } from "../../utils/utils";
-import { supabase } from "../../utils/supabaseClient";
+import { getCurrentUser } from "../../utils/supabaseClient";
 import { formatJoiningCodeForDisplay } from "../../utils/roomIdentifier";
 import { QRShare } from "./QRShare";
 import { DirectInviteForm } from "./DirectInviteForm";
@@ -66,7 +66,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
     if (canManageCredentials && cleanId) {
       (async () => {
         try {
-          const { data } = await supabase.auth.getUser();
+          const { data } = await getCurrentUser();
           const user = data.user;
           if (user && !isCancelled) {
             setInviterName(

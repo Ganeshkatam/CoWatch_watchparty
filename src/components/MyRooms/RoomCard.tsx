@@ -58,7 +58,7 @@ import {
 } from "../../utils/utils";
 import { sanitizeServerErrorMessage, USER_MESSAGES } from "../../utils/userMessages";
 import { showUserMessage } from "../../utils/toast";
-import { supabase, getAccessToken } from "../../utils/supabaseClient";
+import { getCurrentUser } from "../../utils/supabaseClient";
 import styles from "./MyRooms.module.css";
 
 // --- Pure Helpers ---
@@ -259,8 +259,7 @@ export const EditRoomModal = ({
 
     setIsSaving(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const token = await getAccessToken();
+      const { data: { user } } = await getCurrentUser();
       if (!user) throw new Error("Not logged in");
 
       let finalCoverUrl = room.coverPhoto;
@@ -795,7 +794,7 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
     setStopError(null);
     setIsStopping(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getCurrentUser();
       if (!user) throw new Error("Not logged in");
 
       await apiFetch('/endRoom', {
@@ -838,7 +837,7 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
 
     setIsUploading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getCurrentUser();
       if (!user) throw new Error("Not logged in");
 
       const publicUrl = await uploadRoomCoverViaServer(cleanPrimaryId, file, file.type);

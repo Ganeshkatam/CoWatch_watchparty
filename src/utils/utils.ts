@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import config from "../config";
 import { cyrb53 } from "./hash";
 import { supabase, getAccessToken } from "./supabaseClient";
+import { authAwareFetch, isCustomAuthEnabled } from "./authClient";
 import { isValidJoiningCode, normalizeJoiningCode } from "./roomIdentifier";
 
 export function formatTimestamp(input: any, zeroTime?: number): string {
@@ -383,7 +384,7 @@ export async function prewarmIceServers(options: PrewarmIceOptions = {}): Promis
         headers["X-Session-Id"] = sessionId;
       }
 
-      const res = await fetch("/api/media/ice-servers", { headers });
+      const res = await authAwareFetch("/api/media/ice-servers", { headers });
       if (!res.ok) {
         throw new Error(`HTTP_${res.status}`);
       }
@@ -635,7 +636,7 @@ export async function apiFetch<T = unknown>(
       }
     }
 
-    return await fetch(url, {
+    return await authAwareFetch(url, {
       ...fetchOptions,
       headers,
       body: serializedBody,
@@ -644,16 +645,17 @@ export async function apiFetch<T = unknown>(
   };
 
   try {
+    const customAuth = isCustomAuthEnabled();
     const providedAuth = (customHeaders as Record<string, string>)?.["Authorization"];
-    let token = await getAccessToken(2000);
-    if (requireAuth && !token && !providedAuth) {
+    let token = customAuth ? undefined : await getAccessToken(2000);
+    if (!customAuth && requireAuth && !token && !providedAuth) {
       throw new ApiError("UNAUTHENTICATED", "Active authentication session is required", 401);
     }
 
     let res = await executeRequest(token);
 
-    // Transparent token refresh and single replay upon 401
-    if (res.status === 401 && retryOn401) {
+    // Transparent token refresh and single replay upon 401 (Supabase JWT mode only)
+    if (!customAuth && res.status === 401 && retryOn401) {
       try {
         const { data } = await supabase.auth.refreshSession();
         const refreshedToken = data.session?.access_token;
@@ -855,7 +857,7 @@ export async function getMediaPathResults(
     const playlistID = playlistMatch[1];
     try {
       const token = await getAccessToken();
-      const response = await fetch(serverPath + "/youtubePlaylist/" + playlistID, {
+      const response = await authAwareFetch(serverPath + "/youtubePlaylist/" + playlistID, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (response.ok) {
@@ -915,7 +917,7 @@ export async function getYouTubeResults(
       url += `&pageToken=${encodeURIComponent(pageToken)}`;
     }
     url += "&paginated=1";
-    const response = await fetch(url, {
+    const response = await authAwareFetch(url, {
       headers: authHeaders,
       signal: AbortSignal.timeout(4500),
     });
@@ -1252,10 +1254,12 @@ export async function uploadAvatarViaServer(
   contentType: string,
   options?: { cleanupPrevious?: boolean; accessToken?: string },
 ): Promise<{ publicUrl: string; cleanupWarning: boolean }> {
-  const token = options?.accessToken || (await getAccessToken());
-  if (!token) {
+  const customAuth = isCustomAuthEnabled();
+  const token = customAuth ? undefined : (options?.accessToken || (await getAccessToken()));
+  if (!customAuth && !token) {
     throw new Error("Authentication required");
   }
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
   const authRes = await apiFetch<{
     signedUrl: string;
     path: string;
@@ -1263,7 +1267,8 @@ export async function uploadAvatarViaServer(
     contentType: string;
   }>("/api/storage/avatar/upload-url", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    requireAuth: true,
+    headers: authHeaders,
     body: {
       contentType,
       fileSize: file.size,
@@ -1276,7 +1281,8 @@ export async function uploadAvatarViaServer(
     try {
       const cleanupRes = await apiFetch<{ cleanupWarning?: boolean }>("/api/storage/avatar/cleanup", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        requireAuth: true,
+        headers: authHeaders,
         body: { keepPath: authRes.path },
       });
       cleanupWarning = Boolean(cleanupRes.cleanupWarning);

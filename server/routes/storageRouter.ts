@@ -1,15 +1,10 @@
 import express, { type Request, type Response, Router } from "express";
 import type { Pool } from "pg";
-import { supabaseAdmin, validateUserToken as defaultValidateUserToken } from "../utils/supabase.ts";
+import { supabaseAdmin, validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 
 function extractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    return token || undefined;
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export const MAX_STORAGE_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MiB

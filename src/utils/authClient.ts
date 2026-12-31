@@ -64,6 +64,46 @@ export interface CustomAuthUser {
   createdAt: string;
 }
 
+export function adaptCustomUser(user: CustomAuthUser) {
+  return {
+    id: user.id,
+    email: user.email,
+    email_confirmed_at: user.emailVerified ? (user.lastSignInAt || user.createdAt) : null,
+    user_metadata: user.metadata || {},
+    created_at: user.createdAt,
+    last_sign_in_at: user.lastSignInAt,
+    app_metadata: { provider: "custom", providers: ["custom"] },
+    aud: "authenticated",
+    role: "authenticated",
+  };
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Wrapper around `fetch` that attaches `credentials: "include"` and the `x-csrf-token`
+ * synchronizer header on state-changing requests when `VITE_AUTH_ENGINE=custom`.
+ * Leaves `supabase` mode completely unchanged.
+ */
+export function authAwareFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  if (!isCustomAuthEnabled()) {
+    return fetch(input, init);
+  }
+  const method = (init.method || "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  if (!SAFE_METHODS.has(method) && !headers.has("x-csrf-token")) {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      headers.set("x-csrf-token", csrf);
+    }
+  }
+  return fetch(input, {
+    ...init,
+    credentials: init.credentials ?? "include",
+    headers,
+  });
+}
+
 export class CustomerAuthError extends Error {
   readonly status: number;
   readonly code?: string;

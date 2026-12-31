@@ -1,7 +1,7 @@
 import config from "./config.ts";
 import { Server, Socket } from "socket.io";
 import { randomUUID } from "crypto";
-import { getUser, validateToken } from "./utils/supabase.ts";
+import { getUser, validateToken, extractCustomerSocketToken } from "./utils/supabase.ts";
 import {
   authorizeRoomAction as pureAuthorizeRoomAction,
   type RoomAction,
@@ -701,7 +701,7 @@ export class Room {
         this.startedAt = new Date(roomRow.startedAt);
       }
 
-      const token = socket.handshake.auth?.token;
+      const token = extractCustomerSocketToken(socket.handshake);
 
       // Authenticate the user strictly from token, never from client-provided UID
       if (token) {

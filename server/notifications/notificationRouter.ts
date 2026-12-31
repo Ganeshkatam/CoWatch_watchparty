@@ -15,7 +15,7 @@
 
 import { randomUUID } from 'node:crypto';
 import express, { type Request, type Response, type RequestHandler } from 'express';
-import { supabaseAdmin, validateToken } from '../utils/supabase.ts';
+import { supabaseAdmin, validateToken, extractCustomerToken } from '../utils/supabase.ts';
 import { postgres } from '../utils/postgres.ts';
 import config from '../config.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
@@ -67,9 +67,7 @@ export function resetInviteRateLimitsForTesting(): void {
 // ---------------------------------------------------------------------------
 
 async function extractVerifiedCaller(req: Request): Promise<{ uid: string } | 'EMAIL_NOT_VERIFIED' | null> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) return null;
-  const token = authHeader.split(' ')[1]?.trim();
+  const token = extractCustomerToken(req);
   if (!token) return null;
   const validated = await validateToken(token, true);
   if (validated === 'EMAIL_NOT_VERIFIED') return 'EMAIL_NOT_VERIFIED';

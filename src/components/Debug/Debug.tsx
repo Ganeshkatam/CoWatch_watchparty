@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { serverPath } from "../../utils/utils";
 import { supabase } from "../../utils/supabaseClient";
+import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
 import CountUp from "react-countup";
 import { Table, PasswordInput, Button, Group, Text, Paper, Alert } from "@mantine/core";
 
@@ -49,13 +50,15 @@ const Debug = () => {
       headers["x-stats-key"] = key;
       headers["x-operator-key"] = key;
     }
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        headers["Authorization"] = `Bearer ${session.access_token}`;
+    if (!isCustomAuthEnabled()) {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          headers["Authorization"] = `Bearer ${session.access_token}`;
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
     return headers;
   };
@@ -67,8 +70,8 @@ const Debug = () => {
       try {
         const headers = await fetchHeaders(operatorKey);
         const [statsResp, timeSeriesResp] = await Promise.all([
-          fetch(statsUrl, { headers }),
-          fetch(timeSeriesUrl, { headers }),
+          authAwareFetch(statsUrl, { headers }),
+          authAwareFetch(timeSeriesUrl, { headers }),
         ]);
 
         if (statsResp.status === 403 || statsResp.status === 401) {

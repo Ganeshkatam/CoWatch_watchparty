@@ -2,18 +2,12 @@ import { Router, type Request, type Response } from "express";
 import pg from "pg";
 import { Room } from "../room.js";
 import config from "../config.js";
-import { validateUserToken } from "../utils/supabase.js";
+import { validateUserToken, extractCustomerToken } from "../utils/supabase.js";
 import { sanitizeRoomId } from "../strip_slashes.js";
 import { resolveShard } from "../utils/resolveShard.js";
 
 function defaultExtractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) return undefined;
-  const parts = authHeader.split(" ");
-  if (parts.length === 2 && /^bearer$/i.test(parts[0])) {
-    return parts[1];
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export interface RoomDiscoveryRouterOptions {

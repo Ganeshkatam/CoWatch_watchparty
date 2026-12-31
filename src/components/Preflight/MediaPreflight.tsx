@@ -30,6 +30,7 @@ import {
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { safeGetSession } from "../../utils/supabaseClient";
+import { authAwareFetch } from "../../utils/authClient";
 import { serverPath } from "../../utils/utils";
 import {
   enumerateMediaDevices,
@@ -143,7 +144,7 @@ export const MediaPreflight: React.FC<MediaPreflightProps> = ({
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(
+        const res = await authAwareFetch(
           `${serverPath}/roomInfo/${encodeURIComponent(cleanRoomId)}`,
           { headers }
         );

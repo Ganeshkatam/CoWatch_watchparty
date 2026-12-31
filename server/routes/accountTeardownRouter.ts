@@ -5,16 +5,12 @@ import {
   supabaseAdmin as defaultSupabaseAdmin,
   validateUserToken as defaultValidateUserToken,
   deleteUser as defaultDeleteUser,
+  extractCustomerToken,
 } from "../utils/supabase.ts";
 import { redisCount as defaultRedisCount } from "../utils/redis.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    return token || undefined;
-  }
-  return undefined;
+  return extractCustomerToken(req);
 }
 
 export class AccountTeardownError extends Error {

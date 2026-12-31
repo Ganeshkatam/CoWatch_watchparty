@@ -17,7 +17,9 @@ export const TwoFactorVerifyPage: React.FC = () => {
   const contentRef = useRef<HTMLElement>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
+  const [mode, setMode] = useState<"totp" | "recovery_code">("totp");
   const [digits, setDigits] = useState<string[]>(Array(DIGIT_COUNT).fill(""));
+  const [recoveryCode, setRecoveryCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,17 +57,36 @@ export const TwoFactorVerifyPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (code.length !== DIGIT_COUNT) {
-      setError("Enter all 6 digits from your authenticator app.");
+    if (mode === "totp") {
+      if (code.length !== DIGIT_COUNT) {
+        setError("Enter all 6 digits from your authenticator app.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await adminVerifyMfa("totp", code);
+        await refreshPrincipal();
+        navigate("/");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Invalid verification code.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const trimmed = recoveryCode.trim();
+    if (!trimmed) {
+      setError("Enter one of your single-use recovery codes.");
       return;
     }
     setSubmitting(true);
     try {
-      await adminVerifyMfa("totp", code);
+      await adminVerifyMfa("recovery_code", trimmed);
       await refreshPrincipal();
       navigate("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid verification code.");
+      setError(err instanceof Error ? err.message : "Invalid recovery code.");
     } finally {
       setSubmitting(false);
     }
@@ -140,8 +161,14 @@ export const TwoFactorVerifyPage: React.FC = () => {
             </svg>
           </div>
 
-          <h1 className="cw-otp-title">Enter Verification Code</h1>
-          <p className="cw-otp-subtitle">Open your authenticator app and enter the 6-digit code.</p>
+          <h1 className="cw-otp-title">
+            {mode === "totp" ? "Enter Verification Code" : "Use Recovery Code"}
+          </h1>
+          <p className="cw-otp-subtitle">
+            {mode === "totp"
+              ? "Open your authenticator app and enter the 6-digit code."
+              : "Enter one of your single-use recovery codes saved during 2FA setup."}
+          </p>
 
           {!configured && (
             <Alert tone="warning" title="Authentication not configured">
@@ -151,26 +178,40 @@ export const TwoFactorVerifyPage: React.FC = () => {
           {error && <Alert tone="danger">{error}</Alert>}
 
           <form onSubmit={(e) => void handleSubmit(e)} className="cw-otp-form" noValidate>
-            <div className="cw-otp-grid" role="group" aria-label="6-digit verification code">
-              {digits.map((digit, idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    inputRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete={idx === 0 ? "one-time-code" : "off"}
-                  maxLength={6}
-                  aria-label={`Digit ${idx + 1}`}
-                  value={digit}
-                  onChange={(e) => handleChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(idx, e)}
-                  className={`cw-otp-box cw-mono${digit ? " is-filled" : ""}`}
-                  disabled={!configured || submitting}
-                />
-              ))}
-            </div>
+            {mode === "totp" ? (
+              <div className="cw-otp-grid" role="group" aria-label="6-digit verification code">
+                {digits.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      inputRefs.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={idx === 0 ? "one-time-code" : "off"}
+                    maxLength={6}
+                    aria-label={`Digit ${idx + 1}`}
+                    value={digit}
+                    onChange={(e) => handleChange(idx, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(idx, e)}
+                    className={`cw-otp-box cw-mono${digit ? " is-filled" : ""}`}
+                    disabled={!configured || submitting}
+                  />
+                ))}
+              </div>
+            ) : (
+              <input
+                type="text"
+                autoComplete="off"
+                aria-label="Recovery code"
+                placeholder="XXXX-XXXX"
+                value={recoveryCode}
+                onChange={(e) => setRecoveryCode(e.target.value)}
+                className="cw-input cw-mono"
+                style={{ maxWidth: 380, textAlign: "center", letterSpacing: "0.08em" }}
+                disabled={!configured || submitting}
+              />
+            )}
 
             <Button
               type="submit"
@@ -186,9 +227,16 @@ export const TwoFactorVerifyPage: React.FC = () => {
             </Button>
           </form>
 
-          <button type="button" className="cw-link-btn cw-otp-alt" onClick={() => navigate("/setup-2fa")}>
+          <button
+            type="button"
+            className="cw-link-btn cw-otp-alt"
+            onClick={() => {
+              setError(null);
+              setMode((prev) => (prev === "totp" ? "recovery_code" : "totp"));
+            }}
+          >
             <RefreshCw size={14} aria-hidden="true" />
-            Use a different method
+            {mode === "totp" ? "Use a recovery code" : "Use authenticator app code"}
           </button>
         </section>
       </main>

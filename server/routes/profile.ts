@@ -1,5 +1,5 @@
 import express from "express";
-import { validateUserToken, type ValidatedUserToken } from "../utils/supabase.ts";
+import { validateUserToken, extractCustomerToken, type ValidatedUserToken } from "../utils/supabase.ts";
 import { consumeRateLimitToken } from "../utils/durableRateLimit.ts";
 import {
   validateProfilePatch,
@@ -11,10 +11,7 @@ import {
 } from "../services/profileService.ts";
 
 export function extractBearerToken(req: express.Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || typeof authHeader !== "string") return undefined;
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  return match ? match[1].trim() : undefined;
+  return extractCustomerToken(req);
 }
 
 export const profileRouter = express.Router();

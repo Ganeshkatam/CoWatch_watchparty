@@ -34,6 +34,7 @@ import {
 } from "@tabler/icons-react";
 import { createRoom } from "../TopBar/TopBar";
 import { getAccessToken } from "../../utils/supabaseClient";
+import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
 import { serverPath, uploadRoomCoverViaServer } from "../../utils/utils";
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
@@ -172,10 +173,11 @@ export const Create = () => {
     let cancelled = false;
     (async () => {
       try {
-        const token = await getAccessToken();
-        if (!token) throw new Error("No token available");
-        const r = await fetch(`${serverPath}/roomEntitlements`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const customAuth = isCustomAuthEnabled();
+        const token = customAuth ? undefined : await getAccessToken();
+        if (!customAuth && !token) throw new Error("No token available");
+        const r = await authAwareFetch(`${serverPath}/roomEntitlements`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = (await r.json()) as RoomEntitlement;
@@ -369,7 +371,7 @@ export const Create = () => {
           );
           if (publicUrl) {
             const token = await getAccessToken();
-            await fetch(`${serverPath}/updateRoomCover`, {
+            await authAwareFetch(`${serverPath}/updateRoomCover`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
