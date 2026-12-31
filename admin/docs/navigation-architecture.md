@@ -9,7 +9,7 @@
 
 | Primary Destination | Secondary Destinations | Required Permission |
 | --- | --- | --- |
-| **Overview** (`/`) | Dashboard (`DASH-001`), activity (`DASH-002..004`), alerts (`DASH-005`), health summary (`DASH-006`) | `overview:read` |
+| **Home** (`/`) | Dashboard (`DASH-001`), activity (`DASH-002..004`), alerts (`DASH-005`), health summary (`DASH-006`) | `overview:read` |
 | **Users** (`/users`) | Directory (`USER-001`), details (`USER-002`), restrictions (`USER-007..009`) | `users:read` |
 | **Rooms** (`/rooms`) | Active (`ROOM-002`), ended (`ROOM-003`), reported (`ROOM-004`), details (`ROOM-005`) | `rooms:read` |
 | **Moderation** (`/moderation`) | Overview (`MOD-001`), report queue (`MOD-002`), feedback triage, enforcement history (`MOD-007`) | `moderation:read` |

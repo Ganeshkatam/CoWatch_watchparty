@@ -54,7 +54,7 @@ export function buildAdminNavEntries(granted: readonly AdminPermission[]): TopNa
   const entries: TopNavEntry[] = [];
 
   if (can("overview:read")) {
-    entries.push({ kind: "link", id: "overview", label: "Overview", to: "/", end: true, icon: icon(Home) });
+    entries.push({ kind: "link", id: "overview", label: "Home", to: "/", end: true, icon: icon(Home) });
   }
   if (can("users:read")) {
     entries.push({ kind: "link", id: "users", label: "Users", to: "/users", icon: icon(Users) });

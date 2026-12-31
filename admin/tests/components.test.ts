@@ -494,7 +494,7 @@ test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted
   ]);
   assert.deepEqual(
     superNav.map((e) => e.label),
-    ["Overview", "Users", "Rooms", "Moderation", "Analytics", "More"],
+    ["Home", "Users", "Rooms", "Moderation", "Analytics", "More"],
   );
   const moreGroup = superNav.find((e) => e.id === "more");
   assert.ok(moreGroup && moreGroup.kind === "group");
@@ -504,7 +504,7 @@ test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted
   const modNav = buildAdminNavEntries(["overview:read", "users:read", "rooms:read", "moderation:read"]);
   assert.deepEqual(
     modNav.map((e) => e.label),
-    ["Overview", "Users", "Rooms", "Moderation", "Analytics", "More"],
+    ["Home", "Users", "Rooms", "Moderation", "Analytics", "More"],
   );
   const modMore = modNav.find((e) => e.id === "more");
   assert.ok(modMore && modMore.kind === "group");

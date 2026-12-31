@@ -140,7 +140,7 @@ export const OverviewPage: React.FC = () => {
       {/* Header */}
       <div className="cw-dash-header">
         <div>
-          <h1 className="cw-dash-title">Overview</h1>
+          <h1 className="cw-dash-title">Home</h1>
           <p className="cw-dash-subtitle">
             Platform summary, active rooms, system health, and recent activity.
           </p>
