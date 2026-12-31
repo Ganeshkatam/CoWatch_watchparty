@@ -49,8 +49,8 @@ export interface AccountTeardownDeps {
 
 /**
  * Canonical account teardown sequence (explicitly ordered for safe retries):
- *   1. Authoritative DB room purge + in-memory room/namespace teardown + link_account cleanup
- *   2. Avatar Storage cleanup (<uid>/...)
+ *   1. Authoritative DB room purge + in-memory room/namespace teardown
+ *   2. Avatar & Room-Cover Storage cleanup (<uid>/...)
  *   3. Supabase Auth user deletion (last, so JWT remains valid for retries on step 1 or 2)
  *   4. Telemetry metric increment
  */
@@ -62,7 +62,7 @@ export async function executeAccountTeardown(uid: string, deps: AccountTeardownD
   const redisCount = deps.redisCountFn ?? defaultRedisCount;
   const storage = deps.storageClient !== undefined ? deps.storageClient : defaultSupabaseAdmin?.storage;
 
-  // 1. Authoritative room & linked-account purge (idempotent on retry)
+  // 1. Authoritative room purge (idempotent on retry)
   if (postgres) {
     let deletedIds: string[] = [];
     try {
@@ -87,15 +87,6 @@ export async function executeAccountTeardown(uid: string, deps: AccountTeardownD
           unregisterRoomNamespace?.(rId);
         }
       }
-    }
-
-    try {
-      await postgres.query("DELETE FROM link_account WHERE uid = $1", [uid]);
-    } catch (err) {
-      throw new AccountTeardownError(
-        "room_purge",
-        err instanceof Error ? err.message : "Failed to delete linked accounts",
-      );
     }
   }
 

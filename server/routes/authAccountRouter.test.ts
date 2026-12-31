@@ -591,7 +591,7 @@ test("authAccountRouter Suite", async (t) => {
       }
     });
 
-    await t.test("executes canonical room purge, memory teardown, link_account cleanup, and ignores body.uid", async () => {
+    await t.test("executes canonical room purge, memory teardown, and ignores body.uid", async () => {
       const events: string[] = [];
       const rooms = new Map<string, any>([
         ["room-abc", { destroy: () => events.push("room:destroy:room-abc") }],
@@ -603,7 +603,7 @@ test("authAccountRouter Suite", async (t) => {
             return { rows: [{ deleted_ids: ["room-abc"] }] };
           }
           if (sql.includes("DELETE FROM link_account")) {
-            events.push(`db:link:${params[0]}`);
+            throw new Error("link_account table does not exist in live schema");
           }
           return { rows: [] };
         },
@@ -663,7 +663,6 @@ test("authAccountRouter Suite", async (t) => {
           "db:purge:jwt-uid-real",
           "room:destroy:room-abc",
           "ns:unregister:room-abc",
-          "db:link:jwt-uid-real",
           "storage:list:avatars:jwt-uid-real",
           "storage:remove:avatars:jwt-uid-real/avatar.webp",
           "storage:list:room_covers:jwt-uid-real",

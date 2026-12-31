@@ -1,4 +1,6 @@
 import assert from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
 import { resolveShard } from "../utils/resolveShard.js";
 
 async function runShardRoutingTopologyTests() {
@@ -30,6 +32,7 @@ async function runShardRoutingTopologyTests() {
       `Unsharded environment must consistently return 0 for room '${roomId}'`
     );
   }
+  assert.strictEqual(resolveShard(""), 0, "Empty roomId must safely return shard 0");
   console.log("  PASS [Group 1.1: Single-worker topology consistently handles all rooms with shard 0]");
 
   // Group 2: Multi-Shard Deterministic Distribution Simulation
@@ -123,6 +126,39 @@ async function runShardRoutingTopologyTests() {
     );
   }
   console.log("  PASS [Group 4.1: Edge ingress routing calculation maintains 100% parity with backend shard resolver]");
+
+  // Group 5: Real nginx-shard-routing.conf Parity Verification
+  console.log("\n--- Group 5: Actual nginx-shard-routing.conf Parity Verification ---");
+  const nginxConfPath = path.resolve(process.cwd(), "server/infrastructure/nginx-shard-routing.conf");
+  const nginxConf = fs.readFileSync(nginxConfPath, "utf8");
+  const shard1Match = nginxConf.match(/~\^\[([A-Za-z0-9]+)\]\s+cowatch_shard_1;/);
+  const shard2Match = nginxConf.match(/~\^\[([A-Za-z0-9]+)\]\s+cowatch_shard_2;/);
+  assert.ok(shard1Match, "nginx-shard-routing.conf must define shard 1 character class");
+  assert.ok(shard2Match, "nginx-shard-routing.conf must define shard 2 character class");
+  const shard1Re = new RegExp(`^[${shard1Match[1]}]`);
+  const shard2Re = new RegExp(`^[${shard2Match[1]}]`);
+
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  for (const ch of alphabet) {
+    const expectedShard = simulateResolveShard(ch, 2);
+    const in1 = shard1Re.test(ch);
+    const in2 = shard2Re.test(ch);
+    assert.strictEqual(in1 && in2, false, `Character '${ch}' must not match both shards`);
+    assert.strictEqual(
+      in1 ? 1 : in2 ? 2 : 0,
+      expectedShard,
+      `nginx-shard-routing.conf maps '${ch}' (ASCII ${ch.charCodeAt(0)}) to wrong shard; expected ${expectedShard}`
+    );
+  }
+
+  const rootUriMatch = nginxConf.match(/if \(\$uri ~ \^(\/\(\?!.*?\)\(\[a-zA-Z0-9_\\-\]\+\))\)/);
+  assert.ok(rootUriMatch, "nginx-shard-routing.conf must define root URI room extraction regex");
+  const rootUriRe = new RegExp(`^${rootUriMatch[1]}`);
+  assert.strictEqual(rootUriRe.test("/socket.io/"), false, "Must exclude /socket.io/");
+  assert.strictEqual(rootUriRe.test("/watch/room123"), false, "Must exclude /watch/ from root fallback");
+  assert.strictEqual(rootUriRe.test("/api/health"), false, "Must exclude /api/");
+  assert.strictEqual(rootUriRe.exec("/my-room_1")?.[1], "my-room_1", "Must extract /:id room ID");
+  console.log("  PASS [Group 5.1: nginx-shard-routing.conf matches resolveShard parity for all 62 ASCII alphanumerics and excludes reserved prefixes]");
 
   console.log("================================================================");
   console.log("ALL DIST-001 DISTRIBUTED REALTIME SHARD TOPOLOGY TESTS PASSED!");

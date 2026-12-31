@@ -60,11 +60,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
   const roomIdOrVanity = roomId || pathParts[pathParts.length - 1] || "";
   const cleanId = roomIdOrVanity.replace(/[^a-zA-Z0-9_-]/g, "");
 
-  // Non-hosts are strictly forbidden from inviting users
-  if (!canManageCredentials) {
-    return null;
-  }
-
+  // Always invoke hooks unconditionally before any early return
   useEffect(() => {
     let isCancelled = false;
     if (canManageCredentials && cleanId) {
@@ -127,6 +123,11 @@ export const InviteModal: React.FC<InviteModalProps> = ({
       isCancelled = true;
     };
   }, [canManageCredentials, propPasscode, cleanId]);
+
+  // Non-hosts are strictly forbidden from inviting users
+  if (!canManageCredentials) {
+    return null;
+  }
 
   const resolvedPasscode = canManageCredentials
     ? (propPasscode ? propPasscode.trim() : fetchedPasscode.trim())

@@ -249,8 +249,8 @@ test("accountTeardownRouter Suite", async (t) => {
     }
   });
 
-  // T6, T7, T8, T9, T10, T11, T13: Full teardown with postgres and rooms in memory
-  await t.test("full teardown: purges rooms, destroys in-memory, deletes link_account, deletes user", async () => {
+  // T6, T7, T9, T10, T11, T13: Full teardown with postgres and rooms in memory
+  await t.test("full teardown: purges rooms, destroys in-memory, deletes user (no legacy link_account query)", async () => {
     const callOrder: string[] = [];
     const rooms = new Map<string, Room>();
     const room1 = createMockRoom("room-a");
@@ -267,7 +267,7 @@ test("accountTeardownRouter Suite", async (t) => {
           return { rows: [{ deleted_ids: ["room-a", "room-b"] }] };
         }
         if (text.includes("DELETE FROM link_account")) {
-          callOrder.push("sql:DELETE FROM link_account");
+          throw new Error("link_account table does not exist in live schema");
         }
         return { rows: [] };
       },
@@ -300,13 +300,10 @@ test("accountTeardownRouter Suite", async (t) => {
       assert.equal(res.status, 200);
       assert.deepEqual(res.json, {});
 
-      // T6: Verify purge SQL
+      // T6: Verify purge SQL (and no legacy link_account query)
+      assert.equal(queryCalls.length, 1);
       assert.equal(queryCalls[0].text, "SELECT public.purge_account_rooms_authoritative($1) AS deleted_ids");
       assert.deepEqual(queryCalls[0].params, ["user-123"]);
-
-      // T8: Verify link_account deletion
-      assert.equal(queryCalls[1].text, "DELETE FROM link_account WHERE uid = $1");
-      assert.deepEqual(queryCalls[1].params, ["user-123"]);
 
       // T7: Verify in-memory cleanup
       assert.equal(rooms.has("room-a"), false);
@@ -320,7 +317,6 @@ test("accountTeardownRouter Suite", async (t) => {
         "sql:purge_account_rooms_authoritative",
         "unregister:room-a",
         "unregister:room-b",
-        "sql:DELETE FROM link_account",
         "deleteUser:user-123",
         "redisCount:deleteAccount",
       ]);
@@ -487,7 +483,7 @@ test("accountTeardownRouter Suite", async (t) => {
           return { rows: [{ deleted_ids: [] }] };
         }
         if (sql.includes("DELETE FROM link_account")) {
-          events.push(`db:link:${params[0]}`);
+          throw new Error("link_account table does not exist in live schema");
         }
         return { rows: [] };
       },
@@ -592,7 +588,6 @@ test("accountTeardownRouter Suite", async (t) => {
   await t.test("retry succeeds idempotently when DB purge and Storage cleanup succeeded but Auth deletion failed", async () => {
     const events: string[] = [];
     let roomsPurged = false;
-    let linkDeleted = false;
     let avatarFiles = ["profile_1.png"];
     let coverFolders = ["room-1"];
     let coverFiles = ["cover.jpg"];
@@ -641,8 +636,7 @@ test("accountTeardownRouter Suite", async (t) => {
           return { rows: [{ deleted_ids: [] }] };
         }
         if (sql.includes("DELETE FROM link_account")) {
-          events.push(`db:link:${params[0]}:already=${linkDeleted}`);
-          linkDeleted = true;
+          throw new Error("link_account table does not exist in live schema");
         }
         return { rows: [] };
       },
@@ -681,7 +675,7 @@ test("accountTeardownRouter Suite", async (t) => {
       assert.equal(coverFolders.length, 0);
       assert.equal(events.includes("metric:deleteAccount"), false);
 
-      // Attempt 2: Retry with empty DB rooms, deleted link_account, and empty Storage succeeds
+      // Attempt 2: Retry with empty DB rooms and empty Storage succeeds
       failAuthDelete = false;
       const res2 = await request(server, "/deleteAccount", {
         method: "DELETE",
