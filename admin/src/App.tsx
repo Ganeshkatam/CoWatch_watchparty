@@ -141,7 +141,7 @@ const Protected: React.FC<{ perm: AdminPermission; label: string; children: Reac
 };
 
 const AdminAppContent: React.FC = () => {
-  const { loading, principal, isDenied, isRecovery, authError, signOut } = useAuth();
+  const { loading, principal, mfaPending, mfaEnrolled, isDenied, isRecovery, authError, signOut } = useAuth();
   const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -211,6 +211,10 @@ const AdminAppContent: React.FC = () => {
         showDashboard={!isDenied && Boolean(principal)}
       />
     );
+  }
+
+  if (mfaPending && location.pathname !== "/setup-2fa" && location.pathname !== "/verify-2fa" && location.pathname !== "/recovery-codes") {
+    return mfaEnrolled ? <TwoFactorVerifyPage /> : <TwoFactorSetupPage />;
   }
 
   if (!principal) {

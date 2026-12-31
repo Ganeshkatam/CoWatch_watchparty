@@ -137,7 +137,7 @@ export const VerifyEmailPage: React.FC = () => {
 
           {!configured && (
             <Alert tone="warning" title="Authentication not configured">
-              Missing Supabase configuration in <span className="cw-mono">admin/.env</span>.
+              Missing <span className="cw-mono">VITE_API_URL</span> in <span className="cw-mono">admin/.env</span>.
             </Alert>
           )}
           {error && <Alert tone="danger">{error}</Alert>}

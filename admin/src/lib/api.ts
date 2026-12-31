@@ -1,4 +1,4 @@
-import { getAdminAccessToken } from "./supabase";
+import { getAdminCsrfToken } from "./auth";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 
@@ -21,16 +21,15 @@ export async function adminFetch<T>(
     body?: unknown;
   } = {},
 ): Promise<T> {
-  const token = await getAdminAccessToken();
-  if (!token) {
-    throw new AdminApiError("Not authenticated", 401);
-  }
+  const method = options.method ?? "GET";
+  const csrfToken = method !== "GET" ? getAdminCsrfToken() : null;
 
   const res = await fetch(`${API_BASE}${path}`, {
-    method: options.method ?? "GET",
+    method,
+    credentials: "include",
     headers: {
-      Authorization: `Bearer ${token}`,
       ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
     },
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });

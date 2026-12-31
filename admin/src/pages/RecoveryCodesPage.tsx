@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Check, Download, Info, KeyRound, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, CopyButton, SegmentedControl } from "../components/ui/index";
@@ -8,13 +9,19 @@ import { Checkbox } from "../components/forms";
 import { Alert } from "../components/feedback";
 
 export const RecoveryCodesPage: React.FC = () => {
+  const { recoveryCodes } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const contentRef = useRef<HTMLElement>(null);
 
   const stateCodes = (location.state as { codes?: string[] } | null)?.codes;
-  const codes = Array.isArray(stateCodes) && stateCodes.length > 0 ? stateCodes : null;
+  const codes =
+    Array.isArray(stateCodes) && stateCodes.length > 0
+      ? stateCodes
+      : recoveryCodes.length > 0
+        ? recoveryCodes
+        : null;
   const [savedConfirmed, setSavedConfirmed] = useState(false);
 
   useStaggerChildren(contentRef, ":scope > *", { y: 10, duration: 0.3, stagger: 0.05 });
@@ -108,10 +115,9 @@ export const RecoveryCodesPage: React.FC = () => {
               </>
             ) : (
               <div style={{ padding: "var(--space-2) 0" }}>
-                <Alert tone="info" title="Recovery codes unavailable">
-                  Supabase Auth does not currently generate printable one-time recovery codes. Server-issued
-                  recovery codes will appear here after the <span className="cw-mono">app_auth</span>{" "}
-                  migration is implemented.
+                <Alert tone="info" title="No newly issued recovery codes">
+                  Recovery codes are shown once when you enroll an authenticator app or regenerate them.
+                  Store them safely — each code is hashed in PostgreSQL and can be used only once.
                 </Alert>
               </div>
             )}

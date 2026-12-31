@@ -1,11 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { adminAuth, isSupabaseConfigured } from "../lib/supabase";
+import {
+  adminForgotPassword,
+  adminGetSession,
+  adminLoginStep1,
+  adminLogout,
+  adminResendVerification,
+  adminResetPassword,
+  isAdminApiConfigured,
+} from "../lib/auth";
 import { adminFetch, AdminApiError } from "../lib/api";
 import type { AdminPermission, AdminPrincipal } from "../types";
 
 interface AuthContextValue {
   loading: boolean;
   principal: AdminPrincipal | null;
+  mfaPending: boolean;
+  mfaEnrolled: boolean;
+  recoveryCodes: string[];
+  setRecoveryCodes: (codes: string[]) => void;
   authError: string | null;
   isDenied: boolean;
   isRecovery: boolean;
@@ -25,6 +37,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [principal, setPrincipal] = useState<AdminPrincipal | null>(null);
+  const [mfaPending, setMfaPending] = useState(false);
+  const [mfaEnrolled, setMfaEnrolled] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isDenied, setIsDenied] = useState(false);
   const [isRecovery, setIsRecovery] = useState(
@@ -32,25 +47,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const loadPrincipal = useCallback(async () => {
-    if (!adminAuth) {
-      setPrincipal(null);
-      setIsDenied(false);
-      setLoading(false);
-      return;
-    }
-
-    const { data } = await adminAuth.getSession();
-    if (!data.session) {
-      setPrincipal(null);
-      setIsDenied(false);
-      setAuthError(null);
-      setLoading(false);
-      return;
-    }
-
+    setLoading(true);
     try {
+      const session = await adminGetSession();
+      if (!session) {
+        setPrincipal(null);
+        setMfaPending(false);
+        setIsDenied(false);
+        setAuthError(null);
+        return;
+      }
+      if (session.mfaPending) {
+        setPrincipal(null);
+        setMfaPending(true);
+        setIsDenied(false);
+        setAuthError(null);
+        return;
+      }
       const me = await adminFetch<AdminPrincipal>("/api/admin/me");
       setPrincipal(me);
+      setMfaPending(false);
+      setMfaEnrolled(true);
       setIsDenied(false);
       setAuthError(null);
     } catch (err) {
@@ -59,7 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsDenied(true);
         setAuthError(err.message);
       } else if (err instanceof AdminApiError && err.status === 401) {
-        await adminAuth.signOut();
+        setMfaPending(false);
         setIsDenied(false);
         setAuthError(null);
       } else {
@@ -73,81 +90,75 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     void loadPrincipal();
-    if (!adminAuth) return;
-    const { data } = adminAuth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setIsRecovery(true);
-        setLoading(false);
-        return;
-      }
-      if (!session) {
-        setPrincipal(null);
-        setIsDenied(false);
-        setLoading(false);
-      } else {
-        void loadPrincipal();
-      }
-    });
-    return () => {
-      data.subscription.unsubscribe();
-    };
   }, [loadPrincipal]);
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
-    if (!adminAuth) return "Supabase environment variables are not configured.";
     setLoading(true);
     setAuthError(null);
     setIsDenied(false);
-    const { error } = await adminAuth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
+    try {
+      const res = await adminLoginStep1(email, password);
+      setMfaPending(res.mfaPending);
+      setMfaEnrolled(res.mfaEnrolled);
+      if (!res.mfaPending) {
+        await loadPrincipal();
+      } else {
+        setLoading(false);
+      }
+      return null;
+    } catch (err) {
       setLoading(false);
-      return error.message;
+      return err instanceof Error ? err.message : "Unable to sign in.";
     }
-    await loadPrincipal();
-    return null;
   };
 
   const requestPasswordReset = async (email: string): Promise<string | null> => {
-    if (!adminAuth) return "Authentication environment variables are not configured.";
     const trimmed = email.trim();
     if (!trimmed) return "Enter your administrator email address.";
-    const redirectTo =
-      typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
-    const { error } = await adminAuth.resetPasswordForEmail(trimmed, { redirectTo });
-    if (error) return error.message;
-    return null;
+    try {
+      await adminForgotPassword(trimmed);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Failed to send reset link.";
+    }
   };
 
   const resendVerification = async (email: string): Promise<string | null> => {
-    if (!adminAuth) return "Authentication environment variables are not configured.";
     const trimmed = email.trim();
     if (!trimmed) return "No administrator email address available.";
-    const { error } = await adminAuth.resend({
-      type: "signup",
-      email: trimmed,
-      options: {
-        emailRedirectTo:
-          typeof window !== "undefined" ? `${window.location.origin}/login` : undefined,
-      },
-    });
-    if (error) return error.message;
-    return null;
+    try {
+      await adminResendVerification(trimmed);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Failed to resend verification link.";
+    }
   };
 
   const updatePassword = async (newPassword: string): Promise<string | null> => {
-    if (!adminAuth) return "Authentication environment variables are not configured.";
-    const { error } = await adminAuth.updateUser({ password: newPassword });
-    if (error) return error.message;
-    return null;
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("token") || ""
+          : "";
+      if (!token) return "Missing password reset token. Request a new reset link.";
+      await adminResetPassword(token, newPassword);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Failed to update password.";
+    }
   };
 
   const clearRecovery = useCallback(() => setIsRecovery(false), []);
 
   const signOut = async (): Promise<void> => {
-    if (adminAuth) {
-      await adminAuth.signOut();
+    try {
+      await adminLogout();
+    } catch {
+      // ignore network error on logout
     }
     setPrincipal(null);
+    setMfaPending(false);
+    setRecoveryCodes([]);
     setIsDenied(false);
     setAuthError(null);
   };
@@ -161,10 +172,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         loading,
         principal,
+        mfaPending,
+        mfaEnrolled,
+        recoveryCodes,
+        setRecoveryCodes,
         authError,
         isDenied,
         isRecovery,
-        configured: isSupabaseConfigured,
+        configured: isAdminApiConfigured,
         hasPermission,
         refreshPrincipal: loadPrincipal,
         signIn,

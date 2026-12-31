@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Monitor, Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
-import { adminAuth } from "../lib/supabase";
+import { adminVerifyMfa } from "../lib/auth";
 import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
@@ -59,29 +59,16 @@ export const TwoFactorVerifyPage: React.FC = () => {
       setError("Enter all 6 digits from your authenticator app.");
       return;
     }
-    if (!adminAuth) {
-      setError("Authentication environment variables are not configured.");
-      return;
-    }
     setSubmitting(true);
-    const { data: factors, error: listErr } = await adminAuth.mfa.listFactors();
-    const totpFactor = factors?.totp.find((f) => f.status === "verified") ?? factors?.totp[0];
-    if (listErr || !totpFactor) {
+    try {
+      await adminVerifyMfa("totp", code);
+      await refreshPrincipal();
+      navigate("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid verification code.");
+    } finally {
       setSubmitting(false);
-      setError(listErr?.message || "No authenticator factor found for this account.");
-      return;
     }
-    const { error: verifyErr } = await adminAuth.mfa.challengeAndVerify({
-      factorId: totpFactor.id,
-      code,
-    });
-    setSubmitting(false);
-    if (verifyErr) {
-      setError(verifyErr.message);
-      return;
-    }
-    await refreshPrincipal();
-    navigate("/");
   };
 
   return (
@@ -158,7 +145,7 @@ export const TwoFactorVerifyPage: React.FC = () => {
 
           {!configured && (
             <Alert tone="warning" title="Authentication not configured">
-              Missing Supabase configuration in <span className="cw-mono">admin/.env</span>.
+              Missing <span className="cw-mono">VITE_API_URL</span> in <span className="cw-mono">admin/.env</span>.
             </Alert>
           )}
           {error && <Alert tone="danger">{error}</Alert>}

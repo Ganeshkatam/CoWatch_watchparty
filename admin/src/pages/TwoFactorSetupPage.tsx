@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Mail, Monitor, Moon, QrCode, Sun } from "lucide-react";
-import { adminAuth } from "../lib/supabase";
+import { adminConfirmTotp, adminEnrollTotp } from "../lib/auth";
 import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
@@ -12,13 +12,13 @@ import { Alert } from "../components/feedback";
 type MfaMethod = "totp" | "email_otp";
 
 interface TotpEnrollment {
-  factorId: string;
-  qrCode: string;
+  authenticatorId: string;
+  otpauthUri: string;
   secret: string;
 }
 
 export const TwoFactorSetupPage: React.FC = () => {
-  const { principal, configured } = useAuth();
+  const { principal, configured, setRecoveryCodes, refreshPrincipal } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
   const contentRef = useRef<HTMLElement>(null);
@@ -37,33 +37,27 @@ export const TwoFactorSetupPage: React.FC = () => {
   const handleContinue = async () => {
     setError(null);
     if (method === "email_otp") {
-      setError("Email OTP second-factor is not available yet. Select Authenticator App (TOTP) to enable real 2FA.");
-      return;
-    }
-    if (!adminAuth) {
-      setError("Authentication environment variables are not configured.");
+      setError("Email OTP is not permitted as an independent MFA factor when email is also the recovery channel. Use Authenticator App (TOTP).");
       return;
     }
     setSubmitting(true);
-    const { data, error: enrollError } = await adminAuth.mfa.enroll({
-      factorType: "totp",
-      friendlyName: "CoWatch Admin Authenticator",
-    });
-    setSubmitting(false);
-    if (enrollError || !data) {
-      setError(enrollError?.message || "Unable to start authenticator setup. Ensure you are signed in.");
-      return;
+    try {
+      const data = await adminEnrollTotp("CoWatch Admin Authenticator");
+      setEnrollment({
+        authenticatorId: data.authenticatorId,
+        otpauthUri: data.otpauthUri,
+        secret: data.secret,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to start authenticator setup. Ensure you are signed in.");
+    } finally {
+      setSubmitting(false);
     }
-    setEnrollment({
-      factorId: data.id,
-      qrCode: data.totp.qr_code,
-      secret: data.totp.secret,
-    });
   };
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminAuth || !enrollment) return;
+    if (!enrollment) return;
     setError(null);
     const cleanCode = code.trim();
     if (!/^\d{6}$/.test(cleanCode)) {
@@ -71,16 +65,17 @@ export const TwoFactorSetupPage: React.FC = () => {
       return;
     }
     setSubmitting(true);
-    const { error: verifyError } = await adminAuth.mfa.challengeAndVerify({
-      factorId: enrollment.factorId,
-      code: cleanCode,
-    });
-    setSubmitting(false);
-    if (verifyError) {
-      setError(verifyError.message);
-      return;
+    try {
+      const res = await adminConfirmTotp(cleanCode);
+      setRecoveryCodes(res.recoveryCodes);
+      await refreshPrincipal();
+      setEnabled(true);
+      navigate("/recovery-codes", { state: { codes: res.recoveryCodes } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid verification code.");
+    } finally {
+      setSubmitting(false);
     }
-    setEnabled(true);
   };
 
   return (
@@ -160,7 +155,7 @@ export const TwoFactorSetupPage: React.FC = () => {
 
           {!configured && (
             <Alert tone="warning" title="Authentication not configured">
-              Missing Supabase configuration in <span className="cw-mono">admin/.env</span>.
+              Missing <span className="cw-mono">VITE_API_URL</span> in <span className="cw-mono">admin/.env</span>.
             </Alert>
           )}
 
@@ -187,16 +182,15 @@ export const TwoFactorSetupPage: React.FC = () => {
             >
               <FormError message={error} />
               <div className="cw-mfa-qr-card">
-                <img
-                  src={enrollment.qrCode}
-                  alt="TOTP Authenticator QR code"
-                  width={168}
-                  height={168}
-                  style={{ display: "block", borderRadius: "var(--radius-md)" }}
-                />
-                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", minWidth: 0 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", minWidth: 0, width: "100%" }}>
                   <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                    Scan this QR code in Google Authenticator, Authy, or 1Password, or enter the secret manually:
+                    Enter this setup key or <span className="cw-mono">otpauth://</span> URI in Google Authenticator, Authy, or 1Password (never sent to third-party QR generators):
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                    <code className="cw-mono" style={{ fontSize: "var(--text-xs)", wordBreak: "break-all", color: "var(--text-muted)" }}>
+                      {enrollment.otpauthUri}
+                    </code>
+                    <CopyButton value={enrollment.otpauthUri} label="Copy otpauth URI" />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
                     <code className="cw-mono" style={{ wordBreak: "break-all", color: "var(--text-heading)" }}>
