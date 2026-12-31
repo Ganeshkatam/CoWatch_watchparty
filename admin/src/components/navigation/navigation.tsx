@@ -247,6 +247,7 @@ export interface TopNavigationProps {
   onOpenSearch?: () => void;
   onOpenMobileMenu?: () => void;
   notifications?: React.ReactNode;
+  themeToggle?: React.ReactNode;
   profileMenu?: React.ReactNode;
 }
 
@@ -259,6 +260,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onOpenSearch,
   onOpenMobileMenu,
   notifications,
+  themeToggle,
   profileMenu,
 }) => (
   <header className="cw-topnav">
@@ -322,6 +324,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     <div className="cw-topnav-right">
       {onOpenSearch && <GlobalSearch onOpen={onOpenSearch} />}
       {notifications}
+      {themeToggle}
       {profileMenu}
     </div>
   </header>

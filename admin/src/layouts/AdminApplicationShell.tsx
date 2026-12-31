@@ -15,6 +15,7 @@ export interface AdminApplicationShellProps {
   onNavigate: (to: string) => void;
   onOpenSearch?: () => void;
   notifications?: React.ReactNode;
+  themeToggle?: React.ReactNode;
   profileMenu?: React.ReactNode;
   narrow?: boolean;
   children: React.ReactNode;
@@ -32,6 +33,7 @@ export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
   onNavigate,
   onOpenSearch,
   notifications,
+  themeToggle,
   profileMenu,
   narrow = false,
   children,
@@ -54,6 +56,7 @@ export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
         onOpenSearch={onOpenSearch}
         onOpenMobileMenu={() => setMobileOpen(true)}
         notifications={notifications}
+        themeToggle={themeToggle}
         profileMenu={profileMenu}
       />
 

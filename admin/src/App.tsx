@@ -5,7 +5,7 @@ import { useAuth } from "./context/AuthContext";
 import { useTheme, type ThemePreference } from "./theme/ThemeContext";
 import { AdminApplicationShell } from "./layouts";
 import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
-import { Button, SegmentedControl } from "./components/ui/index";
+import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { EmptyState, DataSummary, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./components/feedback";
 import { PermissionGate } from "./components/operational";
@@ -134,7 +134,7 @@ const Protected: React.FC<{ perm: AdminPermission; label: string; children: Reac
 
 const AdminAppContent: React.FC = () => {
   const { loading, principal, isDenied, authError, signOut } = useAuth();
-  const { preference, setPreference } = useTheme();
+  const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -208,6 +208,14 @@ const AdminAppContent: React.FC = () => {
               principal.permissions.includes("system:read") ? () => navigate("/system") : undefined
             }
           />
+        }
+        themeToggle={
+          <IconButton
+            label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            onClick={toggleTheme}
+          >
+            {resolvedTheme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </IconButton>
         }
         profileMenu={
           <AdminProfileMenu

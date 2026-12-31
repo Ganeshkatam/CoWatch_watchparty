@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Lock, LogIn, Mail, Moon, Sun } from "lucide-react";
+import { Lock, LogIn, Mail, Monitor, Moon, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
-import { Button, IconButton } from "../components/ui/index";
+import { Button, SegmentedControl } from "../components/ui/index";
 import { Checkbox, FormError, FormField, PasswordInput, TextInput } from "../components/forms";
 import { Alert, Modal } from "../components/feedback";
 
@@ -11,7 +11,7 @@ const REMEMBER_EMAIL_KEY = "cowatch-admin-remember-email";
 
 export const LoginPage: React.FC = () => {
   const { signIn, requestPasswordReset, configured, authError } = useAuth();
-  const { resolvedTheme, toggleTheme } = useTheme();
+  const { preference, setPreference } = useTheme();
   const heroRef = useRef<HTMLElement>(null);
   const formWrapRef = useRef<HTMLElement>(null);
 
@@ -90,23 +90,17 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="cw-login-shell">
-      {/* Subtle decorative waves inheriting --brand-primary */}
-      <svg className="cw-login-wave-top" viewBox="0 0 420 220" fill="none" aria-hidden="true">
-        <path d="M120 0C190 90 290 115 420 205V0H120Z" fill="currentColor" fillOpacity="0.45" />
-        <path d="M210 0C270 72 340 102 420 150V0H210Z" fill="currentColor" fillOpacity="0.6" />
-      </svg>
-      <svg className="cw-login-wave-bottom" viewBox="0 0 380 180" fill="none" aria-hidden="true">
-        <path d="M0 40C105 95 215 128 340 180H0V40Z" fill="currentColor" fillOpacity="0.55" />
-        <path d="M0 95C85 130 165 154 245 180H0V95Z" fill="currentColor" fillOpacity="0.7" />
-      </svg>
-
       <div className="cw-auth-theme-toggle" style={{ zIndex: 2 }}>
-        <IconButton
-          label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          onClick={toggleTheme}
-        >
-          {resolvedTheme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-        </IconButton>
+        <SegmentedControl<ThemePreference>
+          ariaLabel="Theme preference"
+          value={preference}
+          onChange={setPreference}
+          options={[
+            { value: "light", label: "Light", icon: <Sun size={13} /> },
+            { value: "dark", label: "Dark", icon: <Moon size={13} /> },
+            { value: "system", label: "System", icon: <Monitor size={13} /> },
+          ]}
+        />
       </div>
 
       {/* Left Branding Hero */}
@@ -130,7 +124,8 @@ export const LoginPage: React.FC = () => {
 
         <h1 className="cw-login-headline">
           Platform
-          <span className="cw-login-headline-accent">Administration</span>
+          <br />
+          Administration
         </h1>
 
         <p className="cw-login-subtitle">
@@ -139,12 +134,20 @@ export const LoginPage: React.FC = () => {
 
         <div className="cw-login-illustration-wrap">
           <img
-            src="/brand/login-illustration.webp"
+            src="/brand/login-illustration-light.webp"
             alt=""
             aria-hidden="true"
-            className="cw-login-illustration"
+            className="cw-login-illustration cw-login-illustration-light"
             width={360}
-            height={217}
+            height={272}
+          />
+          <img
+            src="/brand/login-illustration-dark.webp"
+            alt=""
+            aria-hidden="true"
+            className="cw-login-illustration cw-login-illustration-dark"
+            width={360}
+            height={272}
           />
         </div>
       </section>
