@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "if [ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA\" 2>/dev/null; then git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" \"$VERCEL_GIT_COMMIT_SHA\" -- .; elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then git diff --quiet HEAD^ HEAD -- .; else exit 1; fi",
+  "ignoreCommand": "P=\"$VERCEL_GIT_PREVIOUS_SHA\"; git cat-file -e \"${P:-x}\" 2>/dev/null || P=HEAD^; git diff --quiet \"$P\" HEAD -- . 2>/dev/null || exit 1",
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
