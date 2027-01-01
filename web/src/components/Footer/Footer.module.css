@@ -1,28 +1,90 @@
 .footer {
-  border-top: 1px solid var(--border-subtle);
-  background-color: var(--bg-app);
+  background-color: transparent;
   color: var(--text-secondary);
+  padding: 20px 0 36px;
 }
 
 .container {
-  padding-top: 48px;
-  padding-bottom: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.footerCard {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 40px 44px 26px;
+  background:
+    radial-gradient(ellipse 68% 92% at 14% 18%, rgba(124, 58, 237, 0.24) 0%, transparent 56%),
+    radial-gradient(ellipse 52% 84% at 88% 36%, rgba(109, 40, 217, 0.24) 0%, transparent 60%),
+    linear-gradient(180deg, #120d22 0%, #0b0914 100%);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    0 0 36px rgba(124, 58, 237, 0.14),
+    inset 0 1px 0 rgba(216, 180, 254, 0.18);
+}
+
+.footerCard::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(196, 181, 253, 0.65) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+:global(html[data-color-scheme="light"]) .footerCard,
+:global([data-mantine-color-scheme="light"]) .footerCard {
+  background:
+    radial-gradient(ellipse 68% 92% at 14% 18%, rgba(139, 92, 246, 0.14) 0%, transparent 58%),
+    radial-gradient(ellipse 52% 84% at 88% 36%, rgba(124, 58, 237, 0.12) 0%, transparent 62%),
+    linear-gradient(180deg, #fbfaff 0%, #f3efff 100%);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  box-shadow:
+    0 18px 42px rgba(91, 33, 182, 0.1),
+    0 2px 8px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+:global(html[data-color-scheme="light"]) .footerCard::before,
+:global([data-mantine-color-scheme="light"]) .footerCard::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.45) 50%,
+    transparent 100%
+  );
 }
 
 .topGrid {
   display: grid;
-  grid-template-columns: minmax(220px, 1.15fr) minmax(0, 1.55fr) minmax(230px, 0.95fr);
+  grid-template-columns: minmax(220px, 1.18fr) minmax(0, 1.48fr) minmax(240px, 0.96fr);
   gap: 36px 40px;
-  align-items: start;
-  padding-bottom: 36px;
+  align-items: center;
+  padding-bottom: 34px;
 }
 
 .brandBlock {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-right: 16px;
-  border-right: 1px solid var(--border-subtle);
+  padding-right: 24px;
+  border-right: 1px solid rgba(167, 139, 250, 0.18);
+  align-self: stretch;
+  justify-content: center;
+}
+
+:global(html[data-color-scheme="light"]) .brandBlock,
+:global([data-mantine-color-scheme="light"]) .brandBlock {
+  border-right-color: rgba(124, 58, 237, 0.16);
 }
 
 .brandLink {
@@ -41,9 +103,14 @@
 
 .brandName {
   font-weight: 800;
-  font-size: 20px;
+  font-size: 21px;
   line-height: 1;
   letter-spacing: -0.02em;
+  color: #a78bfa;
+}
+
+:global(html[data-color-scheme="light"]) .brandName,
+:global([data-mantine-color-scheme="light"]) .brandName {
   color: var(--color-violet);
 }
 
@@ -66,6 +133,8 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+  align-self: start;
+  padding-top: 4px;
 }
 
 .navColumn {
@@ -113,56 +182,95 @@
 }
 
 .ctaCard {
-  background: color-mix(in srgb, var(--color-violet) 5%, var(--bg-surface));
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(139, 92, 246, 0.2) 0%, transparent 72%),
+    rgba(24, 17, 46, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 18px;
+  padding: 24px 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 8px;
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+:global(html[data-color-scheme="light"]) .ctaCard,
+:global([data-mantine-color-scheme="light"]) .ctaCard {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(139, 92, 246, 0.12) 0%, transparent 75%),
+    rgba(255, 255, 255, 0.86);
+  border-color: rgba(124, 58, 237, 0.22);
+  box-shadow:
+    0 10px 24px rgba(91, 33, 182, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .ctaIcon {
-  color: var(--color-violet);
+  color: #a78bfa;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
+:global(html[data-color-scheme="light"]) .ctaIcon,
+:global([data-mantine-color-scheme="light"]) .ctaIcon {
+  color: var(--color-violet);
+}
+
 .ctaTitle {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
+  color: #a78bfa;
+}
+
+:global(html[data-color-scheme="light"]) .ctaTitle,
+:global([data-mantine-color-scheme="light"]) .ctaTitle {
   color: var(--color-violet);
 }
 
 .ctaDescription {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 1.48;
   color: var(--text-secondary);
   max-width: 220px;
 }
 
 .ctaButton {
-  background: linear-gradient(135deg, #7c3aed 0%, #6366f1 100%) !important;
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%) !important;
   color: #ffffff !important;
   font-weight: 700 !important;
-  padding-inline: 20px !important;
-  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.25);
+  padding-inline: 22px !important;
+  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.42);
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ctaButton:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 26px rgba(124, 58, 237, 0.5);
 }
 
 .bottomBar {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid rgba(167, 139, 250, 0.18);
   padding-top: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 24px;
+}
+
+:global(html[data-color-scheme="light"]) .bottomBar,
+:global([data-mantine-color-scheme="light"]) .bottomBar {
+  border-top-color: rgba(124, 58, 237, 0.15);
 }
 
 .copyright {
@@ -181,10 +289,15 @@
 
 .creatorLink {
   font-weight: 600;
-  color: var(--color-violet, #8b5cf6);
+  color: #a78bfa;
   text-decoration: none;
   border-radius: 4px;
   transition: opacity 0.16s ease, text-decoration-color 0.16s ease;
+}
+
+:global(html[data-color-scheme="light"]) .creatorLink,
+:global([data-mantine-color-scheme="light"]) .creatorLink {
+  color: var(--color-violet);
 }
 
 .creatorLink:hover {
@@ -198,6 +311,11 @@
 }
 
 @media (max-width: 960px) {
+  .footerCard {
+    padding: 32px 26px 22px;
+    border-radius: 22px;
+  }
+
   .topGrid {
     grid-template-columns: 1fr;
     gap: 28px;
@@ -207,7 +325,12 @@
     padding-right: 0;
     border-right: none;
     padding-bottom: 20px;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid rgba(167, 139, 250, 0.18);
+  }
+
+  :global(html[data-color-scheme="light"]) .brandBlock,
+  :global([data-mantine-color-scheme="light"]) .brandBlock {
+    border-bottom-color: rgba(124, 58, 237, 0.15);
   }
 
   .ctaCard {
@@ -221,6 +344,15 @@
 }
 
 @media (max-width: 576px) {
+  .footer {
+    padding: 16px 0 28px;
+  }
+
+  .footerCard {
+    padding: 24px 20px 20px;
+    border-radius: 20px;
+  }
+
   .columnsNav {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;

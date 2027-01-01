@@ -35,7 +35,8 @@ const FOOTER_COLUMNS = [
 export const Footer = () => (
   <footer className={styles.footer}>
     <Container size="xl" className={styles.container}>
-      <div className={styles.topGrid}>
+      <div className={styles.footerCard}>
+        <div className={styles.topGrid}>
         {/* Brand Column */}
         <div className={styles.brandBlock}>
           <Link to="/" className={styles.brandLink} aria-label="CoWatch Home">
@@ -44,7 +45,7 @@ export const Footer = () => (
           </Link>
           <p className={styles.tagline}>Watch together. Wherever you are.</p>
           <p className={styles.description}>
-            A social watch-party platform to stream, watch, and hang out with your friends in real time.
+            A social watch-party platform to stream, watch, and hang out with your friends and family.
           </p>
         </div>
 
@@ -98,6 +99,7 @@ export const Footer = () => (
             Ganesh Reddy Katam
           </Link>
         </div>
+      </div>
       </div>
     </Container>
   </footer>
