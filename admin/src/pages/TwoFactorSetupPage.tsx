@@ -18,7 +18,7 @@ interface TotpEnrollment {
 }
 
 export const TwoFactorSetupPage: React.FC = () => {
-  const { principal, configured, setRecoveryCodes, refreshPrincipal } = useAuth();
+  const { principal, configured, setRecoveryCodes, refreshPrincipal, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
   const contentRef = useRef<HTMLElement>(null);
@@ -33,6 +33,13 @@ export const TwoFactorSetupPage: React.FC = () => {
   useStaggerChildren(contentRef, ":scope > *", { y: 10, duration: 0.3, stagger: 0.05 });
 
   const skipTarget = principal ? "/" : "/login";
+
+  const handleBackOrSkip = async () => {
+    if (!principal) {
+      await signOut().catch(() => undefined);
+    }
+    navigate(skipTarget);
+  };
 
   const handleContinue = async () => {
     setError(null);
@@ -117,8 +124,8 @@ export const TwoFactorSetupPage: React.FC = () => {
               { value: "system", label: "System", icon: <Monitor size={13} /> },
             ]}
           />
-          <Button variant="ghost" size="sm" onClick={() => navigate(skipTarget)}>
-            Skip for now
+          <Button variant="ghost" size="sm" onClick={() => void handleBackOrSkip()}>
+            {principal ? "Skip for now" : "Back to Sign In"}
           </Button>
         </div>
       </header>

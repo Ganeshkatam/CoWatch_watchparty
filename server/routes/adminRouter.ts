@@ -304,6 +304,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            u.created_at,
            u.last_sign_in_at,
            u.${getAuthSql().bannedCol} AS banned_until,
+           (${getAuthSql().isCustom ? `u.${getAuthSql().bannedCol} IS NOT NULL` : `(u.${getAuthSql().bannedCol} IS NOT NULL AND u.${getAuthSql().bannedCol} > clock_timestamp())`}) AS suspended,
            p.username,
            p.display_name,
            p.avatar_url,
@@ -352,6 +353,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const userRes = await pool.query(
         `SELECT
            u.id, u.email, u.${getAuthSql().verifiedCol} AS email_confirmed_at, u.created_at, u.last_sign_in_at, u.${getAuthSql().bannedCol} AS banned_until,
+           (${getAuthSql().isCustom ? `u.${getAuthSql().bannedCol} IS NOT NULL` : `(u.${getAuthSql().bannedCol} IS NOT NULL AND u.${getAuthSql().bannedCol} > clock_timestamp())`}) AS suspended,
            ${getAuthSql().providerExpr} AS auth_provider,
            p.username, p.display_name, p.avatar_url, p.terms_agreed_at,
            arl.plan_id, COALESCE(arl.enabled, true) AS rooms_enabled,
@@ -513,7 +515,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           reason: cleanReason,
           req,
         });
-        res.json({ success: true, suspended, bannedUntil: suspended ? new Date().toISOString() : null });
+        res.json({ success: true, suspended, bannedUntil: null });
         return;
       }
 
@@ -733,6 +735,17 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const outcome = endRes.rows[0]?.result || {};
       const newStatus = outcome.status === "inactive" ? "inactive" : "ended";
 
+      if (!roomRow.isPermanent) {
+        await pool.query(
+          `UPDATE public.room_admissions
+           SET revoked_at = clock_timestamp()
+           WHERE "roomId" = $1::uuid AND revoked_at IS NULL`,
+          [roomRow.roomId],
+        ).catch((revErr) => {
+          console.error("[Admin] Failed to revoke room_admissions on room end:", revErr);
+        });
+      }
+
       const memRoom = rooms.get(roomRow.roomId) || (roomRow.joining_id ? rooms.get(roomRow.joining_id) : undefined);
       if (memRoom) {
         memRoom.status = newStatus;
@@ -817,6 +830,17 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const memRoom = rooms.get(id) || (beforeRes.rows[0].joining_id ? rooms.get(beforeRes.rows[0].joining_id) : undefined);
       if (memRoom) {
         memRoom.isChatDisabled = isChatDisabled;
+        const payload = {
+          roomId: id,
+          isChatDisabled,
+        };
+        if (typeof memRoom.emitToRoom === "function") {
+          memRoom.emitToRoom("REC:chatDisabled", payload);
+          memRoom.emitToRoom("REC:getRoomState", { isChatDisabled });
+        } else if (io) {
+          io.of(memRoom.roomId).emit("REC:chatDisabled", payload);
+          io.of(memRoom.roomId).emit("REC:getRoomState", { isChatDisabled });
+        }
       }
 
       await recordAdminAuditLog(pool, {
@@ -977,7 +1001,17 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       }
 
       const row = deleted.rows[0];
-      const memRoom = rooms.get(row.roomId) as unknown as { bannedIdentities?: Set<string> } | undefined;
+      let memRoom = rooms.get(row.roomId) as unknown as { bannedIdentities?: Set<string> } | undefined;
+      if (!memRoom) {
+        const aliasRes = await pool.query<{ joining_id: string | null }>(
+          `SELECT joining_id FROM public.rooms WHERE "roomId" = $1::uuid LIMIT 1`,
+          [row.roomId],
+        ).catch(() => ({ rows: [] as Array<{ joining_id: string | null }> }));
+        const joiningId = aliasRes.rows[0]?.joining_id;
+        if (joiningId) {
+          memRoom = rooms.get(joiningId) as unknown as { bannedIdentities?: Set<string> } | undefined;
+        }
+      }
       if (memRoom?.bannedIdentities) {
         if (row.client_identity) memRoom.bannedIdentities.delete(row.client_identity);
         if (row.user_id) memRoom.bannedIdentities.delete(row.user_id);
@@ -1237,15 +1271,35 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const nextBody = typeof body.body === "string" && body.body.trim() ? body.body.trim().slice(0, 2000) : prev.body;
       const nextLevel = typeof body.level === "string" && (ANNOUNCEMENT_LEVELS as readonly string[]).includes(body.level) ? body.level : prev.level;
       const nextActive = typeof body.is_active === "boolean" ? body.is_active : prev.is_active;
+      const nextActionLabel =
+        body.action_label !== undefined
+          ? (typeof body.action_label === "string" && body.action_label.trim() ? body.action_label.trim().slice(0, 60) : null)
+          : prev.action_label;
+      let nextActionUrl: string | null = prev.action_url;
+      if (body.action_url !== undefined) {
+        if (body.action_url === null || (typeof body.action_url === "string" && !body.action_url.trim())) {
+          nextActionUrl = null;
+        } else if (typeof body.action_url === "string") {
+          const candidate = body.action_url.trim();
+          if (!isSafeHttpUrl(candidate)) {
+            res.status(400).json({ error: "action_url must be a valid https URL" });
+            return;
+          }
+          nextActionUrl = candidate;
+        } else {
+          res.status(400).json({ error: "action_url must be a valid https URL" });
+          return;
+        }
+      }
 
       const updated = await pool.query(
         `UPDATE public.announcements
-         SET title = $1, body = $2, level = $3, is_active = $4,
+         SET title = $1, body = $2, level = $3, is_active = $4, action_label = $5, action_url = $6,
              published_at = CASE WHEN $4 AND published_at IS NULL THEN clock_timestamp() ELSE published_at END,
              updated_at = clock_timestamp()
-         WHERE id = $5::uuid
+         WHERE id = $7::uuid
          RETURNING *`,
-        [nextTitle, nextBody, nextLevel, nextActive, id],
+        [nextTitle, nextBody, nextLevel, nextActive, nextActionLabel, nextActionUrl, id],
       );
 
       await recordAdminAuditLog(pool, {
@@ -1757,34 +1811,42 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
 
+    const hasConnect = typeof (pool as Pool).connect === "function";
+    const client = hasConnect ? await (pool as Pool).connect() : null;
+    const q = client ? client.query.bind(client) : pool.query.bind(pool);
+
     try {
-      const beforeRes = await pool.query(
-        `SELECT user_id, role, notes, revoked_at FROM public.admin_members WHERE user_id = $1::uuid AND revoked_at IS NULL`,
+      if (client) await client.query("BEGIN");
+      const beforeRes = await q(
+        `SELECT user_id, role, notes, revoked_at FROM public.admin_members WHERE user_id = $1::uuid AND revoked_at IS NULL${client ? " FOR UPDATE" : ""}`,
         [userId],
       );
       if (beforeRes.rows.length === 0) {
+        if (client) await client.query("ROLLBACK").catch(() => undefined);
         res.status(404).json({ error: "Active admin member not found" });
         return;
       }
       const prev = beforeRes.rows[0];
       if (prev.role === "super_admin" && role !== "super_admin") {
-        const countRes = await pool.query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM public.admin_members WHERE role = 'super_admin' AND revoked_at IS NULL`,
+        const superAdminsRes = await q(
+          `SELECT user_id FROM public.admin_members WHERE role = 'super_admin' AND revoked_at IS NULL${client ? " FOR UPDATE" : ""}`,
         );
-        if ((Number(countRes.rows[0]?.cnt) || 0) <= 1) {
+        if (superAdminsRes.rows.length <= 1) {
+          if (client) await client.query("ROLLBACK").catch(() => undefined);
           res.status(409).json({ error: "Cannot demote the last active super_admin" });
           return;
         }
       }
 
       const cleanNotes = notes !== undefined ? (typeof notes === "string" ? notes.trim().slice(0, 500) || null : null) : prev.notes;
-      const updateRes = await pool.query(
+      const updateRes = await q(
         `UPDATE public.admin_members
          SET role = $1, notes = $2, updated_at = clock_timestamp()
          WHERE user_id = $3::uuid AND revoked_at IS NULL
          RETURNING user_id, role, notes, updated_at`,
         [role, cleanNotes, userId],
       );
+      if (client) await client.query("COMMIT");
 
       await recordAdminAuditLog(pool, {
         actor: req.admin!,
@@ -1798,8 +1860,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
 
       res.json({ success: true, member: updateRes.rows[0] });
     } catch (err) {
+      if (client) await client.query("ROLLBACK").catch(() => undefined);
       console.error("[Admin] Update admin member error:", err);
       res.status(500).json({ error: "Failed to update admin role" });
+    } finally {
+      if (client) client.release();
     }
   });
 
@@ -1812,32 +1877,40 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
 
+    const hasConnect = typeof (pool as Pool).connect === "function";
+    const client = hasConnect ? await (pool as Pool).connect() : null;
+    const q = client ? client.query.bind(client) : pool.query.bind(pool);
+
     try {
-      const beforeRes = await pool.query(
-        `SELECT user_id, role FROM public.admin_members WHERE user_id = $1::uuid AND revoked_at IS NULL`,
+      if (client) await client.query("BEGIN");
+      const beforeRes = await q(
+        `SELECT user_id, role FROM public.admin_members WHERE user_id = $1::uuid AND revoked_at IS NULL${client ? " FOR UPDATE" : ""}`,
         [userId],
       );
       if (beforeRes.rows.length === 0) {
+        if (client) await client.query("ROLLBACK").catch(() => undefined);
         res.status(404).json({ error: "Active admin member not found" });
         return;
       }
       if (beforeRes.rows[0].role === "super_admin") {
-        const countRes = await pool.query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM public.admin_members WHERE role = 'super_admin' AND revoked_at IS NULL`,
+        const superAdminsRes = await q(
+          `SELECT user_id FROM public.admin_members WHERE role = 'super_admin' AND revoked_at IS NULL${client ? " FOR UPDATE" : ""}`,
         );
-        if ((Number(countRes.rows[0]?.cnt) || 0) <= 1) {
+        if (superAdminsRes.rows.length <= 1) {
+          if (client) await client.query("ROLLBACK").catch(() => undefined);
           res.status(409).json({ error: "Cannot revoke the last active super_admin" });
           return;
         }
       }
 
-      const updateRes = await pool.query(
+      const updateRes = await q(
         `UPDATE public.admin_members
          SET revoked_at = clock_timestamp(), revoked_by = $1::uuid, updated_at = clock_timestamp()
          WHERE user_id = $2::uuid AND revoked_at IS NULL
          RETURNING user_id, role, revoked_at`,
         [req.admin!.userId, userId],
       );
+      if (client) await client.query("COMMIT");
 
       await recordAdminAuditLog(pool, {
         actor: req.admin!,
@@ -1852,8 +1925,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
 
       res.json({ success: true });
     } catch (err) {
+      if (client) await client.query("ROLLBACK").catch(() => undefined);
       console.error("[Admin] Revoke admin member error:", err);
       res.status(500).json({ error: "Failed to revoke admin member" });
+    } finally {
+      if (client) client.release();
     }
   });
 

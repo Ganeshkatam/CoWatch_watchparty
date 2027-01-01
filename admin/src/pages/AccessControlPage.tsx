@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { Modal, StatusBadge } from "../components/Ui";
+import { ConfirmationDialog } from "../components/feedback";
 import type { AdminMemberRow, AdminPermission, AdminRole } from "../types";
 
 export const AccessControlPage: React.FC = () => {
@@ -17,6 +18,8 @@ export const AccessControlPage: React.FC = () => {
   const [role, setRole] = useState<AdminRole>("moderator");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingRevoke, setPendingRevoke] = useState<AdminMemberRow | null>(null);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{ member: AdminMemberRow; nextRole: AdminRole } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -139,7 +142,12 @@ export const AccessControlPage: React.FC = () => {
                       <select
                         className="select"
                         value={m.role}
-                        onChange={(e) => void changeRole(m.user_id, e.target.value as AdminRole)}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as AdminRole;
+                          if (nextRole !== m.role) {
+                            setPendingRoleChange({ member: m, nextRole });
+                          }
+                        }}
                       >
                         {roles.map((r) => (
                           <option key={r} value={r}>{r}</option>
@@ -151,7 +159,7 @@ export const AccessControlPage: React.FC = () => {
                   <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(m.granted_at)}</td>
                   <td>
                     {!m.revoked_at ? (
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => void revokeMember(m.user_id)}>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingRevoke(m)}>
                         Revoke
                       </button>
                     ) : (
@@ -217,6 +225,45 @@ export const AccessControlPage: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(pendingRoleChange)}
+        tier="reason-required"
+        title="Confirm Admin Role Change"
+        description={
+          pendingRoleChange
+            ? `Change ${pendingRoleChange.member.email || pendingRoleChange.member.user_id} from ${pendingRoleChange.member.role} to ${pendingRoleChange.nextRole}?`
+            : ""
+        }
+        confirmLabel="Update Role"
+        onCancel={() => setPendingRoleChange(null)}
+        onConfirm={() => {
+          if (!pendingRoleChange) return;
+          const target = pendingRoleChange;
+          setPendingRoleChange(null);
+          void changeRole(target.member.user_id, target.nextRole);
+        }}
+      />
+
+      <ConfirmationDialog
+        open={Boolean(pendingRevoke)}
+        tier="reason-required"
+        destructive
+        title="Revoke Administrator Access"
+        description={
+          pendingRevoke
+            ? `Immediately revoke admin panel access for ${pendingRevoke.email || pendingRevoke.user_id}?`
+            : ""
+        }
+        confirmLabel="Revoke Access"
+        onCancel={() => setPendingRevoke(null)}
+        onConfirm={() => {
+          if (!pendingRevoke) return;
+          const target = pendingRevoke;
+          setPendingRevoke(null);
+          void revokeMember(target.user_id);
+        }}
+      />
     </div>
   );
 };

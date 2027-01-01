@@ -246,7 +246,7 @@ export const OverviewPage: React.FC = () => {
                               <span style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", whiteSpace: "nowrap" }}>
                                 {room.roomTitle || room.joining_id || room.roomId.slice(0, 8)}
                               </span>
-                              {room.access_policy !== "public" && (
+                              {room.access_policy !== "open" && (
                                 <Lock size={12} style={{ color: "var(--text-muted)" }} aria-label="Private room" />
                               )}
                             </div>

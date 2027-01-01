@@ -3,7 +3,15 @@ import { RefreshCw } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Modal, PaginationBar, StatusBadge } from "../components/Ui";
+import { ConfirmationDialog } from "../components/feedback";
 import type { AbuseReportRow, FeedbackRow, PaginatedResponse, RoomBanRow } from "../types";
+
+const ALLOWED_FEEDBACK_TRANSITIONS: Record<string, string[]> = {
+  new: ["reviewed", "dismissed"],
+  reviewed: ["actioned", "dismissed", "new"],
+  actioned: ["reviewed", "dismissed"],
+  dismissed: ["reviewed"],
+};
 
 export const ModerationPage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -23,6 +31,7 @@ export const ModerationPage: React.FC = () => {
 
   const [reportModal, setReportModal] = useState<AbuseReportRow | null>(null);
   const [nextReportStatus, setNextReportStatus] = useState("investigating");
+  const [pendingBanRevoke, setPendingBanRevoke] = useState<RoomBanRow | null>(null);
   const [reportNotes, setReportNotes] = useState("");
 
   const [fbModal, setFbModal] = useState<FeedbackRow | null>(null);
@@ -238,7 +247,8 @@ export const ModerationPage: React.FC = () => {
                           className="btn btn-sm"
                           onClick={() => {
                             setFbModal(f);
-                            setNextFbStatus(f.status === "new" ? "reviewed" : "actioned");
+                            const validNext = ALLOWED_FEEDBACK_TRANSITIONS[f.status] || [];
+                            setNextFbStatus(validNext[0] || "reviewed");
                             setFbNotes(f.review_notes || "");
                           }}
                         >
@@ -281,7 +291,7 @@ export const ModerationPage: React.FC = () => {
                     <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(b.created_at)}</td>
                     {canWrite && (
                       <td>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void revokeBan(b.id)}>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingBanRevoke(b)}>
                           Revoke Ban
                         </button>
                       </td>
@@ -326,10 +336,9 @@ export const ModerationPage: React.FC = () => {
           <div className="field">
             <label>Next Status (current: {fbModal.status})</label>
             <select className="select" value={nextFbStatus} onChange={(e) => setNextFbStatus(e.target.value)}>
-              <option value="new">new</option>
-              <option value="reviewed">reviewed</option>
-              <option value="actioned">actioned</option>
-              <option value="dismissed">dismissed</option>
+              {(ALLOWED_FEEDBACK_TRANSITIONS[fbModal.status] || []).map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
             </select>
           </div>
           <div className="field">
@@ -344,6 +353,26 @@ export const ModerationPage: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(pendingBanRevoke)}
+        tier="reason-required"
+        destructive
+        title="Revoke Room Ban"
+        description={
+          pendingBanRevoke
+            ? `Revoke ban for ${pendingBanRevoke.username || pendingBanRevoke.user_id || pendingBanRevoke.client_identity || "this user"} in room ${pendingBanRevoke.roomTitle || pendingBanRevoke.roomId.slice(0, 8)}?`
+            : ""
+        }
+        confirmLabel="Revoke Ban"
+        onCancel={() => setPendingBanRevoke(null)}
+        onConfirm={() => {
+          if (!pendingBanRevoke) return;
+          const id = pendingBanRevoke.id;
+          setPendingBanRevoke(null);
+          void revokeBan(id);
+        }}
+      />
     </div>
   );
 };

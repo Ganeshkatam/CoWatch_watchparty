@@ -83,6 +83,7 @@ export interface AdminUserRow {
   created_at: string;
   last_sign_in_at: string | null;
   banned_until: string | null;
+  suspended?: boolean;
   username: string | null;
   display_name: string | null;
   avatar_url: string | null;

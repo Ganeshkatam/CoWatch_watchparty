@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Send } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Modal, StatusBadge } from "../components/Ui";
+import { ConfirmationDialog } from "../components/feedback";
 import type { AnnouncementRow } from "../types";
 
 export const NotificationsPage: React.FC = () => {
@@ -23,6 +24,7 @@ export const NotificationsPage: React.FC = () => {
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [bTitle, setBTitle] = useState("");
   const [bBody, setBBody] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<AnnouncementRow | null>(null);
   const [bReason, setBReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -171,7 +173,7 @@ export const NotificationsPage: React.FC = () => {
                         <button type="button" className="btn btn-sm" onClick={() => void toggleActive(a)}>
                           {a.is_active ? "Deactivate" : "Activate"}
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void removeAnnouncement(a.id)}>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDelete(a)}>
                           Delete
                         </button>
                       </div>
@@ -248,6 +250,22 @@ export const NotificationsPage: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(pendingDelete)}
+        tier="reversible"
+        destructive
+        title="Delete Announcement"
+        description={pendingDelete ? `Permanently delete "${pendingDelete.title}"?` : ""}
+        confirmLabel="Delete"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          const id = pendingDelete.id;
+          setPendingDelete(null);
+          void removeAnnouncement(id);
+        }}
+      />
     </div>
   );
 };

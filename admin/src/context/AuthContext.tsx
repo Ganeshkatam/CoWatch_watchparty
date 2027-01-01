@@ -60,6 +60,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (session.mfaPending) {
         setPrincipal(null);
         setMfaPending(true);
+        if (typeof session.mfaEnrolled === "boolean") {
+          setMfaEnrolled(session.mfaEnrolled);
+        }
         setIsDenied(false);
         setAuthError(null);
         return;

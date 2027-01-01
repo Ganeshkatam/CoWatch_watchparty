@@ -112,7 +112,7 @@ body,
 
 .nav-link.active {
   background: var(--accent-soft);
-  color: #c7c3ff;
+  color: var(--brand-text-on-soft);
 }
 
 .sidebar-footer {
@@ -288,9 +288,9 @@ body,
 }
 
 .btn-danger {
-  background: var(--danger-soft);
-  border-color: rgba(239, 68, 68, 0.35);
-  color: #fca5a5;
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-fg);
+  color: var(--status-danger-fg);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -316,32 +316,32 @@ body,
 }
 
 .badge-success {
-  background: var(--success-soft);
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.3);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  border-color: var(--status-success-fg);
 }
 
 .badge-warning {
-  background: var(--warning-soft);
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.3);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+  border-color: var(--status-warning-fg);
 }
 
 .badge-danger {
-  background: var(--danger-soft);
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  border-color: var(--status-danger-fg);
 }
 
 .badge-info {
-  background: var(--info-soft);
-  color: #7dd3fc;
-  border-color: rgba(56, 189, 248, 0.3);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  border-color: var(--status-info-fg);
 }
 
 .badge-accent {
-  background: var(--accent-soft);
-  color: #c7c3ff;
+  background: var(--brand-primary-soft);
+  color: var(--brand-text-on-soft);
   border-color: var(--brand-primary);
 }
 
@@ -399,21 +399,21 @@ tbody tr:hover td {
 }
 
 .alert-error {
-  background: var(--danger-soft);
-  border-color: rgba(239, 68, 68, 0.35);
-  color: #fecaca;
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-fg);
+  color: var(--status-danger-fg);
 }
 
 .alert-success {
-  background: var(--success-soft);
-  border-color: rgba(34, 197, 94, 0.35);
-  color: #bbf7d0;
+  background: var(--status-success-bg);
+  border-color: var(--status-success-fg);
+  color: var(--status-success-fg);
 }
 
 .alert-warning {
-  background: var(--warning-soft);
-  border-color: rgba(245, 158, 11, 0.35);
-  color: #fde68a;
+  background: var(--status-warning-bg);
+  border-color: var(--status-warning-fg);
+  color: var(--status-warning-fg);
 }
 
 .tabs {

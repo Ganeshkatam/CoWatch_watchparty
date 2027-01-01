@@ -57,7 +57,7 @@ function roleBadgeTone(role: string | null | undefined): "neutral" | "brand" | "
 }
 
 function isUserSuspended(u: AdminUserRow): boolean {
-  return Boolean(u.banned_until && new Date(u.banned_until) > new Date());
+  return Boolean(u.suspended || (u.banned_until && new Date(u.banned_until) > new Date()));
 }
 
 export const UsersPage: React.FC = () => {

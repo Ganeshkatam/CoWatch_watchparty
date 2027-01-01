@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { PaginationBar, StatusBadge } from "../components/Ui";
+import { ConfirmationDialog } from "../components/feedback";
 import type { EmailOutboxRow, EmailSuppressionRow, PaginatedResponse } from "../types";
 
 export const EmailsPage: React.FC = () => {
@@ -19,6 +20,7 @@ export const EmailsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingDeleteHash, setPendingDeleteHash] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -193,7 +195,7 @@ export const EmailsPage: React.FC = () => {
                     <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(s.created_at)}</td>
                     {canWrite && (
                       <td>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void removeSuppression(s.email_hash)}>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDeleteHash(s.email_hash)}>
                           Remove
                         </button>
                       </td>
@@ -206,6 +208,22 @@ export const EmailsPage: React.FC = () => {
           <PaginationBar pagination={suppPage} onPageChange={(p) => setSuppPage((prev) => ({ ...prev, page: p }))} />
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(pendingDeleteHash)}
+        tier="reversible"
+        destructive
+        title="Remove Email Suppression"
+        description="Remove this recipient hash from the suppression list? Future emails may resume delivery to this address."
+        confirmLabel="Remove"
+        onCancel={() => setPendingDeleteHash(null)}
+        onConfirm={() => {
+          if (!pendingDeleteHash) return;
+          const hash = pendingDeleteHash;
+          setPendingDeleteHash(null);
+          void removeSuppression(hash);
+        }}
+      />
     </div>
   );
 };
