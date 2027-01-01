@@ -15,6 +15,7 @@ import config from "../config.ts";
 import { postgres as defaultPostgres } from "./postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "./supabase.ts";
 import { getClientIp } from "./rateLimit.ts";
+import { getPlatformSettings, isIpAllowedByList } from "./platformSettings.ts";
 import { constantTimeEqual, parseCookieValue, sha256Hex } from "../auth/crypto.ts";
 
 export type AdminRole = "super_admin" | "moderator" | "support" | "analyst";
@@ -224,6 +225,10 @@ export async function resolveAdminSession(
       }
       if (!isValidAdminRole(row.role)) {
         return { authorized: false, statusCode: 403, error: "Admin access is not enabled for this account" };
+      }
+      const platformSettings = await getPlatformSettings(db);
+      if (platformSettings.admin_ip_allowlist.length > 0 && !isIpAllowedByList(getClientIp(req), platformSettings.admin_ip_allowlist)) {
+        return { authorized: false, statusCode: 403, error: "Access from this network address is not permitted." };
       }
       if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase())) {
         const csrfHeader = req.headers["x-csrf-token"];

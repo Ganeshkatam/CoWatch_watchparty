@@ -24,7 +24,7 @@ import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHe
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { ChartContainer, DataSummary, EmptyState, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, Skeleton, ToastProvider, useToast } from "./components/feedback";
-import { Checkbox, FormField, Select, Switch, TextInput } from "./components/forms";
+import { Checkbox, FormField, Switch, TextInput } from "./components/forms";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
@@ -59,22 +59,6 @@ const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: React
   { id: "defaults", label: "Room Defaults", icon: <Sliders size={15} /> },
   { id: "notifications", label: "Notifications & Email", icon: <Bell size={15} /> },
   { id: "activity", label: "Activity & Data", icon: <ScrollText size={15} /> },
-];
-
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English (en)" },
-  { value: "hi", label: "Hindi (hi)" },
-  { value: "es", label: "Spanish (es)" },
-  { value: "fr", label: "French (fr)" },
-  { value: "de", label: "German (de)" },
-];
-
-const TIMEZONE_OPTIONS = [
-  { value: "Asia/Kolkata", label: "Asia/Kolkata (UTC+05:30)" },
-  { value: "UTC", label: "UTC (UTC+00:00)" },
-  { value: "America/New_York", label: "America/New_York" },
-  { value: "America/Los_Angeles", label: "America/Los_Angeles" },
-  { value: "Europe/London", label: "Europe/London" },
 ];
 
 const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onRequestSignOut }) => {
@@ -282,24 +266,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                           onChange={(e) => setDraft({ ...draft, support_email: e.target.value })}
                         />
                       </FormField>
-                      <FormField label="Default Language" htmlFor="st-lang">
-                        <Select
-                          id="st-lang"
-                          value={draft.default_language}
-                          disabled={!canEditPlatform}
-                          options={LANGUAGE_OPTIONS}
-                          onChange={(e) => setDraft({ ...draft, default_language: e.target.value as PlatformSettingsConfig["default_language"] })}
-                        />
-                      </FormField>
-                      <FormField label="Timezone" htmlFor="st-tz">
-                        <Select
-                          id="st-tz"
-                          value={draft.timezone}
-                          disabled={!canEditPlatform}
-                          options={TIMEZONE_OPTIONS}
-                          onChange={(e) => setDraft({ ...draft, timezone: e.target.value })}
-                        />
-                      </FormField>
                       <FormField label="Web Address" htmlFor="st-url">
                         <TextInput id="st-url" value={settings?.platform.appUrl ?? ""} disabled />
                       </FormField>
@@ -375,42 +341,29 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
 
               {draft && (
                 <div className="cw-grid-3">
-                  <ChartContainer title="Defaults & Limits" subtitle="Platform-wide media rules">
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                      <FormField label="Max Upload Size (MB)" htmlFor="st-upload">
-                        <TextInput
-                          id="st-upload"
-                          type="number"
-                          min={1}
-                          max={500}
-                          value={String(draft.max_upload_size_mb)}
-                          disabled={!canEditPlatform}
-                          onChange={(e) => setDraft({ ...draft, max_upload_size_mb: Number(e.target.value) || 50 })}
-                        />
-                      </FormField>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <Checkbox
-                          id="st-yt"
-                          label="YouTube links"
-                          checked={draft.allow_youtube}
-                          disabled={!canEditPlatform}
-                          onChange={(e) => setDraft({ ...draft, allow_youtube: e.target.checked })}
-                        />
-                        <Checkbox
-                          id="st-direct"
-                          label="Direct video links"
-                          checked={draft.allow_direct_links}
-                          disabled={!canEditPlatform}
-                          onChange={(e) => setDraft({ ...draft, allow_direct_links: e.target.checked })}
-                        />
-                        <Checkbox
-                          id="st-file"
-                          label="File uploads"
-                          checked={draft.allow_file_uploads}
-                          disabled={!canEditPlatform}
-                          onChange={(e) => setDraft({ ...draft, allow_file_uploads: e.target.checked })}
-                        />
-                      </div>
+                  <ChartContainer title="Allowed Media & Uploads" subtitle="Enforced live inside rooms and uploads">
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <Checkbox
+                        id="st-yt"
+                        label="YouTube links"
+                        checked={draft.allow_youtube}
+                        disabled={!canEditPlatform}
+                        onChange={(e) => setDraft({ ...draft, allow_youtube: e.target.checked })}
+                      />
+                      <Checkbox
+                        id="st-direct"
+                        label="Direct video links"
+                        checked={draft.allow_direct_links}
+                        disabled={!canEditPlatform}
+                        onChange={(e) => setDraft({ ...draft, allow_direct_links: e.target.checked })}
+                      />
+                      <Checkbox
+                        id="st-file"
+                        label="Image uploads (avatars & room covers)"
+                        checked={draft.allow_file_uploads}
+                        disabled={!canEditPlatform}
+                        onChange={(e) => setDraft({ ...draft, allow_file_uploads: e.target.checked })}
+                      />
                     </div>
                   </ChartContainer>
 

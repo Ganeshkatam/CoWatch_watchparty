@@ -1,4 +1,5 @@
 import config from "./config.ts";
+import { getCachedPlatformSettings } from "./utils/platformSettings.ts";
 import { Server, Socket } from "socket.io";
 import { randomUUID } from "crypto";
 import { getUser, validateToken, extractCustomerSocketToken } from "./utils/supabase.ts";
@@ -964,7 +965,28 @@ export class Room {
           socket.emit("errorMessage", "FORBIDDEN");
           return;
         }
-        this.startHosting(socket, String(data));
+        const mediaUrl = String(data).trim();
+        const mediaSettings = getCachedPlatformSettings();
+        if (mediaUrl && !mediaUrl.startsWith("local:") && /^https?:\/\//i.test(mediaUrl)) {
+          const isYouTube = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(
+            (() => {
+              try {
+                return new URL(mediaUrl).hostname;
+              } catch {
+                return "";
+              }
+            })(),
+          );
+          if (isYouTube && !mediaSettings.allow_youtube) {
+            socket.emit("CMD:error", { code: "SOURCE_DISABLED", message: "YouTube playback is temporarily paused." });
+            return;
+          }
+          if (!isYouTube && !mediaSettings.allow_direct_links) {
+            socket.emit("CMD:error", { code: "SOURCE_DISABLED", message: "Direct video links are temporarily paused." });
+            return;
+          }
+        }
+        this.startHosting(socket, mediaUrl);
       });
       socket.on("CMD:play", (data?: unknown) => {
         if (!validateNotExpired()) return;
@@ -1654,6 +1676,10 @@ export class Room {
   };
 
   private sendChatMessage = (socket: Socket, raw: unknown) => {
+    if (!getCachedPlatformSettings().enable_room_chat) {
+      socket.emit("CMD:error", { code: "CHAT_DISABLED", message: "Room chat is temporarily paused across CoWatch." });
+      return;
+    }
     const context = this.buildAuthorizationContext(socket);
     const auth = pureAuthorizeRoomAction(context, "chat:send");
     if (!auth.allowed) {
@@ -1678,6 +1704,10 @@ export class Room {
   };
 
   private addReaction = (socket: Socket, raw: unknown) => {
+    if (!getCachedPlatformSettings().enable_reactions) {
+      socket.emit("CMD:error", { code: "REACTIONS_DISABLED", message: "Reactions are temporarily paused." });
+      return;
+    }
     const context = this.buildAuthorizationContext(socket);
     const auth = pureAuthorizeRoomAction(context, "chat:reaction");
     if (!auth.allowed) {

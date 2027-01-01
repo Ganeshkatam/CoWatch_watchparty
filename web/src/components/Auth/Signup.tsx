@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useContext, useMemo } from "react";
+import { MetadataContext } from "../../MetadataContext";
 import { useHistory, useLocation, Link } from "react-router-dom";
 import {
   PasswordInput,
@@ -84,6 +85,8 @@ const getSessionAgeEligibility = (): boolean => {
 };
 
 export const Signup = () => {
+  const { platformSettings } = useContext(MetadataContext);
+  const registrationsClosed = platformSettings.maintenanceMode || !platformSettings.allowNewRegistrations;
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -615,7 +618,15 @@ export const Signup = () => {
                       }
                     />
 
-                    <Button fullWidth type="submit" mt="xs" loading={submitting}>Create account</Button>
+                    {registrationsClosed && (
+                      <Alert color="orange" mb="sm" title={platformSettings.maintenanceMode ? "Maintenance in progress" : "Sign-ups paused"}>
+                        {platformSettings.maintenanceMode
+                          ? "New accounts cannot be created while maintenance is underway."
+                          : "New account sign-ups are currently paused. Please check back later."}
+                      </Alert>
+                    )}
+
+                    <Button fullWidth type="submit" mt="xs" loading={submitting} disabled={registrationsClosed}>Create account</Button>
                   </form>
                 )}
               </div>

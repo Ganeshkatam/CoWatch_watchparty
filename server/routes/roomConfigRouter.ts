@@ -13,6 +13,7 @@ import {
   computePasscodeFingerprint as defaultComputePasscodeFingerprint,
 } from "../utils/roomPasscode.ts";
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
+import { getPlatformSettings } from "../utils/platformSettings.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
   return extractCustomerToken(req);
@@ -183,6 +184,16 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
+    const platformSettings = await getPlatformSettings(postgres);
+    if (platformSettings.maintenance_mode) {
+      res.status(503).json({ error: "CoWatch is currently undergoing maintenance. Please try again soon." });
+      return;
+    }
+    if (!platformSettings.allow_room_creation) {
+      res.status(403).json({ error: "Room creation is temporarily paused." });
+      return;
+    }
+
     const roomTitle =
       typeof req.body.roomTitle === "string"
         ? req.body.roomTitle.trim()
@@ -222,6 +233,10 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     }
 
     if (accessPolicy === "open") {
+      if (!platformSettings.allow_public_rooms) {
+        res.status(403).json({ error: "Open rooms are currently disabled. Please set an 8-character passcode." });
+        return;
+      }
       if (rawPasscode !== undefined && rawPasscode !== null && rawPasscode !== "") {
         res.status(400).json({
           error: "Open rooms cannot be created with a passcode.",
@@ -702,6 +717,15 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
             : rawAccessPolicy === "passcode"
               ? "passcode"
               : null;
+
+      if (nextAccessPolicy === "open") {
+        const updateSettings = await getPlatformSettings(postgres);
+        if (!updateSettings.allow_public_rooms) {
+          await client.query("ROLLBACK");
+          res.status(403).json({ error: "Open rooms are currently disabled. Keep a passcode enabled for this room." });
+          return;
+        }
+      }
 
       const isClearingDescription = typeof roomDescription === "string" && roomDescription.trim() === "";
       await client.query(

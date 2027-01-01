@@ -501,6 +501,23 @@ class CoWatch extends React.Component {
       });
       this.authSubscription = { unsubscribe };
 
+      // Fetch non-secret live platform settings (maintenance mode, registrations, room & media toggles)
+      fetch(`${serverPath}/api/public/settings`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((ps) => {
+          if (!ps || typeof ps !== "object") return;
+          this.setState({
+            platformSettings: {
+              ...DEFAULT_STATE.platformSettings,
+              ...ps,
+            },
+          });
+          if (typeof ps.platformName === "string" && ps.platformName.trim()) {
+            document.title = ps.platformName.trim();
+          }
+        })
+        .catch(() => {});
+
       // Fetch initial session with safe fallback that preserves cached session on refresh
       safeGetSession(4000)
         .then(({ data, error }: any) => {
@@ -576,6 +593,22 @@ class CoWatch extends React.Component {
                     <ChunkRecoveryWatcher />
                     <RootErrorBoundary>
                       <AppShell>
+                        {this.state.platformSettings.maintenanceMode && (
+                          <div
+                            role="status"
+                            style={{
+                              padding: "10px 16px",
+                              textAlign: "center",
+                              fontSize: "0.875rem",
+                              fontWeight: 500,
+                              background: "var(--mantine-color-orange-light)",
+                              color: "var(--mantine-color-orange-light-color)",
+                              borderBottom: "1px solid var(--mantine-color-orange-outline)",
+                            }}
+                          >
+                            {this.state.platformSettings.platformName} is currently undergoing maintenance. Some actions may be temporarily paused.
+                          </div>
+                        )}
                         <SpeedInsights />
                         <Analytics />
                         <Suspense fallback={<RouteFallback />}>

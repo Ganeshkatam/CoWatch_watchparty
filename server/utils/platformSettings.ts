@@ -55,6 +55,48 @@ export function setPlatformSettingsCache(next: PlatformSettings): void {
   cached = { value: next, expiresAt: Date.now() + CACHE_TTL_MS };
 }
 
+/** Synchronous reader for hot paths (e.g., Socket.IO handlers). Returns cached settings or defaults. */
+export function getCachedPlatformSettings(): PlatformSettings {
+  return cached?.value ?? DEFAULT_PLATFORM_SETTINGS;
+}
+
+function parseIpv4Int(ip: string): number | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    num = (num << 8) | n;
+  }
+  return num >>> 0;
+}
+
+/** Checks whether clientIp matches an entry in allowlist (exact IPv4/IPv6 or IPv4 CIDR). Empty list allows all. */
+export function isIpAllowedByList(clientIp: string | null | undefined, allowlist: readonly string[]): boolean {
+  if (!allowlist || allowlist.length === 0) return true;
+  if (!clientIp) return false;
+  const cleanClient = clientIp.replace(/^::ffff:/i, "").trim().toLowerCase();
+  const clientV4 = parseIpv4Int(cleanClient);
+  for (const rawEntry of allowlist) {
+    const entry = rawEntry.replace(/^::ffff:/i, "").trim().toLowerCase();
+    if (!entry) continue;
+    if (entry === cleanClient) return true;
+    const slash = entry.indexOf("/");
+    if (slash > 0 && clientV4 !== null) {
+      const baseStr = entry.slice(0, slash);
+      const prefix = Number(entry.slice(slash + 1));
+      const baseV4 = parseIpv4Int(baseStr);
+      if (baseV4 !== null && Number.isInteger(prefix) && prefix >= 0 && prefix <= 32) {
+        const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
+        if ((clientV4 & mask) === (baseV4 & mask)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export async function getPlatformSettings(pool: Pick<Pool, "query"> | null | undefined): Promise<PlatformSettings> {
   if (cached && Date.now() < cached.expiresAt) {
     return cached.value;

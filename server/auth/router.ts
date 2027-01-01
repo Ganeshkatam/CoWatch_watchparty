@@ -728,6 +728,24 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
         userAgent: String(req.headers["user-agent"] || ""),
       });
       setSessionCookies(res, "admin", issued);
+      // Enforce max_admin_concurrent_sessions by revoking the oldest active admin sessions
+      const settings = await getPlatformSettings(pool);
+      if (pool && settings.max_admin_concurrent_sessions >= 1) {
+        await pool.query(
+          `UPDATE app_auth.user_sessions
+           SET revoked_at = clock_timestamp(), revoked_reason = 'max_concurrent_sessions'
+           WHERE id IN (
+             SELECT id FROM app_auth.user_sessions
+             WHERE user_id = $1::uuid
+               AND audience = 'admin'
+               AND revoked_at IS NULL
+               AND idle_expires_at > clock_timestamp()
+             ORDER BY created_at DESC
+             OFFSET $2::int
+           )`,
+          [ctx.user.id, settings.max_admin_concurrent_sessions],
+        ).catch(() => undefined);
+      }
       res.json({ user: issued.user, csrfToken: issued.csrfToken, role: issued.adminRole, mfaPending: false });
     } catch (err) {
       handleError(res, err);

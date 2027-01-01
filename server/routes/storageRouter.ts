@@ -2,6 +2,7 @@ import express, { type Request, type Response, Router } from "express";
 import type { Pool } from "pg";
 import { supabaseAdmin, validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
+import { getPlatformSettings } from "../utils/platformSettings.ts";
 
 function extractBearerToken(req: Request): string | undefined {
   return extractCustomerToken(req);
@@ -96,6 +97,15 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
   router.post("/storage/avatar/upload-url", async (req: Request, res: Response) => {
     const caller = await authenticateCaller(req, res);
     if (!caller) return;
+    const settings = await getPlatformSettings(postgres);
+    if (settings.maintenance_mode) {
+      res.status(503).json({ error: { code: "MAINTENANCE_MODE", message: "CoWatch is currently undergoing maintenance." } });
+      return;
+    }
+    if (!settings.allow_file_uploads) {
+      res.status(403).json({ error: { code: "UPLOADS_DISABLED", message: "Image uploads are temporarily paused." } });
+      return;
+    }
 
     const validation = validateImageRequest(req.body?.contentType, req.body?.fileSize);
     if (!validation.ok) {
@@ -187,6 +197,15 @@ export function createStorageRouter(options: StorageRouterOptions): Router {
   router.post("/storage/room-cover/upload-url", async (req: Request, res: Response) => {
     const caller = await authenticateCaller(req, res);
     if (!caller) return;
+    const settings = await getPlatformSettings(postgres);
+    if (settings.maintenance_mode) {
+      res.status(503).json({ error: { code: "MAINTENANCE_MODE", message: "CoWatch is currently undergoing maintenance." } });
+      return;
+    }
+    if (!settings.allow_file_uploads) {
+      res.status(403).json({ error: { code: "UPLOADS_DISABLED", message: "Image uploads are temporarily paused." } });
+      return;
+    }
 
     const rawRoomId = req.body?.roomId;
     if (typeof rawRoomId !== "string" || !rawRoomId.trim()) {

@@ -227,6 +227,7 @@ export function registerAdminRealtimeNamespace(io: Server, deps: AdminAuthDeps =
   });
 
   adminRealtimeIo = io;
+  void getPlatformSettings(deps.postgres ?? defaultPostgres);
   if (adminPulseTimer) clearInterval(adminPulseTimer);
   adminPulseTimer = setInterval(() => {
     if (nsp.sockets.size > 0) {
@@ -1101,7 +1102,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
-    if (cleanReason.length < 3) {
+    const policy = await getPlatformSettings(pool);
+    if (policy.require_reason_for_sensitive_actions && cleanReason.length < 3) {
       res.status(400).json({ error: "A reason (min 3 characters) is required" });
       return;
     }
@@ -1160,7 +1162,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
-    if (cleanReason.length < 3) {
+    const policy = await getPlatformSettings(pool);
+    if (policy.require_reason_for_sensitive_actions && cleanReason.length < 3) {
       res.status(400).json({ error: "A reason (min 3 characters) is required" });
       return;
     }
@@ -1487,7 +1490,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
-    if (cleanReason.length < 3) {
+    const policy = await getPlatformSettings(pool);
+    if (policy.require_reason_for_sensitive_actions && cleanReason.length < 3) {
       res.status(400).json({ error: "A reason (min 3 characters) is required" });
       return;
     }
@@ -2719,7 +2723,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
-    if (cleanReason.length < 3) {
+    const policy = await getPlatformSettings(pool);
+    if (policy.require_reason_for_sensitive_actions && cleanReason.length < 3) {
       res.status(400).json({ error: "A reason (min 3 characters) is required" });
       return;
     }

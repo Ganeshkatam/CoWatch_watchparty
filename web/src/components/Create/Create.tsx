@@ -100,7 +100,9 @@ const COVER_PRESETS: CoverPreset[] = [
 ];
 
 export const Create = () => {
-  const { user } = useContext(MetadataContext);
+  const { user, platformSettings } = useContext(MetadataContext);
+  const roomCreationPaused = platformSettings.maintenanceMode || !platformSettings.allowRoomCreation;
+  const openRoomsAllowed = platformSettings.allowPublicRooms;
   const history = useHistory();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -727,23 +729,25 @@ export const Create = () => {
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={roomType === "open"}
-                    className={`${styles.roomTypeOption} ${
-                      roomType === "open" ? styles.roomTypeOptionActive : ""
-                    }`}
-                    onClick={() => setRoomType("open")}
-                  >
-                    <IconWorld size={17} className={styles.roomTypeIcon} aria-hidden="true" />
-                    <div className={styles.roomTypeMeta}>
-                      <span className={styles.roomTypeTitle}>Open</span>
-                      <span className={styles.roomTypeDesc}>
-                        No passcode needed to join.
-                      </span>
-                    </div>
-                  </button>
+                  {openRoomsAllowed && (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={roomType === "open"}
+                      className={`${styles.roomTypeOption} ${
+                        roomType === "open" ? styles.roomTypeOptionActive : ""
+                      }`}
+                      onClick={() => setRoomType("open")}
+                    >
+                      <IconWorld size={17} className={styles.roomTypeIcon} aria-hidden="true" />
+                      <div className={styles.roomTypeMeta}>
+                        <span className={styles.roomTypeTitle}>Open</span>
+                        <span className={styles.roomTypeDesc}>
+                          No passcode needed to join.
+                        </span>
+                      </div>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1138,11 +1142,18 @@ export const Create = () => {
               >
                 Cancel
               </Button>
+              {roomCreationPaused && (
+                <Alert color="orange" mb="sm" title={platformSettings.maintenanceMode ? "Maintenance in progress" : "Room creation paused"}>
+                  {platformSettings.maintenanceMode
+                    ? "New rooms cannot be created while maintenance is underway."
+                    : "Room creation is temporarily paused. Please try again later."}
+                </Alert>
+              )}
               <Button
                 type="submit"
                 size="md"
                 color="violet"
-                disabled={loading || entitlement?.enabled === false}
+                disabled={loading || entitlement?.enabled === false || roomCreationPaused}
                 loading={loading}
                 leftSection={
                   loading ? (
