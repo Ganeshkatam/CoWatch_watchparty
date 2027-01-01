@@ -108,7 +108,6 @@ export const AdminUpdateIndicator: React.FC = () => {
   const [latest, setLatest] = useState<AdminBuildInfo | null>(null);
   const [firstDetectedAt, setFirstDetectedAt] = useState<number | null>(null);
   const [dismissedId, setDismissedId] = useState<string | null>(() => readSession(DISMISSED_ID_KEY));
-  const [now, setNow] = useState<number>(() => Date.now());
   const lastCheckRef = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -175,11 +174,13 @@ export const AdminUpdateIndicator: React.FC = () => {
     };
   }, [current]);
 
+  // Silent auto-refresh once recommended grace window elapses (no live countdown UI)
   useEffect(() => {
     if (state !== "recommended" || !latest?.buildId || !firstDetectedAt) return;
-    const tick = () => {
-      const currentNow = Date.now();
-      setNow(currentNow);
+    const remainingMs = getAdminRemainingMs(state, current.buildId, firstDetectedAt);
+    if (remainingMs === null) return;
+
+    const triggerIfDue = () => {
       if (
         shouldAdminAutoRefresh(
           state,
@@ -187,16 +188,19 @@ export const AdminUpdateIndicator: React.FC = () => {
           latest.buildId,
           firstDetectedAt,
           readSession(AUTO_REFRESHED_ID_KEY),
-          currentNow,
         )
       ) {
         writeSession(AUTO_REFRESHED_ID_KEY, latest.buildId);
         window.location.reload();
       }
     };
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
+
+    if (remainingMs <= 0) {
+      triggerIfDue();
+      return;
+    }
+    const id = window.setTimeout(triggerIfDue, remainingMs);
+    return () => window.clearTimeout(id);
   }, [state, latest, firstDetectedAt, current.buildId]);
 
   if (state === "current" || !latest) return null;
@@ -223,8 +227,6 @@ export const AdminUpdateIndicator: React.FC = () => {
     );
   }
 
-  const remainingMs = getAdminRemainingMs(state, current.buildId, firstDetectedAt, now);
-  const countdown = remainingMs !== null ? formatAdminCountdown(remainingMs) : null;
   const isDismissed = dismissedId === latest.buildId;
   const shortCommit = latest.commit && latest.commit !== "unknown" ? latest.commit.slice(0, 7) : latest.buildId;
 
@@ -256,7 +258,6 @@ export const AdminUpdateIndicator: React.FC = () => {
       >
         <Sparkles size={13} style={{ color: "var(--brand-primary)" }} aria-hidden="true" />
         <span>Update ready</span>
-        {countdown && <span className="cw-mono cw-tabular" style={{ color: "var(--text-muted)" }}>{countdown}</span>}
       </button>
     );
   }
@@ -308,7 +309,6 @@ export const AdminUpdateIndicator: React.FC = () => {
           </div>
           <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--text-xs)", color: "var(--text-secondary)", lineHeight: 1.45 }}>
             A newer CoWatch Admin build is live.
-            {countdown ? ` Auto-refreshing in ${countdown}.` : ""}
           </p>
         </div>
       </div>
