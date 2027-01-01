@@ -51,10 +51,19 @@ async function runDuplicateSignupSecurityTests(): Promise<void> {
 
   const signupPath = path.join(rootDir, "web", "src", "components", "Auth", "Signup.tsx");
   const signupContent = fs.readFileSync(signupPath, "utf8");
-  assert.ok(signupContent.includes("/api/auth/duplicate-signup-alert"));
   assert.ok(signupContent.includes("We've sent a confirmation link to your email address. Please confirm your email to sign in."));
   assert.ok(signupContent.includes("!isDuplicate &&"));
   assert.ok(signupContent.includes("if (isDuplicate || resendCooldown > 0 || !email) return;"));
+
+  const authServicePath = path.join(rootDir, "server", "auth", "service.ts");
+  const authServiceContent = fs.readFileSync(authServicePath, "utf8");
+  assert.ok(authServiceContent.includes('type: "duplicate_signup"'));
+  assert.ok(authServiceContent.includes('return { status: "verification_sent" }'));
+
+  const authRouterPath = path.join(rootDir, "server", "auth", "router.ts");
+  const authRouterContent = fs.readFileSync(authRouterPath, "utf8");
+  assert.ok(authRouterContent.includes('event.type === "duplicate_signup"'));
+  assert.ok(authRouterContent.includes("sendDuplicateSignupSecurityAlert"));
 
   const routerPath = path.join(rootDir, "server", "routes", "authAccountRouter.ts");
   const routerContent = fs.readFileSync(routerPath, "utf8");

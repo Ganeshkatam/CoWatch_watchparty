@@ -344,7 +344,7 @@ export const Signup = () => {
         username: autoUsername,
         termsAgreed: true,
       });
-      setSuccess("Account created! Please check your email inbox to verify your address.");
+      setSuccess("We've sent a confirmation link to your email address. Please confirm your email to sign in.");
       setResendCooldown(60);
       return;
     } catch (err: any) {
