@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { NavLink } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import {
-  NavigationItem,
   PageContainer,
   TopNavigation,
   type TopNavEntry,
 } from "../components/navigation";
 import { Drawer } from "../components/feedback";
+import { useStaggerChildren } from "../theme/motion";
 
 export interface AdminApplicationShellProps {
   brandLabel?: string;
@@ -23,7 +25,7 @@ export interface AdminApplicationShellProps {
 
 /**
  * Horizontal top-navigation shell for CoWatch Admin (no permanent sidebar).
- * Automatically adapts to a compact slide-over sheet on mobile (<768px).
+ * Automatically adapts to a compact bottom-sheet menu on mobile (<768px).
  */
 export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
   brandLabel = "CoWatch",
@@ -39,11 +41,23 @@ export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileNavRef = useRef<HTMLDivElement>(null);
+
+  useStaggerChildren(mobileNavRef, ".cw-mobile-nav-tile, .cw-mobile-nav-section", {
+    y: 6,
+    duration: 0.18,
+    stagger: 0.025,
+    key: mobileOpen ? "open" : "closed",
+  });
 
   const handleNavigate = (to: string) => {
     setMobileOpen(false);
     onNavigate(to);
   };
+
+  const primaryLinks = navEntries.filter((e): e is Extract<TopNavEntry, { kind: "link" }> => e.kind === "link");
+  const groups = navEntries.filter((e): e is Extract<TopNavEntry, { kind: "group" }> => e.kind === "group");
+  const hasOddPrimary = primaryLinks.length % 2 === 1;
 
   return (
     <div className="cw-shell">
@@ -62,48 +76,61 @@ export const AdminApplicationShell: React.FC<AdminApplicationShellProps> = ({
 
       <Drawer
         open={mobileOpen}
-        title="Navigation"
+        title="Menu"
         onClose={() => setMobileOpen(false)}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-          {navEntries.map((entry) => {
-            if (entry.kind === "link") {
-              return (
-                <NavigationItem
-                  key={entry.id}
-                  to={entry.to}
-                  label={entry.label}
-                  end={entry.end}
-                  onClick={() => setMobileOpen(false)}
-                />
-              );
-            }
-            return (
-              <div key={entry.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: "var(--space-2)" }}>
-                <div
-                  style={{
-                    fontSize: "var(--text-xs)",
-                    fontWeight: "var(--weight-semibold)",
-                    color: "var(--text-muted)",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    padding: "4px 12px",
-                  }}
-                >
-                  {entry.label}
-                </div>
-                {entry.items.map((item) => (
-                  <NavigationItem
+        <div ref={mobileNavRef} className="cw-mobile-nav">
+          {primaryLinks.length > 0 && (
+            <div className="cw-mobile-nav-grid" role="navigation" aria-label="Main sections">
+              {primaryLinks.map((entry, idx) => {
+                const spanFull = hasOddPrimary && idx === 0;
+                return (
+                  <NavLink
+                    key={entry.id}
+                    to={entry.to}
+                    end={entry.end}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `cw-mobile-nav-tile${spanFull ? " is-primary-span" : ""}${isActive ? " is-active" : ""}`
+                    }
+                  >
+                    {entry.icon && (
+                      <span className="cw-mobile-nav-icon" aria-hidden="true">
+                        {entry.icon}
+                      </span>
+                    )}
+                    <span className="cw-mobile-nav-tile-label">{entry.label}</span>
+                    {spanFull && <ChevronRight size={15} className="cw-mobile-nav-chevron" aria-hidden="true" />}
+                  </NavLink>
+                );
+              })}
+            </div>
+          )}
+
+          {groups.map((group) => (
+            <div key={group.id} className="cw-mobile-nav-section">
+              <div className="cw-mobile-nav-section-label">{group.label}</div>
+              <div className="cw-mobile-nav-list" role="navigation" aria-label={group.label}>
+                {group.items.map((item) => (
+                  <NavLink
                     key={item.id}
                     to={item.to}
-                    label={item.label}
                     end={item.end}
                     onClick={() => setMobileOpen(false)}
-                  />
+                    className={({ isActive }) => `cw-mobile-nav-row${isActive ? " is-active" : ""}`}
+                  >
+                    {item.icon && (
+                      <span className="cw-mobile-nav-icon" aria-hidden="true">
+                        {item.icon}
+                      </span>
+                    )}
+                    <span className="cw-mobile-nav-tile-label">{item.label}</span>
+                    <ChevronRight size={15} className="cw-mobile-nav-chevron" aria-hidden="true" />
+                  </NavLink>
                 ))}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </Drawer>
 
