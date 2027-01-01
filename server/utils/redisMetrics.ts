@@ -25,6 +25,7 @@ export interface RedisMetricsSnapshot {
     core: InstanceMetric;
     edge: InstanceMetric;
     metrics: InstanceMetric;
+    security: InstanceMetric;
   };
   commandsByFeature: Record<string, number>;
   commandsByOp: Record<string, number>;
@@ -61,6 +62,7 @@ export class RedisMetricsTracker {
     core: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] as number[] },
     edge: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] as number[] },
     metrics: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] as number[] },
+    security: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] as number[] },
   };
 
   public recordCommand(
@@ -68,7 +70,7 @@ export class RedisMetricsTracker {
     op: string,
     latencyMs: number,
     success = true,
-    instance: 'core' | 'edge' | 'metrics' = 'edge'
+    instance: 'core' | 'edge' | 'metrics' | 'security' = 'edge'
   ): void {
     this.totalCommands++;
     if (!success) {
@@ -197,6 +199,7 @@ export class RedisMetricsTracker {
         core: formatInstance(this.instanceStats.core),
         edge: formatInstance(this.instanceStats.edge),
         metrics: formatInstance(this.instanceStats.metrics),
+        security: formatInstance(this.instanceStats.security),
       },
       commandsByFeature: featureObj,
       commandsByOp: opObj,
@@ -228,6 +231,7 @@ export class RedisMetricsTracker {
       core: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] },
       edge: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] },
       metrics: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] },
+      security: { commands: 0, errors: 0, totalLatencyMs: 0, maxLatencyMs: 0, latencySamples: [] },
     };
   }
 }

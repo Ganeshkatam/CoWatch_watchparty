@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import config from "../config.ts";
 import {
-  redisCore,
+  redisSecurity,
   atomicIncrWithTtl,
   getRateLimitCount,
   getRateLimitTtl,
@@ -49,7 +49,7 @@ export async function checkRateLimit(
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
 
-  if (redisCore.isAvailable()) {
+  if (redisSecurity.isAvailable()) {
     try {
       const redisKey = `ratelimit:${key}`;
       const currentCount = await getRateLimitCount(redisKey);
@@ -103,7 +103,7 @@ export async function recordAttempt(
 ): Promise<void> {
   const now = Date.now();
 
-  if (redisCore.isAvailable()) {
+  if (redisSecurity.isAvailable()) {
     try {
       const redisKey = `ratelimit:${key}`;
       // Phase 3 Command Economics: Atomic INCR with TTL applied on creation only (no separate EXPIRE round-trip)
@@ -129,7 +129,7 @@ export async function consumeRateLimitAtomic(
   maxAttempts: number,
   windowSeconds: number,
 ): Promise<RateLimitResult> {
-  if (redisCore.isAvailable()) {
+  if (redisSecurity.isAvailable()) {
     try {
       const redisKey = `ratelimit:${key}`;
       const count = await atomicIncrWithTtl(redisKey, windowSeconds, "ratelimit");
@@ -158,7 +158,7 @@ export async function consumeRateLimitAtomic(
 }
 
 export async function resetRateLimit(key: string): Promise<void> {
-  if (redisCore.isAvailable()) {
+  if (redisSecurity.isAvailable()) {
     try {
       await delRateLimit(`ratelimit:${key}`);
     } catch (err) {
@@ -297,7 +297,7 @@ export async function consumeAuthRateLimit(
   const nodeEnv = options?.nodeEnv ?? config.NODE_ENV ?? "production";
   const db = options?.db !== undefined ? options.db : defaultPostgres;
   const redisKey = `ratelimit:auth:${key}`;
-  const useRedis = options?.redisAvailable !== undefined ? options.redisAvailable : redisCore.isAvailable();
+  const useRedis = options?.redisAvailable !== undefined ? options.redisAvailable : redisSecurity.isAvailable();
 
   if (useRedis) {
     try {

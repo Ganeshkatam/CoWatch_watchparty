@@ -76,6 +76,7 @@ export interface OverviewData {
     redisCore: string;
     redisEdge: string;
     redisMetrics: string;
+    redisSecurity?: string;
     emailServiceConfigured: boolean;
     turnMode: string;
   };
@@ -551,6 +552,7 @@ export interface SystemHealthData {
     core: string;
     edge: string;
     metrics: string;
+    security?: string;
     snapshot?: Record<string, unknown>;
   };
   emailService: {

@@ -8,7 +8,7 @@ import https from "node:https";
 import http from "node:http";
 import { Server } from "socket.io";
 import { Room } from "./room.ts";
-import { coreRedis, metricsRedis, edgeRedis, metricsBuffer } from "./utils/redis.ts";
+import { coreRedis, metricsRedis, edgeRedis, securityRedis, metricsBuffer } from "./utils/redis.ts";
 import {
   supabaseAdmin,
   validateToken,
@@ -155,6 +155,9 @@ export async function handleFatalError(
           : Promise.resolve(),
         metricsRedis?.client
           ? Promise.resolve(metricsRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting metrics Redis:", err))
+          : Promise.resolve(),
+        securityRedis?.client
+          ? Promise.resolve(securityRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting security Redis:", err))
           : Promise.resolve(),
       ]),
     );

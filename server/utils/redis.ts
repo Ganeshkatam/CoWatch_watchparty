@@ -11,8 +11,9 @@ export { RedisMetrics };
 // 1. PostgreSQL    — Authoritative durable state (auth, quota, room lifecycle)
 // 2. Redis Core    — Distributed coordination (leases, locks, idempotency, pub/sub, rate limits)
 // 3. Redis Edge    — Disposable cache & presence (metadata, room counts, batched presence)
-// 4. Redis Metrics — Analytics (counters, HyperLogLog distincts, buffered periodic flushes)
-// 5. Local L1      — Process-local cache (bounded in-memory LRU + TTL)
+// 4. Redis Metrics  — Analytics (counters, HyperLogLog distincts, buffered periodic flushes)
+// 5. Redis Security — Rate limiting & abuse protection (REDIS_URL, isolated from Core leases)
+// 6. Local L1       — Process-local cache (bounded in-memory LRU + TTL)
 //
 // Topology Invariants:
 // - PostgreSQL: Sole durable source of truth.
@@ -121,7 +122,7 @@ function createRedisClient(url: string | undefined, name: string): Redis | undef
   }
 }
 
-export type RedisTier = "core" | "edge" | "metrics";
+export type RedisTier = "core" | "edge" | "metrics" | "security";
 
 export class ManagedRedisClient {
   public readonly tier: RedisTier;
@@ -170,12 +171,13 @@ export class ManagedRedisClient {
   }
 }
 
-// 3 Isolated Redis Instances (Core, Edge, Metrics)
+// 4 Isolated Redis Instances (Core, Edge, Metrics, Security)
 // In production: REDIS_CORE_URL, REDIS_EDGE_URL, and REDIS_METRICS_URL are strictly required.
-// Production has NO fallback.
+// REDIS_URL (when set as a distinct 4th instance) powers dedicated rate-limiting & security isolation.
 let coreUrl: string | undefined;
 let edgeUrl: string | undefined;
 let metricsUrl: string | undefined;
+let securityUrl: string | undefined;
 
 if (config.NODE_ENV === "production") {
   const missing = [
@@ -195,19 +197,45 @@ if (config.NODE_ENV === "production") {
   coreUrl = config.REDIS_CORE_URL;
   edgeUrl = config.REDIS_EDGE_URL;
   metricsUrl = config.REDIS_METRICS_URL;
+  securityUrl = config.REDIS_URL && config.REDIS_URL !== coreUrl ? config.REDIS_URL : undefined;
 } else {
   // Local development / testing compatibility fallback
   coreUrl = config.REDIS_CORE_URL || config.REDIS_URL || undefined;
   edgeUrl = config.REDIS_EDGE_URL || config.REDIS_URL || undefined;
   metricsUrl = config.REDIS_METRICS_URL || config.REDIS_URL || undefined;
+  securityUrl =
+    config.REDIS_URL &&
+    config.REDIS_URL !== config.REDIS_CORE_URL &&
+    config.REDIS_URL !== config.REDIS_EDGE_URL &&
+    config.REDIS_URL !== config.REDIS_METRICS_URL
+      ? config.REDIS_URL
+      : undefined;
 }
 
 export const coreRedis = new ManagedRedisClient("core", coreUrl);
 export const edgeRedis = new ManagedRedisClient("edge", edgeUrl);
 export const metricsRedis = new ManagedRedisClient("metrics", metricsUrl);
+export const securityRedis = new ManagedRedisClient("security", securityUrl);
+
+function getRateLimitClient(): ManagedRedisClient {
+  return securityRedis.client ? securityRedis : coreRedis;
+}
+
+export const redisSecurity = {
+  isConfigured(): boolean {
+    return Boolean(securityRedis.client);
+  },
+  isAvailable(): boolean {
+    const target = getRateLimitClient();
+    return target.isReady();
+  },
+  getStatus(): string {
+    return securityRedis.getStatus();
+  },
+};
 
 export async function waitForRedisReady(timeoutMs = 5000): Promise<boolean> {
-  const clients = [coreRedis.client, edgeRedis.client, metricsRedis.client].filter(Boolean) as Redis[];
+  const clients = [coreRedis.client, edgeRedis.client, metricsRedis.client, securityRedis.client].filter(Boolean) as Redis[];
   if (clients.length === 0) return false;
   const readyPromises = clients.map((c) => {
     if (c.status === "ready") return Promise.resolve(true);
@@ -583,7 +611,8 @@ export async function invalidateCacheKey(key: string): Promise<void> {
   }
 }
 
-// Atomic rate-limiting ops executed in CORE (without secondary EXPIRE round-trips)
+// Atomic rate-limiting ops executed on dedicated SECURITY Redis (REDIS_URL),
+// falling back to CORE only if a 4th dedicated instance is not configured.
 const ATOMIC_INCR_EXPIRE_LUA = `
 local current = redis.call('INCR', KEYS[1])
 if current == 1 then
@@ -593,28 +622,35 @@ return current
 `;
 
 export async function atomicIncrWithTtl(key: string, ttlSeconds: number, feature = "ratelimit"): Promise<number> {
-  const res = await coreRedis.execute(feature, "eval", (c) =>
+  const target = getRateLimitClient();
+  const res = await target.execute(feature, "eval", (c) =>
     c.eval(ATOMIC_INCR_EXPIRE_LUA, 1, key, ttlSeconds)
   );
+  if (res === undefined) {
+    throw new Error(`[REDIS ${target.tier.toUpperCase()}] Unavailable for ${feature}:eval`);
+  }
   return Number(res);
 }
 
 export async function getRateLimitCount(key: string, feature = "ratelimit"): Promise<number> {
-  const res = await coreRedis.execute(feature, "get", (c) =>
+  const target = getRateLimitClient();
+  const res = await target.execute(feature, "get", (c) =>
     c.get(key)
   );
   return Number(res) || 0;
 }
 
 export async function getRateLimitTtl(key: string, feature = "ratelimit"): Promise<number> {
-  const res = await coreRedis.execute(feature, "ttl", (c) =>
+  const target = getRateLimitClient();
+  const res = await target.execute(feature, "ttl", (c) =>
     c.ttl(key)
   );
   return Number(res) || -1;
 }
 
 export async function delRateLimit(key: string, feature = "ratelimit"): Promise<boolean> {
-  const res = await coreRedis.execute(feature, "del", (c) =>
+  const target = getRateLimitClient();
+  const res = await target.execute(feature, "del", (c) =>
     c.del(key)
   );
   return Boolean(res && res > 0);

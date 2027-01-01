@@ -44,7 +44,7 @@ import type { Room } from "../room.ts";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
-import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, RedisMetrics } from "../utils/redis.ts";
+import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, securityRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
 import {
@@ -674,6 +674,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           redisCore: coreRedis.client?.status || "disconnected",
           redisEdge: edgeRedis.client?.status || "disconnected",
           redisMetrics: metricsRedis.client?.status || "disconnected",
+          redisSecurity: securityRedis.client?.status || "unconfigured",
           emailServiceConfigured: Boolean(config.EMAIL_SERVICE_URL && config.EMAIL_SERVICE_API_SECRET),
           turnMode: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         },
@@ -3377,6 +3378,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       core: coreRedis.client?.status || "disconnected",
       edge: edgeRedis.client?.status || "disconnected",
       metrics: metricsRedis.client?.status || "disconnected",
+      security: securityRedis.client?.status || "unconfigured",
       snapshot: RedisMetrics.getSnapshot(),
     };
 

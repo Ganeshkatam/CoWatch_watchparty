@@ -241,6 +241,12 @@ export const SystemPage: React.FC = () => {
         detail: `Edge: ${humanStateLabel(toHealthState(data.redis.edge))}`,
       },
       {
+        name: "Security Cache",
+        state: toHealthState(data.redis.security),
+        latencyMs: null,
+        detail: "Rate limits & abuse shield",
+      },
+      {
         name: "Email Service",
         state: toHealthState(data.emailService.status),
         latencyMs: data.emailService.latencyMs ?? null,
@@ -526,6 +532,7 @@ export const SystemPage: React.FC = () => {
                       { label: "Live Cache", value: <StatusBadge value={data.redis.core} label={humanStateLabel(toHealthState(data.redis.core))} /> },
                       { label: "Edge Cache", value: <StatusBadge value={data.redis.edge} label={humanStateLabel(toHealthState(data.redis.edge))} /> },
                       { label: "Metrics Cache", value: <StatusBadge value={data.redis.metrics} label={humanStateLabel(toHealthState(data.redis.metrics))} /> },
+                      { label: "Security Cache", value: <StatusBadge value={data.redis.security || "unknown"} label={humanStateLabel(toHealthState(data.redis.security))} /> },
                     ]}
                   />
                 </section>
