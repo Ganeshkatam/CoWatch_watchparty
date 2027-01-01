@@ -9,7 +9,7 @@ import {
   getCanonicalJoinUrl,
   resetInviteRateLimitsForTesting,
 } from './notifications/notificationRouter.ts';
-import { resolveNotificationAction } from '../src/utils/notificationAction.ts';
+import { resolveNotificationAction } from '../web/src/utils/notificationAction.ts';
 import { isTerminalRoom } from './lifecycle/types.ts';
 
 /**
@@ -601,7 +601,7 @@ async function runInviteLifecycleTests() {
     // 8b. Static source audit: Verify URL-Copy removal from InviteModal
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const inviteModalSource = fs.readFileSync(path.resolve('src/components/Modal/InviteModal.tsx'), 'utf-8');
+    const inviteModalSource = fs.readFileSync(path.resolve('web/src/components/Modal/InviteModal.tsx'), 'utf-8');
 
     assert(
       !inviteModalSource.includes('Party Link'),

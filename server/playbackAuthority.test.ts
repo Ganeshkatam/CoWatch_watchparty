@@ -1,7 +1,7 @@
 import { TimelineAuthority } from "./timelineAuthority.js";
-import { PlaybackSyncController } from "../src/utils/playbackSyncController.js";
-import { ClockSynchronizer } from "../src/utils/playback/clockSync.js";
-import type { PlaybackAdapter } from "../src/utils/playback/adapters.js";
+import { PlaybackSyncController } from "../web/src/utils/playbackSyncController.js";
+import { ClockSynchronizer } from "../web/src/utils/playback/clockSync.js";
+import type { PlaybackAdapter } from "../web/src/utils/playback/adapters.js";
 
 // Mock Playback Adapter for client tests
 class MockAdapter implements PlaybackAdapter {

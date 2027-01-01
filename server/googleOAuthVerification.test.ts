@@ -29,7 +29,7 @@ async function runTests() {
   console.log('Starting Model A (Pure Supabase-Native) Certification Suite...');
 
   // Test 1 & 2: AGE-002 local eligibility and button absence on Step 1
-  const signupSource = fs.readFileSync(path.resolve('src/components/Auth/Signup.tsx'), 'utf-8');
+  const signupSource = fs.readFileSync(path.resolve('web/src/components/Auth/Signup.tsx'), 'utf-8');
   assert(
     signupSource.includes('!isAgeEligible ?'),
     'Test 1 Failed: Signup does not check isAgeEligible before rendering registration options'
@@ -54,7 +54,7 @@ async function runTests() {
     'Test 4 Failed: cowatch_pending_oauth_signup should not be present in Signup.tsx'
   );
 
-  const indexSource = fs.readFileSync(path.resolve('src/index.tsx'), 'utf-8');
+  const indexSource = fs.readFileSync(path.resolve('web/src/index.tsx'), 'utf-8');
   assert(
     !indexSource.includes('cowatch_pending_oauth_signup'),
     'Test 4b Failed: cowatch_pending_oauth_signup should not be present in index.tsx'
@@ -83,7 +83,7 @@ async function runTests() {
   );
 
   // Test 7: ConfirmGoogleSignup.tsx converted to redirect (not deleted per rule)
-  const confirmGoogleSignupSource = fs.readFileSync(path.resolve('src/components/Auth/ConfirmGoogleSignup.tsx'), 'utf-8');
+  const confirmGoogleSignupSource = fs.readFileSync(path.resolve('web/src/components/Auth/ConfirmGoogleSignup.tsx'), 'utf-8');
   assert(
     confirmGoogleSignupSource.includes('Redirect') && !confirmGoogleSignupSource.includes('/api/auth/confirm-google-signup'),
     'Test 7 Failed: ConfirmGoogleSignup.tsx must be converted to a clean redirect without calling custom confirmation endpoints'
@@ -96,7 +96,7 @@ async function runTests() {
   );
 
   // Test 9: VerifyEmail uses pure Supabase Auth resend
-  const verifyEmailSource = fs.readFileSync(path.resolve('src/components/Auth/VerifyEmail.tsx'), 'utf-8');
+  const verifyEmailSource = fs.readFileSync(path.resolve('web/src/components/Auth/VerifyEmail.tsx'), 'utf-8');
   assert(
     verifyEmailSource.includes('supabase.auth.resend({') &&
     verifyEmailSource.includes('type: "signup"') &&
@@ -105,7 +105,7 @@ async function runTests() {
   );
 
   // Test 10: RequireVerifiedEmail guards protected routes based on Supabase email confirmation
-  const requireAuthSource = fs.readFileSync(path.resolve('src/components/Auth/RequireVerifiedEmail.tsx'), 'utf-8');
+  const requireAuthSource = fs.readFileSync(path.resolve('web/src/components/Auth/RequireVerifiedEmail.tsx'), 'utf-8');
   assert(
     requireAuthSource.includes('user.email_confirmed_at == null') &&
     requireAuthSource.includes('/verify-email?next='),

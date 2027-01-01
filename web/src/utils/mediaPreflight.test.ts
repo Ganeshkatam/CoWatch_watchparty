@@ -372,8 +372,8 @@ async function runMediaPreflightTests() {
 
   // 8. Verify Join -> Admission -> Watch/Waiting bypasses mandatory preflight while preserving /preflight route
   {
-    const joinSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/Join/Join.tsx"), "utf8");
-    const indexSrc = fs.readFileSync(path.resolve(process.cwd(), "src/index.tsx"), "utf8");
+    const joinSrc = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/Join/Join.tsx"), "utf8");
+    const indexSrc = fs.readFileSync(path.resolve(process.cwd(), "web/src/index.tsx"), "utf8");
     assert.strictEqual(joinSrc.includes('setStage("preflight")'), false, "Join.tsx must not force mandatory preflight stage");
     assert.strictEqual(joinSrc.includes("completeAdmission("), true, "Join.tsx must route via completeAdmission");
     assert.strictEqual(joinSrc.includes("initialCameraOn: prefs?.initialCameraOn ?? false"), true, "Camera defaults to false");

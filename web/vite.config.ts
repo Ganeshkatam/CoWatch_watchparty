@@ -2,11 +2,17 @@ import { defineConfig, type Plugin } from "vite";
 import type { RollupLog } from "rollup";
 import { loadEnvFile } from "node:process";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
 
-if (fs.existsSync(".env")) {
+const configDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(configDir, "..");
+const rootEnvPath = path.join(repoRoot, ".env");
+
+if (fs.existsSync(rootEnvPath)) {
   try {
-    loadEnvFile();
+    loadEnvFile(rootEnvPath);
   } catch (e) {
     // ignore
   }
@@ -39,7 +45,7 @@ const buildId = generateBuildId(commitSha);
 
 let appVersion = "1.2.2";
 try {
-  const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf-8"));
   if (pkg.version) {
     appVersion = pkg.version;
   }
@@ -82,12 +88,15 @@ function versionManifestPlugin(): Plugin {
 }
 
 export default defineConfig({
+  root: configDir,
+  envDir: repoRoot,
   define: {
     __APP_BUILD_INFO__: JSON.stringify(buildInfo),
   },
   plugins: [versionManifestPlugin()],
   build: {
-    outDir: "build",
+    outDir: path.join(repoRoot, "build"),
+    emptyOutDir: true,
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {

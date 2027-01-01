@@ -49,7 +49,7 @@ async function runDuplicateSignupSecurityTests(): Promise<void> {
     });
   assert.equal(failed, null);
 
-  const signupPath = path.join(rootDir, "src", "components", "Auth", "Signup.tsx");
+  const signupPath = path.join(rootDir, "web", "src", "components", "Auth", "Signup.tsx");
   const signupContent = fs.readFileSync(signupPath, "utf8");
   assert.ok(signupContent.includes("/api/auth/duplicate-signup-alert"));
   assert.ok(signupContent.includes("We've sent a confirmation link to your email address. Please confirm your email to sign in."));

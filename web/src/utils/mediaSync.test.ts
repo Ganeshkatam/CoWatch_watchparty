@@ -1,4 +1,4 @@
-import { TimelineAuthority } from "../../server/timelineAuthority";
+import { TimelineAuthority } from "../../../server/timelineAuthority";
 import { PlaybackSyncController } from "./playbackSyncController";
 import { ClockSynchronizer } from "./playback/clockSync";
 import { PlaybackAdapter } from "./playback/adapters";

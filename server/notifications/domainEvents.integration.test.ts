@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { notificationService } from './notificationService.ts';
 import { NotificationType } from './notificationTypes.ts';
-import { resolveNotificationAction } from '../../src/utils/notificationAction.ts';
+import { resolveNotificationAction } from '../../web/src/utils/notificationAction.ts';
 import { RoomLifecycleCoordinator } from '../room/roomLifecycleCoordinator.ts';
 
 function assert(condition: unknown, message: string): asserts condition {

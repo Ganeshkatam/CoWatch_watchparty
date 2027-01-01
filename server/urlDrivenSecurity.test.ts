@@ -23,7 +23,7 @@ import {
   getAccountUrl,
   getErrorUrl,
   getNotFoundUrl,
-} from '../src/utils/routeParams.js';
+} from '../web/src/utils/routeParams.js';
 import { Room, type AuthorizeActionParams, type RoomAction } from './room.js';
 import { authenticateOperator } from './utils/operatorAuth.js';
 import config from './config.js';
@@ -599,7 +599,7 @@ async function runTests() {
   );
 
   // 2. Scan src/components/App/App.tsx
-  const appFile = fs.readFileSync(path.join(projectRoot, 'src/components/App/App.tsx'), 'utf-8');
+  const appFile = fs.readFileSync(path.join(projectRoot, 'web/src/components/App/App.tsx'), 'utf-8');
   assert(
     !appFile.includes('emit("CMD:uid"') && !appFile.includes("emit('CMD:uid'"),
     'Firewall Violation: src/components/App/App.tsx must NOT emit CMD:uid'
@@ -628,7 +628,7 @@ async function runTests() {
     }
   };
 
-  checkDirRecursive(path.join(projectRoot, 'src'));
+  checkDirRecursive(path.join(projectRoot, 'web/src'));
   checkDirRecursive(path.join(projectRoot, 'server'));
 
   console.log('✓ Static Invariant Firewall passed: 0 forbidden authority patterns detected across repository');
@@ -1143,7 +1143,7 @@ async function runTests() {
     );
 
     // 8.8E Static Firewall: src/components/Debug/Debug.tsx must NOT construct URLs with window.location.search for /stats or /timeSeries
-    const debugSource = fs.readFileSync(path.join(projectRoot, 'src/components/Debug/Debug.tsx'), 'utf-8');
+    const debugSource = fs.readFileSync(path.join(projectRoot, 'web/src/components/Debug/Debug.tsx'), 'utf-8');
     assert(
       !debugSource.includes('/timeSeries${window.location.search}'),
       '[Firewall 8.8E Failure] Debug.tsx appends window.location.search to /timeSeries URL!'

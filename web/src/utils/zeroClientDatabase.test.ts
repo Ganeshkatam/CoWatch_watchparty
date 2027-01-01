@@ -289,7 +289,7 @@ function scanDirectory(dir: string, violations: Violation[]): void {
 }
 
 export function runZeroClientDatabaseAudit(): { passed: boolean; violations: Violation[] } {
-  const srcDir = path.resolve(process.cwd(), "src");
+  const srcDir = path.resolve(process.cwd(), "web/src");
   const violations: Violation[] = [];
   scanDirectory(srcDir, violations);
   return { passed: violations.length === 0, violations };

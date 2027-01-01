@@ -16,7 +16,7 @@ import assert from "assert";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { calculateAge, MINIMUM_SIGNUP_AGE } from "../src/utils/age.ts";
+import { calculateAge, MINIMUM_SIGNUP_AGE } from "../web/src/utils/age.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +45,7 @@ async function runAgePolicyTests() {
   console.log("Running AGE-002A Policy Verification & Certification Guard Suite...\n");
 
   // Checkpoint 1: Terms of Service retains 18+ contractual clause
-  const pagesPath = path.join(rootDir, "src", "components", "Pages", "Pages.tsx");
+  const pagesPath = path.join(rootDir, "web", "src", "components", "Pages", "Pages.tsx");
   const pagesContent = fs.readFileSync(pagesPath, "utf-8");
   assert.ok(
     pagesContent.includes("You must be at least 18 years of age to register an account or use the service"),
@@ -75,7 +75,7 @@ async function runAgePolicyTests() {
   console.log("  [PASS] Checkpoint 2: Pages.tsx contains only static contractual copy.");
 
   // Checkpoint 3: Community Guidelines retains minor protection prohibitions
-  const guidelinesPath = path.join(rootDir, "src", "components", "Pages", "CommunityGuidelines.tsx");
+  const guidelinesPath = path.join(rootDir, "web", "src", "components", "Pages", "CommunityGuidelines.tsx");
   const guidelinesContent = fs.readFileSync(guidelinesPath, "utf-8");
   assert.ok(
     guidelinesContent.includes("exploitation of minors will result in immediate permanent termination"),
@@ -143,7 +143,7 @@ async function runAgePolicyTests() {
   console.log("  [PASS] Checkpoint 4: Deterministic calculateAge calendar & boundary tests pass.");
 
   // Checkpoint 5: Signup UI renders DOB field and executes local eligibility gate
-  const signupPath = path.join(rootDir, "src", "components", "Auth", "Signup.tsx");
+  const signupPath = path.join(rootDir, "web", "src", "components", "Auth", "Signup.tsx");
   const signupContent = fs.readFileSync(signupPath, "utf-8");
 
   assert.ok(signupContent.includes('label="Date of birth"'), "Signup must render Date of birth input label");

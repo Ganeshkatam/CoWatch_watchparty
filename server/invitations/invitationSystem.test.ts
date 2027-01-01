@@ -13,7 +13,7 @@ import {
   resolveNotificationAction,
   parseJoinRoute,
   normalizeRoomId,
-} from '../../src/utils/notificationAction.ts';
+} from '../../web/src/utils/notificationAction.ts';
 import { verifyAdmissionToken, issueRoomAdmissionToken } from '../utils/admissionToken.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
 import { supabaseAdmin } from '../utils/supabase.ts';

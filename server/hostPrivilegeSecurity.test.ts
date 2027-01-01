@@ -60,7 +60,7 @@ async function runTests() {
 
   // --- Test 4: RoomHeader UI Privilege Separation ---
   console.log('Checking src/components/TopBar/RoomHeader.tsx...');
-  const roomHeaderSource = fs.readFileSync(path.resolve('src/components/TopBar/RoomHeader.tsx'), 'utf-8');
+  const roomHeaderSource = fs.readFileSync(path.resolve('web/src/components/TopBar/RoomHeader.tsx'), 'utf-8');
   assert(
     roomHeaderSource.includes('canManageRoom = Boolean(isHost || isOwner)'),
     'Test 4.1 Failed: RoomHeader does not compute canManageRoom from isHost and isOwner'
@@ -84,7 +84,7 @@ async function runTests() {
 
   // --- Test 5: SettingsModal Room Controls Exclusion ---
   console.log('Checking src/components/Settings/SettingsModal.tsx...');
-  const settingsModalSource = fs.readFileSync(path.resolve('src/components/Settings/SettingsModal.tsx'), 'utf-8');
+  const settingsModalSource = fs.readFileSync(path.resolve('web/src/components/Settings/SettingsModal.tsx'), 'utf-8');
   assert(
     settingsModalSource.includes('canManageRoom = Boolean(isHost || isOwner)'),
     'Test 5.1 Failed: SettingsModal does not compute canManageRoom'
@@ -104,7 +104,7 @@ async function runTests() {
 
   // --- Test 6: VideoChat Invite Controls & CSS Anti-Pattern Eradication ---
   console.log('Checking src/components/VideoChat/VideoChat.tsx...');
-  const videoChatSource = fs.readFileSync(path.resolve('src/components/VideoChat/VideoChat.tsx'), 'utf-8');
+  const videoChatSource = fs.readFileSync(path.resolve('web/src/components/VideoChat/VideoChat.tsx'), 'utf-8');
   assert(
     videoChatSource.includes('{canInvite && (') && videoChatSource.includes('inviteCard'),
     'Test 6.1 Failed: VideoChat renders inviteCard to non-hosts'
@@ -124,7 +124,7 @@ async function runTests() {
 
   // --- Test 7: InviteModal Guard & Passcode Concealment ---
   console.log('Checking src/components/Modal/InviteModal.tsx...');
-  const inviteModalSource = fs.readFileSync(path.resolve('src/components/Modal/InviteModal.tsx'), 'utf-8');
+  const inviteModalSource = fs.readFileSync(path.resolve('web/src/components/Modal/InviteModal.tsx'), 'utf-8');
   assert(
     /if\s*\(!canManageCredentials\)\s*\{\s*return null;\s*\}/.test(inviteModalSource),
     'Test 7.1 Failed: InviteModal does not return null for unauthorized callers'
@@ -140,7 +140,7 @@ async function runTests() {
 
   // --- Test 8: UserMenu Chat Message Deletion Restriction ---
   console.log('Checking src/components/UserMenu/UserMenu.tsx...');
-  const userMenuSource = fs.readFileSync(path.resolve('src/components/UserMenu/UserMenu.tsx'), 'utf-8');
+  const userMenuSource = fs.readFileSync(path.resolve('web/src/components/UserMenu/UserMenu.tsx'), 'utf-8');
   assert(
     userMenuSource.includes('{isHost && (') && userMenuSource.includes("Delete User's Messages"),
     'Test 8.1 Failed: UserMenu renders Delete User\'s Messages to non-hosts'
@@ -152,7 +152,7 @@ async function runTests() {
 
   // --- Test 9: Chat Component UserMenu Exclusion ---
   console.log('Checking src/components/Chat/Chat.tsx...');
-  const chatSource = fs.readFileSync(path.resolve('src/components/Chat/Chat.tsx'), 'utf-8');
+  const chatSource = fs.readFileSync(path.resolve('web/src/components/Chat/Chat.tsx'), 'utf-8');
   assert(
     chatSource.includes('{isHost || id === myId ? (') || chatSource.includes('{isHost || id === clientId ? ('),
     'Test 9.1 Failed: Chat renders UserMenu component for regular messages to non-hosts'
@@ -160,7 +160,7 @@ async function runTests() {
 
   // --- Test 10: App.tsx Prop Passing ---
   console.log('Checking src/components/App/App.tsx prop passing...');
-  const appSource = fs.readFileSync(path.resolve('src/components/App/App.tsx'), 'utf-8');
+  const appSource = fs.readFileSync(path.resolve('web/src/components/App/App.tsx'), 'utf-8');
   assert(
     appSource.includes('<SettingsModal') && appSource.includes('isHost={this.state.isHost}') && appSource.includes('isOwner={this.isRoomOwner()}'),
     'Test 10.1 Failed: App.tsx does not pass isHost and isOwner to SettingsModal'

@@ -112,7 +112,7 @@ assert(
 
 console.log("Testing permanent room QR invariants (QRShare & InviteModal)...");
 const qrShareSource = fs.readFileSync(
-  path.resolve(process.cwd(), "src/components/Modal/QRShare.tsx"),
+  path.resolve(process.cwd(), "web/src/components/Modal/QRShare.tsx"),
   "utf8"
 );
 assert(
@@ -125,7 +125,7 @@ assert(
 );
 
 const inviteModalSource = fs.readFileSync(
-  path.resolve(process.cwd(), "src/components/Modal/InviteModal.tsx"),
+  path.resolve(process.cwd(), "web/src/components/Modal/InviteModal.tsx"),
   "utf8"
 );
 assert(

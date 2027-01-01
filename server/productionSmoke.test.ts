@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import { NotificationType } from './notifications/notificationTypes.ts';
 import { resolveDeliveryProfile } from './notifications/deliveryProfiles.ts';
-import { resolveNotificationAction } from '../src/utils/notificationAction.ts';
+import { resolveNotificationAction } from '../web/src/utils/notificationAction.ts';
 import { checkDurableAbuseReportRateLimit } from './utils/durableRateLimit.ts';
 
 function assert(condition: unknown, message: string): asserts condition {

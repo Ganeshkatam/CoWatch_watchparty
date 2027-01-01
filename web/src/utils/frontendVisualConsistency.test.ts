@@ -74,19 +74,19 @@ async function runVisualConsistencyTests() {
   // Test 4: Modal Audit - Zero Arbitrary Pixel Widths in Target Modal Components
   console.log("\nTest 4: Modal Audit - Zero Arbitrary Pixel Widths in Target Modals");
   const modalFiles = [
-    "src/components/Settings/SettingsModal.tsx",
-    "src/components/Modal/ErrorModal.tsx",
-    "src/components/Host/AssignHostModal.tsx",
-    "src/components/Feedback/FeedbackModal.tsx",
-    "src/components/Modal/InviteModal.tsx",
-    "src/components/Modal/PasscodeModal.tsx",
-    "src/components/Modal/ScreenShareModal.tsx",
-    "src/components/Modal/FileShareModal.tsx",
-    "src/components/Modal/MultiStreamModal.tsx",
-    "src/components/Modal/HostEndedModal.tsx",
-    "src/components/Profile/Profile.tsx",
-    "src/components/MyRooms/RoomCard.tsx",
-    "src/components/MyRooms/RoomDetails.tsx",
+    "web/src/components/Settings/SettingsModal.tsx",
+    "web/src/components/Modal/ErrorModal.tsx",
+    "web/src/components/Host/AssignHostModal.tsx",
+    "web/src/components/Feedback/FeedbackModal.tsx",
+    "web/src/components/Modal/InviteModal.tsx",
+    "web/src/components/Modal/PasscodeModal.tsx",
+    "web/src/components/Modal/ScreenShareModal.tsx",
+    "web/src/components/Modal/FileShareModal.tsx",
+    "web/src/components/Modal/MultiStreamModal.tsx",
+    "web/src/components/Modal/HostEndedModal.tsx",
+    "web/src/components/Profile/Profile.tsx",
+    "web/src/components/MyRooms/RoomCard.tsx",
+    "web/src/components/MyRooms/RoomDetails.tsx",
   ];
 
   // Regex to detect arbitrary pixel literals like size={460}, size={437}, size={613}, size="50rem"
@@ -124,10 +124,10 @@ async function runVisualConsistencyTests() {
   // Test 5: Stable Labels - Elimination of Progressive Loading Strings on Interactive Action Buttons
   console.log("\nTest 5: Stable Labels - Elimination of Progressive Loading Strings");
   const targetActionComponents = [
-    "src/components/Create/Create.tsx",
-    "src/components/Join/Join.tsx",
-    "src/components/Feedback/FeedbackModal.tsx",
-    "src/components/Profile/Profile.tsx",
+    "web/src/components/Create/Create.tsx",
+    "web/src/components/Join/Join.tsx",
+    "web/src/components/Feedback/FeedbackModal.tsx",
+    "web/src/components/Profile/Profile.tsx",
   ];
 
   const forbiddenProgressiveStrings = [

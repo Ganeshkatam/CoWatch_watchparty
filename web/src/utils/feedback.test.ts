@@ -33,10 +33,10 @@ import {
   checkFeedbackRateLimit,
   recordFeedbackAttempt,
   resetFeedbackRateLimitsForTesting,
-} from "../../server/utils/feedbackRateLimit.js";
+} from "../../../server/utils/feedbackRateLimit.js";
 import {
   feedbackTelemetry,
-} from "../../server/utils/feedbackTelemetry.js";
+} from "../../../server/utils/feedbackTelemetry.js";
 import { submitUserFeedback } from "./feedbackClient.js";
 
 function assert(condition: boolean, message: string) {

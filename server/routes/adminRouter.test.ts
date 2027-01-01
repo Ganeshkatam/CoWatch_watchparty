@@ -217,7 +217,7 @@ async function runAdminRouterTests() {
     const adminFiles = walk(adminSrcDir).filter((f) => /\.(ts|tsx|css)$/.test(f));
     const violations = adminFiles.filter((f) => {
       const content = fs.readFileSync(f, "utf8");
-      return /\.\.\/\.\.\/src\/|\.\.\/src\//.test(content) || /window\.(alert|confirm|prompt)\(/.test(content);
+      return /\.\.\/\.\.\/(web\/)?src\/|\.\.\/(web\/)?src\//.test(content) || /window\.(alert|confirm|prompt)\(/.test(content);
     });
     check(`admin/ isolation verified (${adminFiles.length} files, 0 customer imports, 0 native dialogs)`, violations.length === 0);
 

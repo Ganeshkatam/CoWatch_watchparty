@@ -22,7 +22,7 @@ const rootDir = path.resolve(__dirname, "..");
 async function runProductionSurfacesTests() {
   console.log("Running PROD-001 Production Surfaces Certification Suite...\n");
 
-  const indexPath = path.join(rootDir, "src", "index.tsx");
+  const indexPath = path.join(rootDir, "web", "src", "index.tsx");
   const indexContent = fs.readFileSync(indexPath, "utf-8");
 
   // 1. Router structure: BrowserRouter -> RootErrorBoundary -> AppShell -> Suspense -> Switch
@@ -54,7 +54,7 @@ async function runProductionSurfacesTests() {
 
   // 3. NotFound Component Verification
   console.log("Check 3: NotFound component structure...");
-  const notFoundPath = path.join(rootDir, "src", "components", "Pages", "NotFound.tsx");
+  const notFoundPath = path.join(rootDir, "web", "src", "components", "Pages", "NotFound.tsx");
   assert.ok(fs.existsSync(notFoundPath), "NotFound.tsx component must exist");
   const notFoundContent = fs.readFileSync(notFoundPath, "utf-8");
   assert.ok(notFoundContent.includes("Page or Room Not Found"), "NotFound must display clear headline");
@@ -64,7 +64,7 @@ async function runProductionSurfacesTests() {
 
   // 4. RootErrorBoundary Verification
   console.log("Check 4: RootErrorBoundary recovery actions...");
-  const boundaryPath = path.join(rootDir, "src", "components", "Layout", "RootErrorBoundary.tsx");
+  const boundaryPath = path.join(rootDir, "web", "src", "components", "Layout", "RootErrorBoundary.tsx");
   assert.ok(fs.existsSync(boundaryPath), "RootErrorBoundary.tsx component must exist");
   const boundaryContent = fs.readFileSync(boundaryPath, "utf-8");
   assert.ok(boundaryContent.includes("getDerivedStateFromError"), "Must implement error boundary lifecycle");
@@ -74,7 +74,7 @@ async function runProductionSurfacesTests() {
 
   // 5. Chat Empty State Verification
   console.log("Check 5: Chat empty-state conversation starter...");
-  const chatPath = path.join(rootDir, "src", "components", "Chat", "Chat.tsx");
+  const chatPath = path.join(rootDir, "web", "src", "components", "Chat", "Chat.tsx");
   const chatContent = fs.readFileSync(chatPath, "utf-8");
   assert.ok(chatContent.includes("No messages yet"), "Chat must render empty state text");
   assert.ok(chatContent.includes("Say hello or share a reaction"), "Chat must prompt conversation");
@@ -82,7 +82,7 @@ async function runProductionSurfacesTests() {
 
   // 6. Login Expired Auth Link Detection
   console.log("Check 6: Login expired token detection...");
-  const loginPath = path.join(rootDir, "src", "components", "Auth", "Login.tsx");
+  const loginPath = path.join(rootDir, "web", "src", "components", "Auth", "Login.tsx");
   const loginContent = fs.readFileSync(loginPath, "utf-8");
   assert.ok(loginContent.includes("otp_expired"), "Login must detect otp_expired code");
   assert.ok(
@@ -94,7 +94,7 @@ async function runProductionSurfacesTests() {
 
   // 7. Global Offline Banner
   console.log("Check 7: Global offline detection banner...");
-  const appShellPath = path.join(rootDir, "src", "components", "Layout", "AppShell.tsx");
+  const appShellPath = path.join(rootDir, "web", "src", "components", "Layout", "AppShell.tsx");
   const appShellContent = fs.readFileSync(appShellPath, "utf-8");
   assert.ok(appShellContent.includes("isOffline"), "AppShell must track offline state");
   assert.ok(

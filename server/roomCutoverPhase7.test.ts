@@ -211,24 +211,24 @@ test("Phase 7: Unified roomId Architecture & Migration Validation Suite", async 
     assert.ok(!roomTsContent.includes("this.id"), "Room class must not use this.id");
 
     // 7.2 Verify frontend contracts do not declare id on room interfaces
-    const myRoomsContent = fs.readFileSync(path.resolve(process.cwd(), "src/components/MyRooms/MyRooms.tsx"), "utf-8");
+    const myRoomsContent = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/MyRooms/MyRooms.tsx"), "utf-8");
     assert.ok(!myRoomsContent.includes("id?: string;\n  joiningId?: string;\n  roomId: string;"), "RoomSummary must not have id property");
 
-    const roomDetailsContent = fs.readFileSync(path.resolve(process.cwd(), "src/components/MyRooms/RoomDetails.tsx"), "utf-8");
+    const roomDetailsContent = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/MyRooms/RoomDetails.tsx"), "utf-8");
     assert.ok(!roomDetailsContent.includes("id?: string;\n  joiningId?: string;\n  roomId: string;"), "RoomDetailsData must not have id property");
 
-    const topBarContent = fs.readFileSync(path.resolve(process.cwd(), "src/components/TopBar/TopBar.tsx"), "utf-8");
+    const topBarContent = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/TopBar/TopBar.tsx"), "utf-8");
     assert.ok(!topBarContent.includes("id?: string;"), "CreateRoomResponse must not declare room id property");
 
     // 7.3 Verify frontend components do not perform roomId || id fallbacks
-    const roomCardContent = fs.readFileSync(path.resolve(process.cwd(), "src/components/MyRooms/RoomCard.tsx"), "utf-8");
+    const roomCardContent = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/MyRooms/RoomCard.tsx"), "utf-8");
     assert.ok(!roomCardContent.includes("room.roomId || room.id"), "RoomCard must not perform room.roomId || room.id fallback");
     assert.ok(!roomCardContent.includes("room.roomId || (room as any).id"), "RoomCard must not perform room.roomId || (room as any).id fallback");
 
     assert.ok(!roomDetailsContent.includes("room.roomId || room.id"), "RoomDetails must not perform room.roomId || room.id fallback");
     assert.ok(!roomDetailsContent.includes("room.roomId || (room as any).id"), "RoomDetails must not perform room.roomId || (room as any).id fallback");
 
-    const appContent = fs.readFileSync(path.resolve(process.cwd(), "src/components/App/App.tsx"), "utf-8");
+    const appContent = fs.readFileSync(path.resolve(process.cwd(), "web/src/components/App/App.tsx"), "utf-8");
     assert.ok(!appContent.includes("info.roomId || info.id"), "App must not perform info.roomId || info.id fallback");
     assert.ok(!appContent.includes("access.roomId || access.id"), "App must not perform access.roomId || access.id fallback");
 
