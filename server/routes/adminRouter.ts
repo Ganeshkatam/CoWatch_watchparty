@@ -37,7 +37,9 @@
  */
 
 import express, { type NextFunction, type Request, type Response, Router } from "express";
+import fs from "node:fs";
 import os from "node:os";
+import v8 from "node:v8";
 import type { Pool } from "pg";
 import type { Server } from "socket.io";
 import type { Room } from "../room.ts";
@@ -286,6 +288,94 @@ function formatHourKey(date: Date): { key: string; label: string } {
 
 function apiMetricKey(kind: "req" | "err" | "lat", hourKey: string): string {
   return `metrics:api:${kind}:${hourKey}`;
+}
+
+let prevCpuUsage = process.cpuUsage();
+let prevCpuSampleAt = performance.now();
+let lastProcessCpuPct = 0;
+
+function readNumericFile(filePath: string): number | null {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8").trim();
+    if (!raw || raw === "max") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function readContainerCpuCores(): number {
+  const hostCores = Math.max(1, os.cpus().length || 1);
+  // cgroup v2: "<quota> <period>"
+  try {
+    const raw = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim();
+    const [quotaStr, periodStr] = raw.split(/\s+/);
+    if (quotaStr && quotaStr !== "max" && periodStr) {
+      const quota = Number(quotaStr);
+      const period = Number(periodStr);
+      if (Number.isFinite(quota) && Number.isFinite(period) && quota > 0 && period > 0) {
+        return Math.max(0.1, Math.min(hostCores, quota / period));
+      }
+    }
+  } catch {
+    // ignore outside cgroup v2
+  }
+  // cgroup v1 fallback
+  const quota = readNumericFile("/sys/fs/cgroup/cpu/cpu.cfs_quota_us");
+  const period = readNumericFile("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
+  if (quota && period && quota > 0 && period > 0) {
+    return Math.max(0.1, Math.min(hostCores, quota / period));
+  }
+  return hostCores;
+}
+
+function readContainerMemory(): { usedBytes: number; limitBytes: number; scoped: boolean } {
+  const hostTotal = os.totalmem();
+  const rss = process.memoryUsage().rss;
+  // cgroup v2
+  const v2Current = readNumericFile("/sys/fs/cgroup/memory.current");
+  const v2Max = readNumericFile("/sys/fs/cgroup/memory.max");
+  if (v2Current !== null && v2Max !== null && v2Max > 0 && v2Max < 1e15) {
+    return { usedBytes: v2Current, limitBytes: v2Max, scoped: true };
+  }
+  // cgroup v1
+  const v1Current = readNumericFile("/sys/fs/cgroup/memory/memory.usage_in_bytes");
+  const v1Limit = readNumericFile("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+  if (v1Current !== null && v1Limit !== null && v1Limit > 0 && v1Limit < Math.min(1e15, hostTotal * 2)) {
+    return { usedBytes: v1Current, limitBytes: v1Limit, scoped: true };
+  }
+  // Outside a memory-capped container, report this Node process RSS against host total RAM.
+  return { usedBytes: rss, limitBytes: Math.max(rss, hostTotal), scoped: false };
+}
+
+function sampleProcessResourceStats() {
+  const now = performance.now();
+  const elapsedMs = now - prevCpuSampleAt;
+  const cpuCores = readContainerCpuCores();
+  // Require at least 250ms between samples so rapid polls never spike spuriously.
+  if (elapsedMs >= 250) {
+    const delta = process.cpuUsage(prevCpuUsage);
+    prevCpuUsage = process.cpuUsage();
+    prevCpuSampleAt = now;
+    const cpuUsedMs = (delta.user + delta.system) / 1000;
+    const pct = (cpuUsedMs / (elapsedMs * cpuCores)) * 100;
+    lastProcessCpuPct = Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
+  }
+  const mem = readContainerMemory();
+  const heapStats = v8.getHeapStatistics();
+  const heapLimitBytes = heapStats.heap_size_limit > 0 ? heapStats.heap_size_limit : process.memoryUsage().heapTotal;
+  const usedMemPct = mem.limitBytes > 0 ? Math.round((mem.usedBytes / mem.limitBytes) * 1000) / 10 : 0;
+  return {
+    cpuPct: lastProcessCpuPct,
+    cpuCores: Math.round(cpuCores * 100) / 100,
+    usedMemBytes: mem.usedBytes,
+    limitMemBytes: mem.limitBytes,
+    freeMemBytes: Math.max(0, mem.limitBytes - mem.usedBytes),
+    usedMemPct: Math.min(100, usedMemPct),
+    containerScoped: mem.scoped,
+    heapLimitBytes,
+  };
 }
 
 function computeP95(samples: number[]): number | null {
@@ -3440,18 +3530,27 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const totalMemBytes = os.totalmem();
     const freeMemBytes = os.freemem();
     const loadAvg = os.loadavg();
+    const procMem = process.memoryUsage();
+    const resources = sampleProcessResourceStats();
 
     const checks: Record<string, unknown> = {
       checkedAt: new Date().toISOString(),
       api: { status: "healthy", uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version },
-      memory: process.memoryUsage(),
+      memory: {
+        ...procMem,
+        heapLimit: resources.heapLimitBytes,
+      },
       system: {
         cpuCount: os.cpus().length || 1,
+        effectiveCpuCores: resources.cpuCores,
+        processCpuPct: resources.cpuPct,
         loadAvg1m: Math.round((loadAvg[0] ?? 0) * 100) / 100,
         loadAvg5m: Math.round((loadAvg[1] ?? 0) * 100) / 100,
-        totalMemBytes,
-        freeMemBytes,
-        usedMemPct: totalMemBytes > 0 ? Math.round(((totalMemBytes - freeMemBytes) / totalMemBytes) * 1000) / 10 : 0,
+        totalMemBytes: resources.containerScoped ? resources.limitMemBytes : totalMemBytes,
+        freeMemBytes: resources.containerScoped ? resources.freeMemBytes : freeMemBytes,
+        usedMemBytes: resources.usedMemBytes,
+        usedMemPct: resources.usedMemPct,
+        containerScoped: resources.containerScoped,
       },
       realtime: {
         liveRooms: uniqueRooms.length,

@@ -308,9 +308,17 @@ export const SystemPage: React.FC = () => {
           ? "degraded"
           : "healthy";
 
-  const heapPct = data && data.memory.heapTotal > 0 ? Math.round((data.memory.heapUsed / data.memory.heapTotal) * 100) : 0;
-  const cpuPct = data?.system ? Math.min(100, Math.round((data.system.loadAvg1m / Math.max(1, data.system.cpuCount)) * 100)) : 0;
-  const memPct = data?.system ? Math.round(data.system.usedMemPct) : 0;
+  const heapLimit = data?.memory.heapLimit && data.memory.heapLimit > 0 ? data.memory.heapLimit : data?.memory.heapTotal ?? 0;
+  const heapPct = data && heapLimit > 0 ? Math.min(100, Math.round((data.memory.heapUsed / heapLimit) * 100)) : 0;
+  const cpuPct =
+    data?.system?.processCpuPct !== undefined
+      ? Math.min(100, Math.round(data.system.processCpuPct))
+      : data?.system
+        ? Math.min(100, Math.round((data.system.loadAvg1m / Math.max(1, data.system.cpuCount)) * 100))
+        : 0;
+  const memUsed = data?.system?.usedMemBytes ?? (data?.system ? Math.max(0, data.system.totalMemBytes - data.system.freeMemBytes) : 0);
+  const memTotal = data?.system?.totalMemBytes ?? 0;
+  const memPct = data?.system ? Math.min(100, Math.round(data.system.usedMemPct)) : 0;
 
   const series = data?.apiMetrics?.series ?? [];
   const labels = series.map((s) => formatLocalHourLabel(s.hourKey, s.label));
@@ -494,14 +502,20 @@ export const SystemPage: React.FC = () => {
                     <div className="cw-resource-row">
                       <div className="cw-resource-head">
                         <span>Server Memory</span>
-                        <span className="cw-tabular">{memPct}%</span>
+                        <span className="cw-tabular">
+                          {memTotal > 0 ? `${formatBytes(memUsed)} / ${formatBytes(memTotal)} · ` : ""}
+                          {memPct}%
+                        </span>
                       </div>
                       <ProgressIndicator value={memPct} />
                     </div>
                     <div className="cw-resource-row">
                       <div className="cw-resource-head">
                         <span>App Memory Usage</span>
-                        <span className="cw-tabular">{heapPct}%</span>
+                        <span className="cw-tabular">
+                          {data && heapLimit > 0 ? `${formatBytes(data.memory.heapUsed)} / ${formatBytes(heapLimit)} · ` : ""}
+                          {heapPct}%
+                        </span>
                       </div>
                       <ProgressIndicator value={heapPct} />
                     </div>

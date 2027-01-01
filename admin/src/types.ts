@@ -503,14 +503,18 @@ export interface AdminSettingsPayload {
 export interface SystemHealthData {
   checkedAt: string;
   api: { status: string; uptimeSeconds: number; nodeVersion: string };
-  memory: { rss: number; heapUsed: number; heapTotal: number };
+  memory: { rss: number; heapUsed: number; heapTotal: number; heapLimit?: number };
   system?: {
     cpuCount: number;
+    effectiveCpuCores?: number;
+    processCpuPct?: number;
     loadAvg1m: number;
     loadAvg5m: number;
     totalMemBytes: number;
     freeMemBytes: number;
+    usedMemBytes?: number;
     usedMemPct: number;
+    containerScoped?: boolean;
   };
   realtime?: {
     liveRooms: number;
