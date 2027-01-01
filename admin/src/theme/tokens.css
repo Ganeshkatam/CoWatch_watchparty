@@ -1,5 +1,5 @@
 /* ============================================================================
- * CoWatch Admin — Design Tokens (Graphite + Burnt Orange)
+ * CoWatch Admin — Design Tokens (Pure Black + Burnt Orange)
  * Identical semantic token names across Light and Dark themes.
  * No violet, no purple, no blue brand accents.
  * ============================================================================ */
@@ -148,54 +148,54 @@
   --brand-text-on-soft: #f8fafc;
   --brand-link: #e1642d;
 
-  /* Backgrounds & surfaces */
-  --bg-canvas: #0b0d11;
-  --bg-surface: #14171d;
-  --bg-card: #1b1f27;
-  --bg-elevated: #232833;
-  --bg-hover: #2a303d;
-  --bg-disabled: #1e222a;
-  --bg-input: #14171d;
-  --bg-backdrop: rgba(0, 0, 0, 0.64);
+  /* Backgrounds & surfaces (true black OLED scale) */
+  --bg-canvas: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-card: #121212;
+  --bg-elevated: #1a1a1a;
+  --bg-hover: #222222;
+  --bg-disabled: #141414;
+  --bg-input: #0a0a0a;
+  --bg-backdrop: rgba(0, 0, 0, 0.78);
 
   /* Typography */
-  --text-heading: #f8fafc;
-  --text-primary: #d1d5db;
-  --text-secondary: #b3bac5;
-  --text-muted: #94a3b8;
-  --text-disabled: #64748b;
-  --text-inverse: #0f1115;
+  --text-heading: #fafafa;
+  --text-primary: #e4e4e7;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-disabled: #52525b;
+  --text-inverse: #000000;
   --qr-bg: #ffffff;
   --qr-fg: #0f172a;
 
   /* Borders */
-  --border: #2f3743;
-  --border-hover: #424d5c;
-  --divider: #262c36;
-  --border-input: #3a4350;
+  --border: #262626;
+  --border-hover: #3a3a3a;
+  --divider: #1f1f1f;
+  --border-input: #2e2e2e;
 
   /* Semantic status */
   --status-success-fg: #22c55e;
-  --status-success-bg: #123522;
+  --status-success-bg: #0f2918;
   --status-warning-fg: #f59e0b;
-  --status-warning-bg: #3a2a12;
+  --status-warning-bg: #2e1f0a;
   --status-danger-fg: #ef4444;
-  --status-danger-bg: #3b191b;
+  --status-danger-bg: #2d1112;
   --status-info-fg: #06b6d4;
-  --status-info-bg: #12313a;
-  --status-neutral-fg: #9ca3af;
-  --status-neutral-bg: #252a31;
+  --status-info-bg: #0d262d;
+  --status-neutral-fg: #a1a1aa;
+  --status-neutral-bg: #1c1c1c;
 
   /* Optional restrained gradients */
   --gradient-primary: linear-gradient(135deg, #e1642d, #9f3a12);
-  --gradient-surface: linear-gradient(180deg, #16181d, #1d2026);
+  --gradient-surface: linear-gradient(180deg, #0a0a0a, #121212);
 
   /* Elevation */
-  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 26px -10px rgba(0, 0, 0, 0.52);
-  --shadow-card-hover: 0 6px 14px rgba(0, 0, 0, 0.44), 0 20px 36px -12px rgba(0, 0, 0, 0.62);
-  --shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-overlay: 0 24px 56px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.65), 0 12px 28px -10px rgba(0, 0, 0, 0.85);
+  --shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.78), 0 20px 38px -12px rgba(0, 0, 0, 0.92);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.78), 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-overlay: 0 24px 60px rgba(0, 0, 0, 0.88), 0 2px 8px rgba(0, 0, 0, 0.68);
 
   /* Focus ring */
   --focus-ring: 2px solid var(--brand-primary);
