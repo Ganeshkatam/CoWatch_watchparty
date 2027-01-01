@@ -28,6 +28,7 @@ import { Checkbox, FormField, Switch, TextInput } from "./components/forms";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
+import { sanitizeAdminReturnTo } from "./lib/auth";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
@@ -709,7 +710,8 @@ const AdminAppContent: React.FC = () => {
   }
 
   if (location.pathname === "/session-expired") {
-    return <SessionExpiredPage />;
+    const next = sanitizeAdminReturnTo(new URLSearchParams(location.search).get("next"));
+    return <SessionExpiredPage returnTo={next ?? undefined} />;
   }
 
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";

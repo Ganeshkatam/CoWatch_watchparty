@@ -2,6 +2,12 @@ import { getAdminCsrfToken } from "./auth";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 
+let unauthorizedHandler: ((err: AdminApiError) => void) | null = null;
+
+export function setAdminUnauthorizedHandler(handler: ((err: AdminApiError) => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export class AdminApiError extends Error {
   readonly status: number;
   readonly body: unknown;
@@ -19,6 +25,7 @@ export async function adminFetch<T>(
   options: {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
+    skipAuthRedirect?: boolean;
   } = {},
 ): Promise<T> {
   const method = options.method ?? "GET";
@@ -42,7 +49,11 @@ export async function adminFetch<T>(
       data && typeof data === "object" && "error" in data && typeof (data as { error: unknown }).error === "string"
         ? (data as { error: string }).error
         : `Request failed with status ${res.status}`;
-    throw new AdminApiError(msg, res.status, data);
+    const err = new AdminApiError(msg, res.status, data);
+    if (res.status === 401 && !options.skipAuthRedirect && path !== "/api/admin/me" && unauthorizedHandler) {
+      unauthorizedHandler(err);
+    }
+    throw err;
   }
 
   return data as T;

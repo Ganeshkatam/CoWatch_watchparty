@@ -26,6 +26,29 @@ export function getAdminCsrfToken(): string | null {
   return inMemoryCsrfToken || readCookie("cw_admin_csrf");
 }
 
+const EXCLUDED_RETURN_PATHS = new Set([
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/setup-2fa",
+  "/verify-2fa",
+  "/recovery-codes",
+  "/session-expired",
+  "/access-denied",
+]);
+
+export function sanitizeAdminReturnTo(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+  const pathname = trimmed.split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+  if (EXCLUDED_RETURN_PATHS.has(pathname)) return null;
+  return trimmed;
+}
+
 export interface AdminAuthUser {
   id: string;
   email: string;

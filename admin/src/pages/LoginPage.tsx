@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Lock, LogIn, Mail, Monitor, Moon, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { sanitizeAdminReturnTo } from "../lib/auth";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, CustomDropdown } from "../components/ui/index";
@@ -15,6 +16,7 @@ export const LoginPage: React.FC = () => {
   const { preference, setPreference } = useTheme();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const heroRef = useRef<HTMLElement>(null);
   const formWrapRef = useRef<HTMLElement>(null);
 
@@ -57,7 +59,8 @@ export const LoginPage: React.FC = () => {
       return;
     }
     toast.success("Signed in to CoWatch Admin.");
-    navigate("/");
+    const returnTo = sanitizeAdminReturnTo(new URLSearchParams(location.search).get("next"));
+    navigate(returnTo || "/", { replace: true });
   };
 
   return (

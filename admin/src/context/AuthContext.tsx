@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   adminForgotPassword,
   adminGetSession,
@@ -7,8 +8,10 @@ import {
   adminResendVerification,
   adminResetPassword,
   isAdminApiConfigured,
+  sanitizeAdminReturnTo,
+  setAdminCsrfToken,
 } from "../lib/auth";
-import { adminFetch, AdminApiError } from "../lib/api";
+import { adminFetch, AdminApiError, setAdminUnauthorizedHandler } from "../lib/api";
 import type { AdminPermission, AdminPrincipal } from "../types";
 
 interface AuthContextValue {
@@ -35,6 +38,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [principal, setPrincipal] = useState<AdminPrincipal | null>(null);
   const [mfaPending, setMfaPending] = useState(false);
@@ -46,6 +50,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => typeof window !== "undefined" && window.location.pathname === "/reset-password",
   );
   const checkInFlightRef = useRef(false);
+  const principalRef = useRef<AdminPrincipal | null>(null);
+  const expiryHandledRef = useRef(false);
+  const signingOutRef = useRef(false);
+
+  useEffect(() => {
+    principalRef.current = principal;
+    if (principal) {
+      expiryHandledRef.current = false;
+    }
+  }, [principal]);
+
+  const handleSessionExpired = useCallback(() => {
+    if (signingOutRef.current || expiryHandledRef.current || !principalRef.current) return;
+    expiryHandledRef.current = true;
+    setAdminCsrfToken(null);
+    principalRef.current = null;
+    setPrincipal(null);
+    setMfaPending(false);
+    setRecoveryCodes([]);
+    setIsDenied(false);
+    setAuthError(null);
+    const currentPath =
+      typeof window !== "undefined"
+        ? sanitizeAdminReturnTo(`${window.location.pathname}${window.location.search}`)
+        : null;
+    const target = currentPath
+      ? `/session-expired?next=${encodeURIComponent(currentPath)}`
+      : "/session-expired";
+    navigate(target, { replace: true });
+  }, [navigate]);
+
+  useEffect(() => {
+    setAdminUnauthorizedHandler(() => {
+      handleSessionExpired();
+    });
+    return () => setAdminUnauthorizedHandler(null);
+  }, [handleSessionExpired]);
 
   const loadPrincipal = useCallback(async (options?: { silent?: boolean }) => {
     const silent = Boolean(options?.silent);
@@ -55,6 +96,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const session = await adminGetSession();
       if (!session) {
+        if (principalRef.current && !signingOutRef.current) {
+          handleSessionExpired();
+          return;
+        }
         setPrincipal(null);
         setMfaPending(false);
         setIsDenied(false);
@@ -71,13 +116,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError(null);
         return;
       }
-      const me = await adminFetch<AdminPrincipal>("/api/admin/me");
+      const me = await adminFetch<AdminPrincipal>("/api/admin/me", { skipAuthRedirect: true });
       setPrincipal(me);
       setMfaPending(false);
       setMfaEnrolled(true);
       setIsDenied(false);
       setAuthError(null);
     } catch (err) {
+      if (err instanceof AdminApiError && err.status === 401 && principalRef.current && !signingOutRef.current) {
+        handleSessionExpired();
+        return;
+      }
       setPrincipal(null);
       if (err instanceof AdminApiError && err.status === 403) {
         setIsDenied(true);
@@ -94,7 +143,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       checkInFlightRef.current = false;
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [handleSessionExpired]);
 
   useEffect(() => {
     void loadPrincipal();
@@ -175,11 +224,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearRecovery = useCallback(() => setIsRecovery(false), []);
 
   const signOut = async (): Promise<void> => {
+    signingOutRef.current = true;
     try {
       await adminLogout();
     } catch {
       // ignore network error on logout
+    } finally {
+      signingOutRef.current = false;
     }
+    expiryHandledRef.current = false;
+    principalRef.current = null;
     setPrincipal(null);
     setMfaPending(false);
     setRecoveryCodes([]);
