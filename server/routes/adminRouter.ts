@@ -362,18 +362,21 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const pool = requireDb(res);
     if (!pool) return;
     const rawDays = Number(req.query.days);
-    const days = Number.isFinite(rawDays) ? Math.min(90, Math.max(7, Math.floor(rawDays))) : 30;
+    const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(7, Math.floor(rawDays))) : 30;
 
     try {
       const [
         signupsSeriesRes,
         roomsSeriesRes,
+        messagesSeriesRes,
         roomsByStatusRes,
         roomsByPolicyRes,
         reportsByStatusRes,
         feedbackSummaryRes,
         emailsByStatusRes,
         plansDistRes,
+        summaryRes,
+        topHostsRes,
         prevWindowRes,
       ] = await Promise.all([
         pool.query<{ day: string; count: number }>(
@@ -387,6 +390,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(r."roomId")::int AS count
            FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
            LEFT JOIN public.rooms r ON r."creationTime"::date = d.day::date
+           GROUP BY d.day ORDER BY d.day ASC`,
+          [days],
+        ),
+        pool.query<{ day: string; count: number }>(
+          `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(m.id)::int AS count
+           FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
+           LEFT JOIN public.room_messages m ON m.created_at::date = d.day::date
            GROUP BY d.day ORDER BY d.day ASC`,
           [days],
         ),
@@ -414,10 +424,43 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           `SELECT plan_id, COUNT(*)::int AS count FROM public.account_room_limits GROUP BY plan_id ORDER BY count DESC`,
         ),
         pool.query<{
+          total_users: number;
+          verified_users: number;
+          total_rooms: number;
+          active_rooms: number;
+          permanent_rooms: number;
+          total_messages: number;
+          total_bans: number;
+        }>(
+          `SELECT
+             (SELECT COUNT(*)::int FROM ${getAuthSql().table}) AS total_users,
+             (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE ${getAuthSql().verifiedCol} IS NOT NULL) AS verified_users,
+             (SELECT COUNT(*)::int FROM public.rooms) AS total_rooms,
+             (SELECT COUNT(*)::int FROM public.rooms WHERE status = 'active') AS active_rooms,
+             (SELECT COUNT(*)::int FROM public.rooms WHERE "isPermanent" = true) AS permanent_rooms,
+             (SELECT COUNT(*)::int FROM public.room_messages) AS total_messages,
+             (SELECT COUNT(*)::int FROM public.room_bans) AS total_bans`,
+        ),
+        pool.query<{ owner_id: string; label: string; room_count: number; active_count: number }>(
+          `SELECT
+             r.owner_id,
+             COALESCE(NULLIF(p.display_name, ''), NULLIF(p.username, ''), 'Member') AS label,
+             COUNT(*)::int AS room_count,
+             COUNT(*) FILTER (WHERE r.status = 'active')::int AS active_count
+           FROM public.rooms r
+           LEFT JOIN public.profiles p ON p.id = r.owner_id
+           WHERE r.owner_id IS NOT NULL
+           GROUP BY r.owner_id, p.display_name, p.username
+           ORDER BY room_count DESC, active_count DESC
+           LIMIT 5`,
+        ),
+        pool.query<{
           signups_curr: number;
           signups_prev: number;
           rooms_curr: number;
           rooms_prev: number;
+          messages_curr: number;
+          messages_prev: number;
           email_sent_curr: number;
           email_failed_curr: number;
           email_sent_prev: number;
@@ -430,6 +473,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
              (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS signups_prev,
              (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime"::date >= current_date - ($1::int - 1)) AS rooms_curr,
              (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime"::date >= current_date - ($1::int * 2 - 1) AND "creationTime"::date < current_date - ($1::int - 1)) AS rooms_prev,
+             (SELECT COUNT(*)::int FROM public.room_messages WHERE created_at::date >= current_date - ($1::int - 1)) AS messages_curr,
+             (SELECT COUNT(*)::int FROM public.room_messages WHERE created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS messages_prev,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int - 1)) AS email_sent_curr,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at::date >= current_date - ($1::int - 1)) AS email_failed_curr,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS email_sent_prev,
@@ -444,6 +489,18 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const sent = emailMap.get("SENT") || 0;
       const failed = emailMap.get("FAILED") || 0;
       const emailDeliveryRate = sent + failed > 0 ? Math.round((sent / (sent + failed)) * 1000) / 10 : null;
+      const sum = summaryRes.rows[0] ?? {
+        total_users: 0,
+        verified_users: 0,
+        total_rooms: 0,
+        active_rooms: 0,
+        permanent_rooms: 0,
+        total_messages: 0,
+        total_bans: 0,
+      };
+      const verificationRate = sum.total_users > 0
+        ? Math.round((sum.verified_users / sum.total_users) * 1000) / 10
+        : null;
       const pw = prevWindowRes.rows[0];
       const currEmailRate = pw && pw.email_sent_curr + pw.email_failed_curr > 0
         ? Math.round((pw.email_sent_curr / (pw.email_sent_curr + pw.email_failed_curr)) * 1000) / 10
@@ -460,9 +517,20 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       res.json({
         generatedAt: new Date().toISOString(),
         windowDays: days,
+        summary: {
+          totalUsers: sum.total_users,
+          verifiedUsers: sum.verified_users,
+          verificationRate,
+          totalRooms: sum.total_rooms,
+          activeRooms: sum.active_rooms,
+          permanentRooms: sum.permanent_rooms,
+          totalMessages: sum.total_messages,
+          totalBans: sum.total_bans,
+        },
         series: {
           signups: signupsSeriesRes.rows,
           roomsCreated: roomsSeriesRes.rows,
+          messagesSent: messagesSeriesRes.rows,
         },
         trends: {
           signups: {
@@ -474,6 +542,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
             current: pw?.rooms_curr ?? 0,
             previous: pw?.rooms_prev ?? 0,
             changePct: pw ? computePctChange(pw.rooms_curr, pw.rooms_prev) : null,
+          },
+          messagesSent: {
+            current: pw?.messages_curr ?? 0,
+            previous: pw?.messages_prev ?? 0,
+            changePct: pw ? computePctChange(pw.messages_curr, pw.messages_prev) : null,
           },
           emailDeliveryRate: {
             current: currEmailRate,
@@ -494,6 +567,12 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           reportsByStatus: reportsByStatusRes.rows,
           emailsByStatus: emailsByStatusRes.rows,
           plans: plansDistRes.rows,
+          topHosts: topHostsRes.rows.map((h) => ({
+            ownerId: h.owner_id,
+            label: h.label,
+            roomCount: h.room_count,
+            activeCount: h.active_count,
+          })),
         },
         feedback: {
           total: feedbackSummaryRes.rows[0]?.total ?? 0,
