@@ -5,7 +5,7 @@ import { useStaggerChildren } from "../theme/motion";
 import { Button } from "../components/ui/index";
 import { Breadcrumbs, PageHeader } from "../components/navigation";
 import { DataSummary, DataTable, StatusBadge, type ColumnDef } from "../components/data-display";
-import { Alert, ErrorState, Skeleton } from "../components/feedback";
+import { Alert, ErrorState, Skeleton, useToast } from "../components/feedback";
 import { ServiceStatus, type HealthState } from "../components/operational";
 import type { SystemHealthData } from "../types";
 
@@ -27,6 +27,7 @@ const CRON_COLUMNS: ColumnDef<CronJobRow>[] = [
 ];
 
 export const SystemPage: React.FC = () => {
+  const toast = useToast();
   const [data, setData] = useState<SystemHealthData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,18 +35,21 @@ export const SystemPage: React.FC = () => {
 
   useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.05 });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (manual = false) => {
     setLoading(true);
     setError(null);
     try {
       const res = await adminFetch<SystemHealthData>("/api/admin/system/health");
       setData(res);
+      if (manual) toast.info("System health checks updated.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load system health");
+      const msg = err instanceof Error ? err.message : "Failed to load system health";
+      setError(msg);
+      if (manual) toast.error(msg, { title: "Health check failed" });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void load();
@@ -58,7 +62,7 @@ export const SystemPage: React.FC = () => {
         subtitle={`Live API, PostgreSQL, Redis, email service, TURN, and cron status${data ? ` · Checked ${formatDate(data.checkedAt)}` : ""}`}
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "System" }]} />}
         actions={
-          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(true)} disabled={loading}>
             Refresh
           </Button>
         }

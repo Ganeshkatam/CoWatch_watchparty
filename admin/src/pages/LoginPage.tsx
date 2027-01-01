@@ -6,13 +6,14 @@ import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl } from "../components/ui/index";
 import { FormError, FormField, PasswordInput, TextInput } from "../components/forms";
-import { Alert } from "../components/feedback";
+import { Alert, useToast } from "../components/feedback";
 
 const LEGACY_REMEMBER_EMAIL_KEY = "cowatch-admin-remember-email";
 
 export const LoginPage: React.FC = () => {
   const { signIn, configured, authError } = useAuth();
   const { preference, setPreference } = useTheme();
+  const toast = useToast();
   const navigate = useNavigate();
   const heroRef = useRef<HTMLElement>(null);
   const formWrapRef = useRef<HTMLElement>(null);
@@ -55,6 +56,7 @@ export const LoginPage: React.FC = () => {
       navigate(result.mfaEnrolled ? "/verify-2fa" : "/setup-2fa");
       return;
     }
+    toast.success("Signed in to CoWatch Admin.");
     navigate("/");
   };
 

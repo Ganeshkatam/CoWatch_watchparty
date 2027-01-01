@@ -6,13 +6,14 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl } from "../components/ui/index";
-import { Alert } from "../components/feedback";
+import { Alert, useToast } from "../components/feedback";
 
 const DIGIT_COUNT = 6;
 
 export const TwoFactorVerifyPage: React.FC = () => {
   const { refreshPrincipal, configured, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
+  const toast = useToast();
   const navigate = useNavigate();
   const contentRef = useRef<HTMLElement>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -74,6 +75,7 @@ export const TwoFactorVerifyPage: React.FC = () => {
       try {
         await adminVerifyMfa("totp", code);
         await refreshPrincipal();
+        toast.success("Two-factor verification successful.");
         navigate("/");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Invalid verification code.");
@@ -92,6 +94,7 @@ export const TwoFactorVerifyPage: React.FC = () => {
     try {
       await adminVerifyMfa("recovery_code", trimmed);
       await refreshPrincipal();
+      toast.success("Signed in using a recovery code.");
       navigate("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid recovery code.");

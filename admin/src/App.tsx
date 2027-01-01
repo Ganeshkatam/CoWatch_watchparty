@@ -7,7 +7,7 @@ import { AdminApplicationShell } from "./layouts";
 import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { DataSummary, StatusBadge } from "./components/data-display";
-import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./components/feedback";
+import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider, useToast } from "./components/feedback";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
@@ -141,6 +141,7 @@ const PUBLIC_AUTH_PATHS = new Set([
 const AdminAppContent: React.FC = () => {
   const { loading, principal, mfaPending, mfaEnrolled, isDenied, isRecovery, authError, signOut } = useAuth();
   const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -320,7 +321,9 @@ const AdminAppContent: React.FC = () => {
         onCancel={() => setLogoutOpen(false)}
         onConfirm={() => {
           setLogoutOpen(false);
-          void signOut();
+          void signOut().then(() => {
+            toast.info("You have been signed out.");
+          });
         }}
       />
     </>

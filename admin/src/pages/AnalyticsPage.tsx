@@ -14,7 +14,7 @@ import {
   MetricCard,
   StatusBadge,
 } from "../components/data-display";
-import { ErrorState, Skeleton } from "../components/feedback";
+import { ErrorState, Skeleton, useToast } from "../components/feedback";
 
 interface DailyPoint {
   day: string;
@@ -395,6 +395,7 @@ export const AnalyticsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canReadUsers = hasPermission("users:read");
   const navigate = useNavigate();
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawDays = searchParams.get("days") || "30";
@@ -459,6 +460,7 @@ export const AnalyticsPage: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    toast.success(`Exported cowatch-analytics-${windowLabel}.csv`, { title: "CSV exported" });
   };
 
   const totalHostRooms = data?.summary?.totalRooms ?? data?.breakdowns.roomsByStatus.reduce((s, r) => s + r.count, 0) ?? 0;

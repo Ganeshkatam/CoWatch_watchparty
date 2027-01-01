@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useOverlayAnimation } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
@@ -285,16 +285,35 @@ export const Alert: React.FC<AlertProps> = ({ tone = "info", title, children }) 
 );
 
 /* ── ToastProvider & useToast ────────────────────────────────────────────── */
+export interface ToastOptions {
+  title?: string;
+  durationMs?: number;
+}
+
 export interface ToastItem {
   id: string;
   tone: AlertTone;
+  title?: string;
   message: string;
+  durationMs?: number;
 }
 
 interface ToastContextValue {
-  push: (message: string, tone?: AlertTone) => void;
+  push: (message: string, tone?: AlertTone, options?: ToastOptions) => void;
+  success: (message: string, options?: ToastOptions) => void;
+  error: (message: string, options?: ToastOptions) => void;
+  warning: (message: string, options?: ToastOptions) => void;
+  info: (message: string, options?: ToastOptions) => void;
   dismiss: (id: string) => void;
+  clear: () => void;
 }
+
+const DEFAULT_TOAST_DURATION: Record<AlertTone, number | undefined> = {
+  info: 4000,
+  success: 4000,
+  warning: 5500,
+  danger: undefined,
+};
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
@@ -303,14 +322,56 @@ const ToastCard: React.FC<{ item: ToastItem; onDismiss: (id: string) => void }> 
   onDismiss,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | null>(null);
+  const startedAtRef = useRef<number>(0);
+  const remainingRef = useRef<number | undefined>(item.durationMs);
   useOverlayAnimation(ref, true, "toast");
+
+  const startTimer = useCallback(() => {
+    const ms = remainingRef.current;
+    if (typeof window === "undefined" || !ms || ms <= 0) return;
+    startedAtRef.current = Date.now();
+    timerRef.current = window.setTimeout(() => {
+      onDismiss(item.id);
+    }, ms);
+  }, [item.id, onDismiss]);
+
+  const pauseTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      if (remainingRef.current !== undefined) {
+        const elapsed = Date.now() - startedAtRef.current;
+        remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    startTimer();
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [startTimer]);
+
   return (
     <div
       ref={ref}
       className={`cw-toast cw-toast-${item.tone}`}
       role={item.tone === "danger" ? "alert" : "status"}
+      onMouseEnter={pauseTimer}
+      onMouseLeave={startTimer}
     >
-      <span>{item.message}</span>
+      <span className={`cw-toast-icon is-${item.tone}`} aria-hidden="true">
+        {ALERT_ICONS[item.tone]}
+      </span>
+      <div className="cw-toast-body">
+        {item.title && <div className="cw-toast-title">{item.title}</div>}
+        <div className="cw-toast-message">{item.message}</div>
+      </div>
       <IconButton size="sm" label="Dismiss notification" onClick={() => onDismiss(item.id)}>
         <X size={14} />
       </IconButton>
@@ -325,21 +386,34 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const clear = useCallback(() => {
+    setItems([]);
+  }, []);
+
   const push = useCallback(
-    (message: string, tone: AlertTone = "info") => {
+    (message: string, tone: AlertTone = "info", options?: ToastOptions) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setItems((prev) => [...prev.slice(-2), { id, tone, message }]);
-      if (tone !== "danger") {
-        window.setTimeout(() => dismiss(id), 4000);
-      }
+      const durationMs =
+        options?.durationMs !== undefined ? options.durationMs : DEFAULT_TOAST_DURATION[tone];
+      setItems((prev) => [...prev.slice(-3), { id, tone, title: options?.title, message, durationMs }]);
     },
-    [dismiss],
+    [],
+  );
+
+  const success = useCallback((message: string, options?: ToastOptions) => push(message, "success", options), [push]);
+  const error = useCallback((message: string, options?: ToastOptions) => push(message, "danger", options), [push]);
+  const warning = useCallback((message: string, options?: ToastOptions) => push(message, "warning", options), [push]);
+  const info = useCallback((message: string, options?: ToastOptions) => push(message, "info", options), [push]);
+
+  const contextValue = useMemo(
+    () => ({ push, success, error, warning, info, dismiss, clear }),
+    [push, success, error, warning, info, dismiss, clear],
   );
 
   return (
-    <ToastContext.Provider value={{ push, dismiss }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
-      <div className="cw-toast-stack" aria-live="polite">
+      <div className="cw-toast-stack" aria-live="polite" aria-atomic="false">
         {items.map((t) => (
           <ToastCard key={t.id} item={t} onDismiss={dismiss} />
         ))}

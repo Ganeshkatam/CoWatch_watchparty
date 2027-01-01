@@ -8,7 +8,7 @@ import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, CopyButton, SegmentedControl } from "../components/ui/index";
 import { FormError, FormField, TextInput } from "../components/forms";
-import { Alert } from "../components/feedback";
+import { Alert, useToast } from "../components/feedback";
 
 type MfaMethod = "totp" | "email_otp";
 
@@ -21,6 +21,7 @@ interface TotpEnrollment {
 export const TwoFactorSetupPage: React.FC = () => {
   const { principal, configured, setRecoveryCodes, refreshPrincipal, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
+  const toast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const contentRef = useRef<HTMLElement>(null);
@@ -85,6 +86,7 @@ export const TwoFactorSetupPage: React.FC = () => {
       setRecoveryCodes(res.recoveryCodes);
       await refreshPrincipal();
       setEnabled(true);
+      toast.success("Two-factor authentication is now enabled.", { title: "2FA enabled" });
       navigate("/recovery-codes", { state: { codes: res.recoveryCodes } });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid verification code.");
