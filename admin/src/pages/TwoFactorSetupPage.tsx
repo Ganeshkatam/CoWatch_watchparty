@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "react-qr-code";
 import { ArrowLeft, CheckCircle2, Mail, Monitor, Moon, QrCode, Sun } from "lucide-react";
 import { adminConfirmTotp, adminEnrollTotp } from "../lib/auth";
@@ -22,9 +22,16 @@ export const TwoFactorSetupPage: React.FC = () => {
   const { principal, configured, setRecoveryCodes, refreshPrincipal, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const contentRef = useRef<HTMLElement>(null);
 
-  const [method, setMethod] = useState<MfaMethod>("totp");
+  const method: MfaMethod = searchParams.get("method") === "email_otp" ? "email_otp" : "totp";
+  const setMethod = (next: MfaMethod) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "totp") params.delete("method");
+    else params.set("method", next);
+    setSearchParams(params, { replace: true });
+  };
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null);
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);

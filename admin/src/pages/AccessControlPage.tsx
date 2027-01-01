@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useStaggerChildren } from "../theme/motion";
@@ -12,6 +13,18 @@ import type { AdminMemberRow, AdminPermission, AdminRole } from "../types";
 export const AccessControlPage: React.FC = () => {
   const { push } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const showGrant = searchParams.get("modal") === "grant";
+  const setShowGrant = useCallback(
+    (open: boolean) => {
+      const params = new URLSearchParams(searchParams);
+      if (open) params.set("modal", "grant");
+      else params.delete("modal");
+      setSearchParams(params, { replace: false });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const [roles, setRoles] = useState<AdminRole[]>([]);
   const [rolePermissions, setRolePermissions] = useState<Record<string, AdminPermission[]>>({});
@@ -19,7 +32,6 @@ export const AccessControlPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [showGrant, setShowGrant] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AdminRole>("moderator");
   const [notes, setNotes] = useState("");

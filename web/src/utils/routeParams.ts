@@ -16,13 +16,31 @@ export interface ParsedWatchParams {
   panel: WatchPanel;
 }
 
-export type MyRoomsStatusFilter = "all" | "active" | "finished" | "expiring";
+export type MyRoomsStatusFilter = "all" | "active" | "finished" | "expiring" | "protected";
 export type MyRoomsViewMode = "grid" | "stack";
+export type MyRoomsSortOption = "newest" | "oldest" | "title-asc" | "title-desc" | "expiring";
 
 export interface ParsedMyRoomsParams {
   status: MyRoomsStatusFilter;
   view: MyRoomsViewMode;
+  sort: MyRoomsSortOption;
+  q: string;
   page: number;
+}
+
+export type FaqTopic =
+  | "account"
+  | "installs"
+  | "mobile"
+  | "pricing"
+  | "passcode"
+  | "audio-screensharing"
+  | "room-limit"
+  | "cowatch-link"
+  | "about-cowatch";
+
+export interface ParsedFaqParams {
+  topic: FaqTopic | null;
 }
 
 export type AccountTab = "profile" | "preferences" | "security";
@@ -52,8 +70,20 @@ export interface ParsedNotFoundParams {
 }
 
 const ALLOWED_WATCH_PANELS = new Set<WatchPanel>(["chat", "participants", "none"]);
-const ALLOWED_MYROOMS_STATUS = new Set<MyRoomsStatusFilter>(["all", "active", "finished", "expiring"]);
+const ALLOWED_MYROOMS_STATUS = new Set<MyRoomsStatusFilter>(["all", "active", "finished", "expiring", "protected"]);
 const ALLOWED_MYROOMS_VIEW = new Set<MyRoomsViewMode>(["grid", "stack"]);
+const ALLOWED_MYROOMS_SORT = new Set<MyRoomsSortOption>(["newest", "oldest", "title-asc", "title-desc", "expiring"]);
+const ALLOWED_FAQ_TOPICS = new Set<FaqTopic>([
+  "account",
+  "installs",
+  "mobile",
+  "pricing",
+  "passcode",
+  "audio-screensharing",
+  "room-limit",
+  "cowatch-link",
+  "about-cowatch",
+]);
 const ALLOWED_ACCOUNT_TABS = new Set<AccountTab>(["profile", "preferences", "security"]);
 const ALLOWED_ERROR_CODES = new Set<SafeErrorCode>([
   "session_expired",
@@ -96,6 +126,8 @@ export function parseWatchParams(search: string, pathRoomId: string = ""): Parse
 export function parseMyRoomsParams(search: string): ParsedMyRoomsParams {
   let status: MyRoomsStatusFilter = "all";
   let view: MyRoomsViewMode = "grid";
+  let sort: MyRoomsSortOption = "newest";
+  let q = "";
   let page = 1;
 
   try {
@@ -110,6 +142,16 @@ export function parseMyRoomsParams(search: string): ParsedMyRoomsParams {
       view = rawView as MyRoomsViewMode;
     }
 
+    const rawSort = params.get("sort");
+    if (rawSort && ALLOWED_MYROOMS_SORT.has(rawSort as MyRoomsSortOption)) {
+      sort = rawSort as MyRoomsSortOption;
+    }
+
+    const rawQ = params.get("q");
+    if (rawQ) {
+      q = rawQ.trim().slice(0, 120);
+    }
+
     const rawPage = parseInt(params.get("page") || "1", 10);
     if (!isNaN(rawPage) && rawPage > 0) {
       page = rawPage;
@@ -118,7 +160,21 @@ export function parseMyRoomsParams(search: string): ParsedMyRoomsParams {
     // Defaults on any malformed input
   }
 
-  return { status, view, page };
+  return { status, view, sort, q, page };
+}
+
+export function parseFaqParams(search: string): ParsedFaqParams {
+  let topic: FaqTopic | null = null;
+  try {
+    const params = new URLSearchParams(search || "");
+    const rawTopic = params.get("topic");
+    if (rawTopic && ALLOWED_FAQ_TOPICS.has(rawTopic as FaqTopic)) {
+      topic = rawTopic as FaqTopic;
+    }
+  } catch {
+    topic = null;
+  }
+  return { topic };
 }
 
 /**
@@ -215,11 +271,21 @@ export function getMyRoomsUrl(options: Partial<ParsedMyRoomsParams> = {}): strin
   if (options.view && options.view !== "grid") {
     params.set("view", options.view);
   }
+  if (options.sort && options.sort !== "newest") {
+    params.set("sort", options.sort);
+  }
+  if (options.q && options.q.trim()) {
+    params.set("q", options.q.trim().slice(0, 120));
+  }
   if (options.page && options.page > 1) {
     params.set("page", String(options.page));
   }
   const qs = params.toString();
   return qs ? `/myrooms?${qs}` : "/myrooms";
+}
+
+export function getFaqUrl(topic: FaqTopic | null = null): string {
+  return topic ? `/faq?topic=${encodeURIComponent(topic)}` : "/faq";
 }
 
 export function getAccountUrl(tab: AccountTab = "profile"): string {

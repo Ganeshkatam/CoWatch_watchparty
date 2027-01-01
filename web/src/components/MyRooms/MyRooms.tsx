@@ -11,7 +11,7 @@ import { RoomCard } from "./RoomCard";
 import { RoomPagination } from "./RoomPagination";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { sanitizeServerErrorMessage } from "../../utils/userMessages";
-import { parseMyRoomsParams, getMyRoomsUrl, MyRoomsStatusFilter, MyRoomsViewMode } from "../../utils/routeParams";
+import { parseMyRoomsParams, getMyRoomsUrl, MyRoomsStatusFilter, MyRoomsViewMode, MyRoomsSortOption } from "../../utils/routeParams";
 
 export interface RoomSummary {
   roomId: string;
@@ -229,20 +229,28 @@ export const MyRooms = () => {
   const parsedParams = useMemo(() => parseMyRoomsParams(location.search), [location.search]);
   const filterOption = parsedParams.status;
   const viewMode = parsedParams.view;
+  const sortOption = parsedParams.sort;
+  const urlQuery = parsedParams.q;
   const currentPage = parsedParams.page;
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sortOption, setSortOption] = useState("newest");
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
   const PAGE_SIZE = 12;
 
-  // Debounce search typing
   useEffect(() => {
+    setSearchQuery((prev) => (prev.trim() === urlQuery ? prev : urlQuery));
+  }, [urlQuery]);
+
+  // Debounce syncing typed search query into URL params (resets to page 1)
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === urlQuery) return;
     const handler = setTimeout(() => {
-      setDebouncedSearch(searchQuery);
+      history.replace(
+        getMyRoomsUrl({ status: filterOption, view: viewMode, sort: sortOption, q: trimmed, page: 1 }),
+      );
     }, 250);
     return () => clearTimeout(handler);
-  }, [searchQuery]);
+  }, [searchQuery, urlQuery, history, filterOption, viewMode, sortOption]);
 
   const {
     rooms,
@@ -258,35 +266,42 @@ export const MyRooms = () => {
     user,
     currentPage,
     PAGE_SIZE,
-    debouncedSearch,
+    urlQuery,
     sortOption,
     filterOption
   );
 
   const setViewMode = useCallback((mode: MyRoomsViewMode) => {
-    history.replace(getMyRoomsUrl({ status: filterOption, view: mode, page: currentPage }));
+    history.replace(getMyRoomsUrl({ status: filterOption, view: mode, sort: sortOption, q: urlQuery, page: currentPage }));
     try {
       localStorage.setItem('cowatch-room-view-mode', mode);
     } catch (e) { }
-  }, [history, filterOption, currentPage]);
+  }, [history, filterOption, sortOption, urlQuery, currentPage]);
+
+  const setSortOption = useCallback((sort: string) => {
+    const validSort = (sort as MyRoomsSortOption) || "newest";
+    history.replace(getMyRoomsUrl({ status: filterOption, view: viewMode, sort: validSort, q: urlQuery, page: 1 }));
+  }, [history, filterOption, viewMode, urlQuery]);
 
   const setFilterOption = useCallback((status: string) => {
     const validStatus = (status as MyRoomsStatusFilter) || "all";
-    history.replace(getMyRoomsUrl({ status: validStatus, view: viewMode, page: 1 }));
-  }, [history, viewMode]);
+    history.replace(getMyRoomsUrl({ status: validStatus, view: viewMode, sort: sortOption, q: urlQuery, page: 1 }));
+  }, [history, viewMode, sortOption, urlQuery]);
 
   const setCurrentPage = useCallback((page: number) => {
-    history.replace(getMyRoomsUrl({ status: filterOption, view: viewMode, page }));
-  }, [history, filterOption, viewMode]);
+    history.replace(getMyRoomsUrl({ status: filterOption, view: viewMode, sort: sortOption, q: urlQuery, page }));
+  }, [history, filterOption, viewMode, sortOption, urlQuery]);
 
   const handleClearAllFilters = useCallback(() => {
     setSearchQuery("");
-    history.replace(getMyRoomsUrl({ status: "all", view: viewMode, page: 1 }));
+    history.replace(getMyRoomsUrl({ status: "all", view: viewMode, sort: "newest", q: "", page: 1 }));
   }, [history, viewMode]);
 
   const hasActiveFilters =
     filterOption !== "all" ||
-    searchQuery.trim().length > 0;
+    sortOption !== "newest" ||
+    searchQuery.trim().length > 0 ||
+    urlQuery.length > 0;
 
   if (!user && !loading) {
     return (

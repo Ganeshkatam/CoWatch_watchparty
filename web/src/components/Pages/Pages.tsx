@@ -1,8 +1,9 @@
 import React from "react";
 import { Container, Paper, Title, Text, Accordion, List, Anchor, Button } from "@mantine/core";
-import { useHistory, Link } from "react-router-dom";
+import { useHistory, useLocation, Link } from "react-router-dom";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
+import { parseFaqParams, getFaqUrl, type FaqTopic } from "../../utils/routeParams";
 import styles from "./Pages.module.css";
 
 const BackButton = () => {
@@ -126,6 +127,10 @@ export const FAQ = () => {
     description: "Frequently asked questions about CoWatch, screensharing, and watch party features.",
   });
 
+  const history = useHistory();
+  const location = useLocation();
+  const { topic } = parseFaqParams(location.search);
+
   return (
     <div className={styles.pageContainer}>
       <BackButton />
@@ -133,7 +138,11 @@ export const FAQ = () => {
         Frequently Asked Questions
       </Title>
       
-      <Accordion variant="separated" styles={{
+      <Accordion
+        variant="separated"
+        value={topic}
+        onChange={(next) => history.replace(getFaqUrl((next as FaqTopic | null) ?? null))}
+        styles={{
         item: {
           backgroundColor: "var(--bg-surface)",
           border: "1px solid var(--border-subtle)",

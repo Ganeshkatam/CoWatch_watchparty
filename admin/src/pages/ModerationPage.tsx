@@ -42,19 +42,35 @@ export const ModerationPage: React.FC = () => {
   const rawTab = searchParams.get("tab") || "reports";
   const tab = (VALID_MOD_TABS.has(rawTab) ? rawTab : "reports") as "reports" | "feedback" | "bans";
   const activePage = parsePositivePage(searchParams.get("page"));
+  const reportParamId = tab === "reports" ? searchParams.get("report") || "" : "";
+  const feedbackParamId = tab === "feedback" ? searchParams.get("feedback") || "" : "";
 
   const setTab = (next: "reports" | "feedback" | "bans") => {
     const params = new URLSearchParams(searchParams);
     params.set("tab", next);
     params.set("page", "1");
+    params.delete("report");
+    params.delete("feedback");
     setSearchParams(params);
   };
   const setPageParam = (nextPage: number) => {
     const params = new URLSearchParams(searchParams);
     params.set("tab", tab);
     params.set("page", String(Math.max(1, nextPage)));
+    params.delete("report");
+    params.delete("feedback");
     setSearchParams(params, { replace: true });
   };
+  const setModalParam = useCallback(
+    (key: "report" | "feedback", id: string | null) => {
+      const params = new URLSearchParams(searchParams);
+      params.delete("report");
+      params.delete("feedback");
+      if (id) params.set(key, id);
+      setSearchParams(params, { replace: false });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const [reports, setReports] = useState<AbuseReportRow[]>([]);
   const [reportPage, setReportPage] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
@@ -66,15 +82,34 @@ export const ModerationPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [reportModal, setReportModal] = useState<AbuseReportRow | null>(null);
+  const reportModal = useMemo(
+    () => (canWrite && reportParamId ? reports.find((r) => r.id === reportParamId) ?? null : null),
+    [canWrite, reportParamId, reports],
+  );
   const [nextReportStatus, setNextReportStatus] = useState("investigating");
   const [pendingBanRevoke, setPendingBanRevoke] = useState<RoomBanRow | null>(null);
   const [reportNotes, setReportNotes] = useState("");
 
-  const [fbModal, setFbModal] = useState<FeedbackRow | null>(null);
+  const fbModal = useMemo(
+    () => (canWrite && feedbackParamId ? feedbackItems.find((f) => f.id === feedbackParamId) ?? null : null),
+    [canWrite, feedbackParamId, feedbackItems],
+  );
   const [nextFbStatus, setNextFbStatus] = useState("reviewed");
   const [fbNotes, setFbNotes] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!reportModal) return;
+    setNextReportStatus(reportModal.status === "pending" ? "investigating" : "resolved");
+    setReportNotes("");
+  }, [reportModal?.id, reportModal?.status]);
+
+  useEffect(() => {
+    if (!fbModal) return;
+    const validNext = ALLOWED_FEEDBACK_TRANSITIONS[fbModal.status] || [];
+    setNextFbStatus(validNext[0] || "reviewed");
+    setFbNotes(fbModal.review_notes || "");
+  }, [fbModal?.id, fbModal?.status, fbModal?.review_notes]);
 
   useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: tab });
 
@@ -123,8 +158,8 @@ export const ModerationPage: React.FC = () => {
         body: { status: nextReportStatus, notes: reportNotes.trim() || undefined },
       });
       push(`Report updated to ${nextReportStatus}.`, "success");
-      setReportModal(null);
-      await loadReports(reportPage.page);
+      setModalParam("report", null);
+      await loadReports(activePage);
     } catch (err) {
       push(err instanceof Error ? err.message : "Failed to update report", "danger");
     } finally {
@@ -145,8 +180,8 @@ export const ModerationPage: React.FC = () => {
         },
       });
       push(`Feedback updated to ${nextFbStatus}.`, "success");
-      setFbModal(null);
-      await loadFeedback(feedbackPage.page);
+      setModalParam("feedback", null);
+      await loadFeedback(activePage);
     } catch (err) {
       push(err instanceof Error ? err.message : "Failed to update feedback", "danger");
     } finally {
@@ -158,7 +193,7 @@ export const ModerationPage: React.FC = () => {
     try {
       await adminFetch(`/api/admin/moderation/bans/${banId}`, { method: "DELETE" });
       push("Room ban revoked.", "success");
-      await loadBans(banPage.page);
+      await loadBans(activePage);
     } catch (err) {
       push(err instanceof Error ? err.message : "Failed to revoke ban", "danger");
     }
@@ -198,11 +233,7 @@ export const ModerationPage: React.FC = () => {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => {
-              setReportModal(r);
-              setNextReportStatus(r.status === "pending" ? "investigating" : "resolved");
-              setReportNotes("");
-            }}
+            onClick={() => setModalParam("report", r.id)}
           >
             Update
           </Button>
@@ -210,7 +241,7 @@ export const ModerationPage: React.FC = () => {
       });
     }
     return cols;
-  }, [canWrite]);
+  }, [canWrite, setModalParam]);
 
   const feedbackColumns = useMemo<ColumnDef<FeedbackRow>[]>(() => {
     const cols: ColumnDef<FeedbackRow>[] = [
@@ -246,12 +277,7 @@ export const ModerationPage: React.FC = () => {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => {
-              setFbModal(f);
-              const validNext = ALLOWED_FEEDBACK_TRANSITIONS[f.status] || [];
-              setNextFbStatus(validNext[0] || "reviewed");
-              setFbNotes(f.review_notes || "");
-            }}
+            onClick={() => setModalParam("feedback", f.id)}
           >
             Triage
           </Button>
@@ -259,7 +285,7 @@ export const ModerationPage: React.FC = () => {
       });
     }
     return cols;
-  }, [canWrite]);
+  }, [canWrite, setModalParam]);
 
   const banColumns = useMemo<ColumnDef<RoomBanRow>[]>(() => {
     const cols: ColumnDef<RoomBanRow>[] = [
@@ -379,10 +405,10 @@ export const ModerationPage: React.FC = () => {
       <Modal
         open={Boolean(reportModal)}
         title="Update Abuse Report"
-        onClose={() => setReportModal(null)}
+        onClose={() => setModalParam("report", null)}
         footer={
           <FormActions>
-            <Button variant="secondary" onClick={() => setReportModal(null)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setModalParam("report", null)}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={() => void submitReportUpdate()}>
               Save
             </Button>
@@ -410,10 +436,10 @@ export const ModerationPage: React.FC = () => {
       <Modal
         open={Boolean(fbModal)}
         title="Triage Feedback"
-        onClose={() => setFbModal(null)}
+        onClose={() => setModalParam("feedback", null)}
         footer={
           <FormActions>
-            <Button variant="secondary" onClick={() => setFbModal(null)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setModalParam("feedback", null)}>Cancel</Button>
             <Button variant="primary" loading={busy} onClick={() => void submitFeedbackUpdate()}>
               Save
             </Button>

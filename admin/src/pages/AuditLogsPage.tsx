@@ -21,25 +21,40 @@ export const AuditLogsPage: React.FC = () => {
   const actionFilter = searchParams.get("action") || "";
   const targetTypeFilter = searchParams.get("targetType") || "";
   const activePage = parseAuditPage(searchParams.get("page"));
+  const inspectId = searchParams.get("inspect") || "";
 
   const updateFilter = (key: "action" | "targetType", value: string) => {
     const params = new URLSearchParams(searchParams);
     if (value) params.set(key, value);
     else params.delete(key);
     params.set("page", "1");
+    params.delete("inspect");
     setSearchParams(params, { replace: true });
   };
   const setPageParam = (nextPage: number) => {
     const params = new URLSearchParams(searchParams);
     params.set("page", String(Math.max(1, nextPage)));
+    params.delete("inspect");
     setSearchParams(params, { replace: true });
   };
+  const setInspectParam = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(searchParams);
+      if (id) params.set("inspect", id);
+      else params.delete("inspect");
+      setSearchParams(params, { replace: false });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const [items, setItems] = useState<AuditLogRow[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 30, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [detail, setDetail] = useState<AuditLogRow | null>(null);
+  const detail = useMemo(
+    () => (inspectId ? items.find((row) => row.id === inspectId) ?? null : null),
+    [inspectId, items],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
 
   useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04 });
@@ -108,12 +123,12 @@ export const AuditLogsPage: React.FC = () => {
       header: "Details",
       align: "right",
       render: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => setDetail(row)}>
+        <Button size="sm" variant="secondary" onClick={() => setInspectParam(row.id)}>
           Inspect
         </Button>
       ),
     },
-  ], []);
+  ], [setInspectParam]);
 
   return (
     <div>
@@ -122,13 +137,13 @@ export const AuditLogsPage: React.FC = () => {
         subtitle="Immutable, append-only record of all privileged administrative actions"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Audit Logs" }]} />}
         actions={
-          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(pagination.page)} disabled={loading}>
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(activePage)} disabled={loading}>
             Refresh
           </Button>
         }
       />
 
-      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+      {error && <ErrorState message={error} onRetry={() => void load(activePage)} />}
 
       <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         <DataTable
@@ -179,9 +194,9 @@ export const AuditLogsPage: React.FC = () => {
         open={Boolean(detail)}
         title={detail ? `Audit Entry: ${detail.action}` : "Audit Entry"}
         maxWidth={680}
-        onClose={() => setDetail(null)}
+        onClose={() => setInspectParam(null)}
         footer={
-          <Button variant="secondary" onClick={() => setDetail(null)}>
+          <Button variant="secondary" onClick={() => setInspectParam(null)}>
             Close
           </Button>
         }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Megaphone, Plus, RefreshCw, Send } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -22,18 +23,30 @@ export const NotificationsPage: React.FC = () => {
   const canWrite = hasPermission("announcements:write");
   const { push } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const modalParam = searchParams.get("modal");
+  const showCreate = canWrite && modalParam === "create";
+  const showBroadcast = canWrite && modalParam === "broadcast";
+  const setModalParam = useCallback(
+    (next: "create" | "broadcast" | null) => {
+      const params = new URLSearchParams(searchParams);
+      if (next) params.set("modal", next);
+      else params.delete("modal");
+      setSearchParams(params, { replace: false });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const [items, setItems] = useState<AnnouncementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [level, setLevel] = useState("info");
   const [isActive, setIsActive] = useState(true);
 
-  const [showBroadcast, setShowBroadcast] = useState(false);
   const [bTitle, setBTitle] = useState("");
   const [bBody, setBBody] = useState("");
   const [bSendEmail, setBSendEmail] = useState(false);
@@ -68,7 +81,7 @@ export const NotificationsPage: React.FC = () => {
         body: { title, body, level, is_active: isActive },
       });
       push("Announcement created.", "success");
-      setShowCreate(false);
+      setModalParam(null);
       setTitle("");
       setBody("");
       await load();
@@ -113,7 +126,7 @@ export const NotificationsPage: React.FC = () => {
         `Sent to ${res.recipients} verified user(s)${bSendEmail ? ` (${res.emailsQueued ?? 0} email(s) queued for opted-in users)` : ""}.`,
         "success",
       );
-      setShowBroadcast(false);
+      setModalParam(null);
       setBSendEmail(false);
       setBTitle("");
       setBBody("");
@@ -178,10 +191,10 @@ export const NotificationsPage: React.FC = () => {
             </Button>
             {canWrite && (
               <>
-                <Button size="sm" variant="secondary" leftIcon={<Send size={14} />} onClick={() => setShowBroadcast(true)}>
+                <Button size="sm" variant="secondary" leftIcon={<Send size={14} />} onClick={() => setModalParam("broadcast")}>
                   Broadcast In-App
                 </Button>
-                <Button size="sm" variant="primary" leftIcon={<Plus size={14} />} onClick={() => setShowCreate(true)}>
+                <Button size="sm" variant="primary" leftIcon={<Plus size={14} />} onClick={() => setModalParam("create")}>
                   New Announcement
                 </Button>
               </>
@@ -206,10 +219,10 @@ export const NotificationsPage: React.FC = () => {
       <Modal
         open={showCreate}
         title="New Platform Announcement"
-        onClose={() => setShowCreate(false)}
+        onClose={() => setModalParam(null)}
         footer={
           <FormActions>
-            <Button variant="secondary" onClick={() => setShowCreate(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setModalParam(null)}>Cancel</Button>
             <Button
               variant="primary"
               loading={busy}
@@ -243,10 +256,10 @@ export const NotificationsPage: React.FC = () => {
       <Modal
         open={showBroadcast}
         title="Broadcast In-App Notification"
-        onClose={() => setShowBroadcast(false)}
+        onClose={() => setModalParam(null)}
         footer={
           <FormActions>
-            <Button variant="secondary" onClick={() => setShowBroadcast(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setModalParam(null)}>Cancel</Button>
             <Button
               variant="primary"
               loading={busy}

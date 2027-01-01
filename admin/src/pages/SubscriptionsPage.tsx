@@ -19,11 +19,22 @@ export const SubscriptionsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawPage = Number(searchParams.get("page"));
   const activePage = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const editAccountId = searchParams.get("edit") || "";
   const setPageParam = (nextPage: number) => {
     const params = new URLSearchParams(searchParams);
     params.set("page", String(Math.max(1, nextPage)));
+    params.delete("edit");
     setSearchParams(params, { replace: true });
   };
+  const setEditParam = useCallback(
+    (accountId: string | null) => {
+      const params = new URLSearchParams(searchParams);
+      if (accountId) params.set("edit", accountId);
+      else params.delete("edit");
+      setSearchParams(params, { replace: false });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const [plans, setPlans] = useState<SubscriptionPlanRow[]>([]);
   const [accounts, setAccounts] = useState<AccountEntitlementRow[]>([]);
@@ -31,11 +42,21 @@ export const SubscriptionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [editing, setEditing] = useState<AccountEntitlementRow | null>(null);
+  const editing = useMemo(
+    () => (canWrite && editAccountId ? accounts.find((a) => a.account_id === editAccountId) ?? null : null),
+    [canWrite, editAccountId, accounts],
+  );
   const [planId, setPlanId] = useState("free");
   const [enabled, setEnabled] = useState(true);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setPlanId(editing.plan_id);
+    setEnabled(editing.enabled);
+    setReason("");
+  }, [editing?.account_id, editing?.plan_id, editing?.enabled]);
 
   useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.05 });
 
@@ -70,8 +91,8 @@ export const SubscriptionsPage: React.FC = () => {
         body: { plan_id: planId, enabled, reason: reason.trim() },
       });
       push(`Updated entitlement for ${editing.email || editing.account_id}.`, "success");
-      setEditing(null);
-      await load(pagination.page);
+      setEditParam(null);
+      await load(activePage);
     } catch (err) {
       push(err instanceof Error ? err.message : "Failed to update entitlement", "danger");
     } finally {
@@ -114,12 +135,7 @@ export const SubscriptionsPage: React.FC = () => {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => {
-              setEditing(a);
-              setPlanId(a.plan_id);
-              setEnabled(a.enabled);
-              setReason("");
-            }}
+            onClick={() => setEditParam(a.account_id)}
           >
             Manage
           </Button>
@@ -127,7 +143,7 @@ export const SubscriptionsPage: React.FC = () => {
       });
     }
     return cols;
-  }, [canWrite]);
+  }, [canWrite, setEditParam]);
 
   return (
     <div>
@@ -136,13 +152,13 @@ export const SubscriptionsPage: React.FC = () => {
         subtitle="Database-backed plans and account room quotas (no payment gateway connected)"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Subscriptions" }]} />}
         actions={
-          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(pagination.page)} disabled={loading}>
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(activePage)} disabled={loading}>
             Refresh
           </Button>
         }
       />
 
-      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+      {error && <ErrorState message={error} onRetry={() => void load(activePage)} />}
 
       <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
@@ -196,10 +212,10 @@ export const SubscriptionsPage: React.FC = () => {
       <Modal
         open={Boolean(editing)}
         title="Update Account Entitlement"
-        onClose={() => setEditing(null)}
+        onClose={() => setEditParam(null)}
         footer={
           <FormActions>
-            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setEditParam(null)}>Cancel</Button>
             <Button variant="primary" loading={busy} disabled={reason.trim().length < 3} onClick={() => void saveAccount()}>
               Save
             </Button>

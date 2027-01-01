@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useParams, useHistory, Link } from "react-router-dom";
+import { useParams, useHistory, useLocation, Link } from "react-router-dom";
 import {
   Title,
   Text,
@@ -164,6 +164,7 @@ const getStatusConfig = (status: RoomDetailsData["status"], isPermanent?: boolea
 export const RoomDetails = () => {
   const { roomId } = useParams<{ roomId: string }>();
   const history = useHistory();
+  const location = useLocation();
   const [room, setRoom] = useState<RoomDetailsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -178,8 +179,17 @@ export const RoomDetails = () => {
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
-  const [editModalOpened, setEditModalOpened] = useState(false);
-  const [inviteModalOpened, setInviteModalOpened] = useState(false);
+  const modalParam = new URLSearchParams(location.search).get("modal");
+  const setModalParam = useCallback(
+    (next: "edit" | "invite" | null) => {
+      const params = new URLSearchParams(location.search);
+      if (next) params.set("modal", next);
+      else params.delete("modal");
+      const qs = params.toString();
+      history.replace(`${location.pathname}${qs ? `?${qs}` : ""}`);
+    },
+    [history, location.pathname, location.search],
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
@@ -667,7 +677,7 @@ export const RoomDetails = () => {
               variant="default"
               className={styles.secondaryActionBtn}
               disabled={isRoomEnded}
-              onClick={() => setInviteModalOpened(true)}
+              onClick={() => setModalParam("invite")}
               leftSection={<IconUserPlus size={15} />}
             >
               Invite
@@ -682,7 +692,7 @@ export const RoomDetails = () => {
                 variant="default"
                 className={styles.secondaryActionBtn}
                 disabled={room.status === "active"}
-                onClick={() => setEditModalOpened(true)}
+                onClick={() => setModalParam("edit")}
                 leftSection={<IconSettings size={15} />}
               >
                 Edit
@@ -749,7 +759,7 @@ export const RoomDetails = () => {
                   size="xs"
                   variant="subtle"
                   color="violet"
-                  onClick={() => setEditModalOpened(true)}
+                  onClick={() => setModalParam("edit")}
                 >
                   Edit details
                 </Button>
@@ -1247,12 +1257,12 @@ export const RoomDetails = () => {
         </Stack>
       </Modal>
 
-      {inviteModalOpened && (
+      {modalParam === "invite" && !isRoomEnded && (
         <InviteModal
           roomId={room.roomId}
           joiningId={room.joiningId}
           passcode={isRoomEnded ? undefined : (room.currentPasscode || undefined)}
-          closeInviteModal={() => setInviteModalOpened(false)}
+          closeInviteModal={() => setModalParam(null)}
           isHost={true}
           isOwner={true}
         />
@@ -1277,8 +1287,8 @@ export const RoomDetails = () => {
           expiresAt: room.expiresAt,
           isPermanent: room.isPermanent,
         }}
-        opened={editModalOpened}
-        onClose={() => setEditModalOpened(false)}
+        opened={modalParam === "edit" && room.status !== "active"}
+        onClose={() => setModalParam(null)}
         onSuccess={() => fetchRoomDetails(true)}
       />
     </div>
