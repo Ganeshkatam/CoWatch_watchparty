@@ -4,6 +4,9 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { createAdminRouter } from "./adminRouter.ts";
+import config from "../config.ts";
+// These legacy RBAC contract fixtures send Authorization: Bearer tokens.
+(config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
 
 interface AuditRecord {
   actor_id: string;

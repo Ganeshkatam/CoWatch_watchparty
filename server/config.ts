@@ -27,7 +27,7 @@ const defaults = {
   DATABASE_URL: "", // Optional, for permanent rooms (PostgreSQL)
   SUPABASE_URL: "", // Optional, required for Supabase integration
   SUPABASE_SECRET_KEY: "", // Optional, required for Supabase integration
-  AUTH_ENGINE: "supabase", // "supabase" | "custom" (feature flag for zero-downtime auth cutover)
+  AUTH_ENGINE: "custom", // "custom" | "supabase" (default: backend-owned custom auth)
   AUTH_SESSION_IDLE_SEC: 86400, // 24 hours (customer idle timeout)
   AUTH_SESSION_ABS_SEC: 2592000, // 30 days (customer absolute timeout)
   AUTH_ADMIN_SESSION_IDLE_SEC: 1800, // 30 minutes (admin idle timeout)
@@ -284,7 +284,7 @@ export function createConfig(customEnv: NodeJS.ProcessEnv = process.env) {
       { min: 1, max: 65535, propertyName: "TURN_PORT_TLS" }
     ),
     AUTH_ENGINE:
-      customEnv.AUTH_ENGINE === "custom" ? "custom" : "supabase",
+      customEnv.AUTH_ENGINE === "supabase" ? "supabase" : "custom",
     AUTH_SESSION_IDLE_SEC: parseBoundedInteger(
       customEnv.AUTH_SESSION_IDLE_SEC,
       defaults.AUTH_SESSION_IDLE_SEC,

@@ -5,10 +5,10 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl } from "../components/ui/index";
-import { Checkbox, FormError, FormField, PasswordInput, TextInput } from "../components/forms";
+import { FormError, FormField, PasswordInput, TextInput } from "../components/forms";
 import { Alert } from "../components/feedback";
 
-const REMEMBER_EMAIL_KEY = "cowatch-admin-remember-email";
+const LEGACY_REMEMBER_EMAIL_KEY = "cowatch-admin-remember-email";
 
 export const LoginPage: React.FC = () => {
   const { signIn, configured, authError } = useAuth();
@@ -18,7 +18,6 @@ export const LoginPage: React.FC = () => {
   const formWrapRef = useRef<HTMLElement>(null);
 
   const [email, setEmail] = useState("");
-  const [rememberEmail, setRememberEmail] = useState(false);
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
@@ -29,11 +28,7 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(REMEMBER_EMAIL_KEY);
-      if (saved) {
-        setEmail(saved);
-        setRememberEmail(true);
-      }
+      window.localStorage.removeItem(LEGACY_REMEMBER_EMAIL_KEY);
     } catch {
       // Ignore storage access errors.
     }
@@ -48,16 +43,6 @@ export const LoginPage: React.FC = () => {
     if (!password) nextErrors.password = "Password is required.";
     setFieldErrors(nextErrors);
     if (nextErrors.email || nextErrors.password) return;
-
-    try {
-      if (rememberEmail) {
-        window.localStorage.setItem(REMEMBER_EMAIL_KEY, trimmedEmail);
-      } else {
-        window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
-      }
-    } catch {
-      // Ignore storage access errors.
-    }
 
     setSubmitting(true);
     const err = await signIn(trimmedEmail, password);
@@ -154,13 +139,15 @@ export const LoginPage: React.FC = () => {
         <form
           onSubmit={(e) => void handleSubmit(e)}
           style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+          autoComplete="off"
           noValidate
         >
           <FormField label="Email address" htmlFor="admin-email" error={fieldErrors.email}>
             <TextInput
               id="admin-email"
+              name="admin-email"
               type="email"
-              autoComplete="email"
+              autoComplete="off"
               leadingIcon={<Mail size={15} />}
               invalid={Boolean(fieldErrors.email)}
               value={email}
@@ -174,7 +161,8 @@ export const LoginPage: React.FC = () => {
           <FormField label="Password" htmlFor="admin-password" error={fieldErrors.password}>
             <PasswordInput
               id="admin-password"
-              autoComplete="current-password"
+              name="admin-password"
+              autoComplete="new-password"
               leadingIcon={<Lock size={15} />}
               invalid={Boolean(fieldErrors.password)}
               value={password}
@@ -185,13 +173,7 @@ export const LoginPage: React.FC = () => {
             />
           </FormField>
 
-          <div className="cw-login-meta-row">
-            <Checkbox
-              label="Remember me"
-              checked={rememberEmail}
-              onChange={(e) => setRememberEmail(e.target.checked)}
-              disabled={!configured || submitting}
-            />
+          <div className="cw-login-meta-row" style={{ justifyContent: "flex-end" }}>
             <button
               type="button"
               className="cw-link-btn"

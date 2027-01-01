@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
 import { createStorageRouter, MAX_STORAGE_IMAGE_BYTES } from "./storageRouter.ts";
+import config from "../config.ts";
+// These legacy contract fixtures send Authorization: Bearer tokens.
+(config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
 
 function startServer(app: express.Express): Promise<{ server: http.Server; baseUrl: string }> {
   return new Promise((resolve) => {

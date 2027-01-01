@@ -21,6 +21,9 @@ import { ProfileService } from "./services/profileService.ts";
 import { setPostgresForTesting } from "./utils/postgres.ts";
 import { resetCircuitBreaker } from "./utils/durableRateLimit.ts";
 import { supabaseAdmin } from "./utils/supabase.ts";
+import config from "./config.ts";
+// These legacy contract fixtures send Authorization: Bearer tokens.
+(config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
 
 let passed = 0;
 let failed = 0;

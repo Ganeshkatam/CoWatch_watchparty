@@ -5,6 +5,9 @@ import { createFeedbackRouter } from "./feedbackRouter.ts";
 import { resetFallbackBuckets } from "../utils/durableRateLimit.ts";
 import { _resetAbuseReportRateLimits } from "../utils/abuseReportRateLimit.ts";
 import { resetFeedbackRateLimitsForTesting } from "../utils/feedbackRateLimit.ts";
+import config from "../config.ts";
+// These legacy contract fixtures send Authorization: Bearer tokens.
+(config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
 
 async function runFeedbackRouterTests() {
   console.log("================================================================");

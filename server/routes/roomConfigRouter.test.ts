@@ -5,6 +5,9 @@ import type { Server } from "socket.io";
 import type { Pool } from "pg";
 import { Room } from "../room.ts";
 import { createRoomConfigRouter } from "./roomConfigRouter.ts";
+import config from "../config.ts";
+// These legacy contract fixtures send Authorization: Bearer tokens.
+(config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
 
 async function runRoomConfigRouterTests() {
   console.log("================================================================");

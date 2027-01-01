@@ -7,7 +7,7 @@ export default {
   VITE_AUTH_SIGNIN_METHODS:
     (typeof import.meta !== "undefined" && import.meta.env?.VITE_AUTH_SIGNIN_METHODS) ?? "google,email",
   VITE_AUTH_ENGINE:
-    (typeof import.meta !== "undefined" && import.meta.env?.VITE_AUTH_ENGINE) === "custom" ? "custom" : "supabase",
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_AUTH_ENGINE) === "supabase" ? "supabase" : "custom",
   NODE_ENV:
     (typeof import.meta !== "undefined" && import.meta.env?.DEV) ? "development" : "production",
   VITE_SUPABASE_URL:
