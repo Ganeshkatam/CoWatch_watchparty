@@ -2,7 +2,6 @@ import React from "react";
 import {
   Activity,
   BarChart2,
-  Bell,
   CreditCard,
   Home,
   LayoutGrid,
@@ -96,9 +95,6 @@ export function buildAdminNavEntries(granted: readonly AdminPermission[]): TopNa
   if (can("subscriptions:read")) {
     moreItems.push({ id: "subscriptions", label: "Subscriptions", to: "/subscriptions", icon: icon(CreditCard) });
   }
-  if (can("announcements:read")) {
-    moreItems.push({ id: "notifications", label: "Notifications", to: "/notifications", icon: icon(Bell) });
-  }
   if (can("emails:read")) {
     moreItems.push({ id: "emails", label: "Email Operations", to: "/emails", icon: icon(Mail) });
   }
@@ -132,6 +128,9 @@ export function buildSearchDestinations(granted: readonly AdminPermission[]): Ro
         flat.push({ id: item.id, label: item.label, to: item.to });
       }
     }
+  }
+  if (hasBackendPermission(granted, "announcements:read") && !flat.some((d) => d.to === "/notifications")) {
+    flat.push({ id: "notifications", label: "Notifications", to: "/notifications" });
   }
   return flat;
 }

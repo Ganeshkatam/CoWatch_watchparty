@@ -84,18 +84,15 @@ export const NavigationDropdown: React.FC<{
 export const GlobalSearch: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
   <button
     type="button"
-    className="cw-btn cw-btn-sm"
+    className="cw-global-search"
     onClick={onOpen}
     aria-label="Open global search"
-    style={{ color: "var(--text-muted)", minWidth: 112, justifyContent: "space-between" }}
   >
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <span className="cw-global-search-lead">
       <Search size={14} aria-hidden="true" />
-      <span>Search</span>
+      <span>Search...</span>
     </span>
-    <kbd className="cw-mono" style={{ fontSize: 10, color: "var(--text-muted)" }}>
-      Ctrl K
-    </kbd>
+    <kbd className="cw-global-search-kbd">Ctrl K</kbd>
   </button>
 );
 

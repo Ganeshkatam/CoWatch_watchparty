@@ -24,13 +24,30 @@ import { ErrorState, Skeleton } from "../components/feedback";
 import type { AdminRoomRow, OverviewData, PaginatedResponse } from "../types";
 
 function mapServicePill(raw: string | boolean): { tone: "healthy" | "degraded" | "down"; label: string } {
-  if (raw === true || raw === "healthy" || raw === "ready" || raw === "connected") {
+  if (raw === true || raw === "healthy" || raw === "ready" || raw === "connected" || raw === "relay") {
     return { tone: "healthy", label: "Operational" };
   }
-  if (raw === "stun_only" || raw === "degraded" || raw === "unconfigured") {
-    return { tone: "degraded", label: String(raw).replace(/_/g, " ") };
+  if (raw === "stun_only") {
+    return { tone: "degraded", label: "Direct Only" };
+  }
+  if (raw === "degraded") {
+    return { tone: "degraded", label: "Limited" };
+  }
+  if (raw === "unconfigured") {
+    return { tone: "degraded", label: "Not Set" };
   }
   return { tone: "down", label: "Unavailable" };
+}
+
+function formatActivityLabel(raw: string): string {
+  return raw
+    .replace(/[._-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatActorLabel(raw: string): string {
+  if (raw.startsWith("bootstrap:")) return "Initial Setup";
+  return raw;
 }
 
 const OverviewKpi: React.FC<{
@@ -137,6 +154,8 @@ export const OverviewPage: React.FC = () => {
         { name: "Database", ...mapServicePill(data.services.database) },
         { name: "Live Cache", ...mapServicePill(data.services.redisCore) },
         { name: "Edge Cache", ...mapServicePill(data.services.redisEdge) },
+        { name: "Metrics Cache", ...mapServicePill(data.services.redisMetrics) },
+        { name: "Security Cache", ...mapServicePill(data.services.redisSecurity ?? "unconfigured") },
         { name: "Email Service", ...mapServicePill(data.services.emailServiceConfigured) },
         { name: "Video & Audio", ...mapServicePill(data.services.turnMode) },
       ]
@@ -378,11 +397,11 @@ export const OverviewPage: React.FC = () => {
                         <Shield size={15} />
                       </span>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="cw-mono" style={{ color: "var(--text-heading)", fontWeight: "var(--weight-semibold)" }}>
-                          {row.action}
+                        <div style={{ color: "var(--text-heading)", fontWeight: "var(--weight-semibold)" }}>
+                          {formatActivityLabel(row.action)}
                         </div>
                         <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                          {row.actor_label}
+                          {formatActorLabel(row.actor_label)}
                         </div>
                       </div>
                       <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", whiteSpace: "nowrap" }}>

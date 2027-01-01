@@ -753,12 +753,9 @@ const AdminAppContent: React.FC = () => {
     );
   }
 
-  const environmentLabel = import.meta.env.MODE === "production" ? "PROD" : "DEV";
-
   return (
     <>
       <AdminApplicationShell
-        environment={environmentLabel}
         navEntries={navEntries}
         activePath={location.pathname}
         onNavigate={(to) => navigate(to)}
