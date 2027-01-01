@@ -60,18 +60,15 @@ function buildAllowedOrigins(): Set<string> {
   if (config.APP_URL) {
     try { allowed.add(new URL(config.APP_URL).origin); } catch { /* ignore */ }
   }
-  if (config.ADMIN_ORIGINS) {
-    for (const raw of String(config.ADMIN_ORIGINS).split(",")) {
-      const t = raw.trim();
-      if (!t) continue;
-      try { allowed.add(new URL(t).origin); } catch { /* ignore */ }
-    }
-  }
   return allowed;
 }
 
+function isProdEnv(): boolean {
+  return (process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") === "production";
+}
+
 function isOriginAllowed(req: Request): boolean {
-  if (process.env.NODE_ENV !== "production") return true;
+  if (!isProdEnv()) return true;
   const origin = req.headers.origin;
   if (!origin) return true;
   try {
@@ -82,7 +79,7 @@ function isOriginAllowed(req: Request): boolean {
 }
 
 function setSessionCookies(res: Response, audience: AuthAudience, issued: IssuedSession): void {
-  const isProd = process.env.NODE_ENV === "production";
+  const isProd = isProdEnv();
   const maxAgeSec = Math.max(
     0,
     Math.floor((new Date(issued.session.abs_expires_at).getTime() - Date.now()) / 1000),
@@ -101,7 +98,7 @@ function setSessionCookies(res: Response, audience: AuthAudience, issued: Issued
 }
 
 function clearSessionCookies(res: Response, audience: AuthAudience): void {
-  const isProd = process.env.NODE_ENV === "production";
+  const isProd = isProdEnv();
   const secure = isProd ? "; Secure" : "";
   res.append("Set-Cookie", `${cookieNameFor(audience)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
   res.append("Set-Cookie", `${csrfCookieNameFor(audience)}=; Path=/; SameSite=Lax; Max-Age=0${secure}`);
@@ -168,9 +165,9 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const rpOrigins = config.AUTH_RP_ORIGINS
       ? String(config.AUTH_RP_ORIGINS).split(",").map((s) => s.trim()).filter(Boolean)
       : Array.from(buildAllowedOrigins());
-    const adminOrigin = config.ADMIN_ORIGINS
-      ? String(config.ADMIN_ORIGINS).split(",").map((s) => s.trim()).find(Boolean)
-      : undefined;
+    const adminOrigin = (config.ALLOWED_ORIGINS || []).find((o) => {
+      try { return new URL(o).hostname.startsWith("admin."); } catch { return false; }
+    });
     const repo = createAuthRepository(pool);
     return createAuthService({
       repo,
@@ -551,7 +548,7 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const state = generateOpaqueToken(24);
     const { codeVerifier, codeChallenge } = createPkcePair();
     const statePayload = Buffer.from(JSON.stringify({ state, codeVerifier }), "utf8").toString("base64url");
-    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+    const secure = isProdEnv() ? "; Secure" : "";
     res.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=${encodeURIComponent(statePayload)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure}`);
 
     const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");

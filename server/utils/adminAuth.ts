@@ -151,33 +151,15 @@ export function hasPermission(principal: AdminPrincipal, permission: AdminPermis
   return principal.permissions.includes(permission);
 }
 
-export function parseAdminOrigins(): Set<string> {
-  const origins = new Set<string>();
-  const rawAdmin = typeof (config as Record<string, unknown>).ADMIN_ORIGINS === "string"
-    ? String((config as Record<string, unknown>).ADMIN_ORIGINS)
-    : "";
-  for (const item of rawAdmin.split(",")) {
-    const trimmed = item.trim();
-    if (!trimmed) continue;
-    try {
-      origins.add(new URL(trimmed).origin);
-    } catch {
-      // Ignore malformed origin entry
-    }
-  }
-  return origins;
-}
-
 export function isAllowedAdminOrigin(req: Request): boolean {
   const originHeader = req.headers.origin;
   if (!originHeader || typeof originHeader !== "string") {
     return true;
   }
-  if (process.env.NODE_ENV !== "production") {
+  if ((process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") !== "production") {
     return true;
   }
   const allowed = new Set<string>(config.ALLOWED_ORIGINS);
-  for (const o of parseAdminOrigins()) allowed.add(o);
   if (config.APP_URL) {
     try {
       allowed.add(new URL(config.APP_URL).origin);

@@ -174,7 +174,7 @@ process.on("SIGINT", () => {
 
 
 
-if (process.env.NODE_ENV === "development") {
+if ((process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") === "development") {
   axios.interceptors.request.use(
     (config) => {
       // console.log(config);
@@ -187,7 +187,7 @@ if (process.env.NODE_ENV === "development") {
 }
 
 const app = express();
-app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
+app.set("trust proxy", (process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") === "production" ? 1 : false);
 let server = null as https.Server | http.Server | null;
 if (config.SSL_KEY_FILE && config.SSL_CRT_FILE) {
   const key = fs.readFileSync(config.SSL_KEY_FILE);
@@ -204,7 +204,7 @@ server?.listen(listenPort, listenHost, () => {
   console.log(`Server listening on ${listenHost}:${listenPort}`);
 });
 const getCorsOptions = (): cors.CorsOptions => {
-  if (process.env.NODE_ENV !== "production") {
+  if ((process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") !== "production") {
     return {
       origin: true,
       credentials: true,
@@ -212,18 +212,6 @@ const getCorsOptions = (): cors.CorsOptions => {
   }
 
   const allowedOrigins = new Set<string>(config.ALLOWED_ORIGINS);
-
-  if (config.ADMIN_ORIGINS) {
-    for (const rawOrigin of String(config.ADMIN_ORIGINS).split(",")) {
-      const trimmed = rawOrigin.trim();
-      if (!trimmed) continue;
-      try {
-        allowedOrigins.add(new URL(trimmed).origin);
-      } catch {
-        console.warn("[CORS] Ignoring malformed ADMIN_ORIGINS entry");
-      }
-    }
-  }
 
   if (config.APP_URL) {
     try {
@@ -411,7 +399,7 @@ dynamicRoomNsp.use(async (socket, next) => {
     serverLifecycle,
   });
 
-  if (process.env.NODE_ENV === "development") {
+  if ((process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") === "development") {
     try {
 
       // import('./syncSubs.ts');
@@ -428,7 +416,7 @@ dynamicRoomNsp.use(async (socket, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    const isProd = process.env.NODE_ENV === "production";
+    const isProd = (process.env.NODE_ENV?.trim() || config.NODE_ENV || "production") === "production";
     if (isProd) {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
