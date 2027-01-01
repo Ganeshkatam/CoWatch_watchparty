@@ -102,6 +102,41 @@ function writeSession(key: string, value: string | null): void {
   }
 }
 
+let adminReloadInFlight = false;
+
+async function performSafeAdminReload(targetBuildId?: string): Promise<boolean> {
+  if (adminReloadInFlight) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  adminReloadInFlight = true;
+  try {
+    if (targetBuildId) {
+      writeSession(AUTO_REFRESHED_ID_KEY, targetBuildId);
+    }
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 2000) : null;
+    try {
+      await fetch("/", {
+        cache: "reload",
+        headers: { "Cache-Control": "no-cache" },
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch {
+      // Non-fatal; verify online status before reloading
+    } finally {
+      if (timer) window.clearTimeout(timer);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      adminReloadInFlight = false;
+      return false;
+    }
+    window.location.reload();
+    return true;
+  } catch {
+    adminReloadInFlight = false;
+    return false;
+  }
+}
+
 export const AdminUpdateIndicator: React.FC = () => {
   const current = getCurrentAdminBuildInfo();
   const [state, setState] = useState<AdminUpdateState>("current");
@@ -117,9 +152,9 @@ export const AdminUpdateIndicator: React.FC = () => {
     if (typeof window === "undefined") return;
     let cancelled = false;
 
-    const check = async () => {
+    const check = async (force = false) => {
       const ts = Date.now();
-      if (ts - lastCheckRef.current < ADMIN_THROTTLE_MS) return;
+      if (!force && ts - lastCheckRef.current < ADMIN_THROTTLE_MS) return;
       lastCheckRef.current = ts;
       try {
         const res = await fetch(`/version.json?t=${ts}`, {
@@ -137,7 +172,11 @@ export const AdminUpdateIndicator: React.FC = () => {
         if (nextState === "current") {
           writeSession(DETECTED_ID_KEY, null);
           writeSession(DETECTED_AT_KEY, null);
+          writeSession(DISMISSED_ID_KEY, null);
+          writeSession(AUTO_REFRESHED_ID_KEY, null);
+          writeSession("cowatch_admin_preload_reload", null);
           setFirstDetectedAt(null);
+          setDismissedId(null);
         } else {
           const savedId = readSession(DETECTED_ID_KEY);
           const savedAt = Number(readSession(DETECTED_AT_KEY));
@@ -162,8 +201,12 @@ export const AdminUpdateIndicator: React.FC = () => {
       if (document.visibilityState === "visible") void check();
     };
     const onOnline = () => void check();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void check(true);
+    };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onPageShow);
 
     return () => {
       cancelled = true;
@@ -171,6 +214,7 @@ export const AdminUpdateIndicator: React.FC = () => {
       window.clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [current]);
 
@@ -190,8 +234,7 @@ export const AdminUpdateIndicator: React.FC = () => {
           readSession(AUTO_REFRESHED_ID_KEY),
         )
       ) {
-        writeSession(AUTO_REFRESHED_ID_KEY, latest.buildId);
-        window.location.reload();
+        void performSafeAdminReload(latest.buildId);
       }
     };
 
@@ -212,7 +255,7 @@ export const AdminUpdateIndicator: React.FC = () => {
         title="Update Required"
         onClose={() => {}}
         footer={
-          <Button variant="primary" leftIcon={<RefreshCw size={14} />} onClick={() => window.location.reload()}>
+          <Button variant="primary" leftIcon={<RefreshCw size={14} />} onClick={() => void performSafeAdminReload(latest.buildId)}>
             Update Now
           </Button>
         }
@@ -234,7 +277,7 @@ export const AdminUpdateIndicator: React.FC = () => {
     return (
       <button
         type="button"
-        onClick={() => window.location.reload()}
+        onClick={() => void performSafeAdminReload(latest.buildId)}
         role="status"
         aria-live="polite"
         style={{
@@ -328,7 +371,7 @@ export const AdminUpdateIndicator: React.FC = () => {
           size="sm"
           variant="primary"
           leftIcon={<RefreshCw size={14} />}
-          onClick={() => window.location.reload()}
+          onClick={() => void performSafeAdminReload(latest.buildId)}
         >
           Update Now
         </Button>

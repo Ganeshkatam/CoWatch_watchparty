@@ -6,6 +6,7 @@ import { IconAlertTriangle, IconDownload, IconRefresh } from "@tabler/icons-reac
 import { updateDetector } from "../../utils/updateDetector";
 import {
   getRemainingAutoRefreshMs,
+  performSafeUpdateReload,
   shouldAutoRefresh,
   shouldPromptUser,
 } from "../../utils/updatePolicy";
@@ -64,8 +65,9 @@ export const UpdatePrompt: React.FC = () => {
           isWatchRoom,
         )
       ) {
-        updateDetector.markAutoRefreshed(latestBuildId);
-        window.location.reload();
+        void performSafeUpdateReload(latestBuildId, {
+          markAttempted: (id) => updateDetector.markAutoRefreshed(id),
+        });
       }
     };
 
@@ -141,7 +143,7 @@ export const UpdatePrompt: React.FC = () => {
                   size="compact-xs"
                   leftSection={<IconDownload size={12} />}
                   onClick={() => {
-                    window.location.reload();
+                    void performSafeUpdateReload(latestBuildId);
                   }}
                 >
                   Update Now
@@ -190,7 +192,7 @@ export const UpdatePrompt: React.FC = () => {
               size="sm"
               leftSection={<IconRefresh size={14} />}
               onClick={() => {
-                window.location.reload();
+                void performSafeUpdateReload(updateStatus.latest?.buildId);
               }}
             >
               Update Now

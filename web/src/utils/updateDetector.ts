@@ -158,10 +158,13 @@ export class UpdateDetector {
       } else {
         this.firstDetectedBuildId = null;
         this.firstDetectedAt = null;
+        this.dismissedBuildId = null;
         if (typeof sessionStorage !== "undefined") {
           try {
             sessionStorage.removeItem("cowatch_update_detected_build_id");
             sessionStorage.removeItem("cowatch_update_detected_at");
+            sessionStorage.removeItem("cowatch_dismissed_build_id");
+            sessionStorage.removeItem(AUTO_REFRESH_STORAGE_KEY);
           } catch {
             // ignore storage restrictions
           }
@@ -226,6 +229,14 @@ export class UpdateDetector {
     };
     window.addEventListener("online", handleOnline);
 
+    // 5. Back/forward cache (bfcache) restore check
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        this.checkForUpdate(getIsWatchRoomActive(), true);
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+
     return () => {
       if (this.startupTimeoutId) {
         clearTimeout(this.startupTimeoutId);
@@ -237,6 +248,7 @@ export class UpdateDetector {
       }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("pageshow", handlePageShow);
       this.isStarted = false;
     };
   }

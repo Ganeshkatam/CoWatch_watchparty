@@ -54,6 +54,76 @@ export function formatUpdateCountdown(ms: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+let updateReloadInFlight = false;
+
+/**
+ * Safely reloads the application to apply a newly deployed build:
+ * - Refuses to reload when offline (prevents turning a working SPA into an offline error page).
+ * - Prevents duplicate concurrent reloads in the same tab.
+ * - Marks targetBuildId in sessionStorage to prevent reload loops if a CDN lags briefly.
+ * - Primes the browser cache with fresh HTML (`cache: "reload"`) before calling reload().
+ */
+export async function performSafeUpdateReload(
+  targetBuildId?: string,
+  options?: {
+    isOnline?: () => boolean;
+    fetchFn?: typeof fetch;
+    reloadFn?: () => void;
+    markAttempted?: (buildId: string) => void;
+    timeoutMs?: number;
+  }
+): Promise<boolean> {
+  if (updateReloadInFlight) return false;
+  const isOnline = options?.isOnline ?? (() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
+  if (!isOnline()) return false;
+
+  updateReloadInFlight = true;
+  try {
+    if (targetBuildId && options?.markAttempted) {
+      options.markAttempted(targetBuildId);
+    } else if (targetBuildId && typeof sessionStorage !== "undefined") {
+      try {
+        sessionStorage.setItem(AUTO_REFRESH_STORAGE_KEY, targetBuildId);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    const fetchImpl = options?.fetchFn ?? (typeof fetch === "function" ? fetch : undefined);
+    if (fetchImpl) {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), options?.timeoutMs ?? 2000) : null;
+      try {
+        await fetchImpl("/", {
+          cache: "reload",
+          headers: { "Cache-Control": "no-cache" },
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+      } catch {
+        // Non-fatal: still check online status before reloading
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    if (!isOnline()) {
+      updateReloadInFlight = false;
+      return false;
+    }
+
+    const reloadImpl = options?.reloadFn ?? (() => window.location.reload());
+    reloadImpl();
+    return true;
+  } catch {
+    updateReloadInFlight = false;
+    return false;
+  }
+}
+
+export function resetSafeUpdateReloadForTesting(): void {
+  updateReloadInFlight = false;
+}
+
 export interface ChunkReloadMarker {
   path: string;
   attemptedAt: number;

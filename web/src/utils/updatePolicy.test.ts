@@ -12,6 +12,8 @@ import {
   getRemainingAutoRefreshMs,
   shouldAutoRefresh,
   formatUpdateCountdown,
+  performSafeUpdateReload,
+  resetSafeUpdateReloadForTesting,
 } from "./updatePolicy";
 
 const CURRENT: AppBuildInfo = {
@@ -335,6 +337,42 @@ const mockSessionStorage = new MockStorage();
 
   // Auto-refreshes once grace window elapses outside watch rooms
   assert.equal(shouldAutoRefresh("recommended", CURRENT.buildId, "new-1", t0, null, false, t0 + AUTO_REFRESH_GRACE_MS), true);
+
+  // Safe reload skips when offline, primes cache when online, and prevents duplicate concurrent reloads
+  (async () => {
+    resetSafeUpdateReloadForTesting();
+    let reloads = 0;
+    let fetches = 0;
+    let marked: string | null = null;
+    const offline = await performSafeUpdateReload("b-off", {
+      isOnline: () => false,
+      reloadFn: () => { reloads++; },
+    });
+    assert.equal(offline, false);
+    assert.equal(reloads, 0);
+
+    const first = await performSafeUpdateReload("b-new", {
+      isOnline: () => true,
+      fetchFn: (async () => { fetches++; return new Response("", { status: 200 }); }) as typeof fetch,
+      markAttempted: (id) => { marked = id; },
+      reloadFn: () => { reloads++; },
+    });
+    assert.equal(first, true);
+    assert.equal(fetches, 1);
+    assert.equal(marked, "b-new");
+    assert.equal(reloads, 1);
+
+    const second = await performSafeUpdateReload("b-new", {
+      isOnline: () => true,
+      reloadFn: () => { reloads++; },
+    });
+    assert.equal(second, false);
+    assert.equal(reloads, 1);
+    resetSafeUpdateReloadForTesting();
+  })().catch((err) => {
+    console.error("performSafeUpdateReload test failed:", err);
+    process.exit(1);
+  });
 }
 
 console.log("All updatePolicy tests passed successfully!");
