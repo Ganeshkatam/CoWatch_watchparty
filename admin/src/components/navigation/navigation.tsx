@@ -107,11 +107,16 @@ export const NotificationMenu: React.FC<{
     ariaLabel="Notifications"
     trigger={({ open, toggle }) => (
       <IconButton
+        className="cw-header-icon-btn"
         label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
         aria-expanded={open}
         onClick={toggle}
       >
         <Bell size={16} />
+        <span
+          className={`cw-header-bell-dot is-${healthState === "healthy" ? "healthy" : healthState === "degraded" ? "degraded" : healthState === "down" ? "down" : "unknown"}`}
+          aria-hidden="true"
+        />
       </IconButton>
     )}
   >
@@ -167,19 +172,22 @@ export const AdminProfileMenu: React.FC<AdminProfileMenuProps> = ({
   <Dropdown
     align="right"
     ariaLabel="Administrator menu"
-    trigger={({ open, toggle }) => (
-      <button
-        type="button"
-        className="cw-btn cw-btn-sm cw-btn-ghost"
-        aria-expanded={open}
-        aria-label="Administrator menu"
-        onClick={toggle}
-        style={{ padding: "0 6px" }}
-      >
-        <Avatar name={name || email} size="sm" />
-        <ChevronDown size={13} aria-hidden="true" />
-      </button>
-    )}
+    trigger={({ open, toggle }) => {
+      const shortName = (name || email).split(/[\s@]/)[0];
+      return (
+        <button
+          type="button"
+          className="cw-profile-pill"
+          aria-expanded={open}
+          aria-label="Administrator menu"
+          onClick={toggle}
+        >
+          <Avatar name={name || email} size="sm" />
+          <span className="cw-profile-pill-name">{shortName}</span>
+          <ChevronDown size={14} className="cw-profile-pill-chevron" aria-hidden="true" />
+        </button>
+      );
+    }}
   >
     {(close) => (
       <div style={{ minWidth: 230, padding: "var(--space-1)" }}>

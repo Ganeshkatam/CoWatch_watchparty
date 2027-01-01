@@ -281,8 +281,8 @@ export const AdminUpdateIndicator: React.FC = () => {
         aria-live="polite"
         style={{
           position: "fixed",
-          right: "var(--space-4)",
-          bottom: "var(--space-4)",
+          top: "calc(var(--topnav-height) + var(--space-3))",
+          right: "var(--space-5)",
           zIndex: 900,
           display: "inline-flex",
           alignItems: "center",
@@ -311,8 +311,8 @@ export const AdminUpdateIndicator: React.FC = () => {
       aria-live="polite"
       style={{
         position: "fixed",
-        right: "var(--space-4)",
-        bottom: "var(--space-4)",
+        top: "calc(var(--topnav-height) + var(--space-3))",
+        right: "var(--space-5)",
         zIndex: 900,
         width: "min(360px, calc(100vw - 32px))",
         background: "var(--bg-card)",

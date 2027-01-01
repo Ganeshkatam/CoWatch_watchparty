@@ -2735,6 +2735,86 @@
     display: none;
   }
 }
+
+.cw-icon-btn.cw-header-icon-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), color var(--transition-fast);
+}
+.cw-icon-btn.cw-header-icon-btn:hover:not(:disabled) {
+  background: var(--bg-card);
+  border-color: var(--border-hover);
+  color: var(--text-heading);
+}
+.cw-icon-btn.cw-header-icon-btn:focus-visible {
+  outline: none;
+  background: var(--bg-card);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-soft);
+}
+.cw-header-bell-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--bg-elevated);
+}
+.cw-header-bell-dot.is-healthy { background: var(--status-success-fg); }
+.cw-header-bell-dot.is-degraded { background: var(--status-warning-fg); }
+.cw-header-bell-dot.is-down { background: var(--status-danger-fg); }
+.cw-header-bell-dot.is-unknown { background: var(--text-muted); }
+
+.cw-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 2px 10px 2px 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-heading);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.cw-profile-pill:hover {
+  background: var(--bg-card);
+  border-color: var(--border-hover);
+}
+.cw-profile-pill:focus-visible {
+  outline: none;
+  background: var(--bg-card);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-soft);
+}
+.cw-profile-pill-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-profile-pill-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .cw-profile-pill-name {
+    display: none;
+  }
+  .cw-profile-pill {
+    padding: 2px 8px 2px 4px;
+  }
+}
 .cw-input-trail {
   position: absolute;
   right: 4px;

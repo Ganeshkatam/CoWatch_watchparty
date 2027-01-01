@@ -770,6 +770,7 @@ const AdminAppContent: React.FC = () => {
         }
         themeToggle={
           <IconButton
+            className="cw-header-icon-btn"
             label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             onClick={toggleTheme}
           >
