@@ -267,10 +267,14 @@ interface HourlyApiBucket {
 const API_METRICS_MAX_HOURS = 24;
 const API_METRICS_MAX_SAMPLES_PER_HOUR = 200;
 const API_METRICS_GLOBAL_SAMPLES = 500;
+const API_METRICS_REDIS_TTL_SECONDS = 48 * 3600;
 const apiHourlyBuckets = new Map<string, HourlyApiBucket>();
+const pendingApiBuckets = new Map<string, { requests: number; errors: number; latencies: number[] }>();
 const apiGlobalLatencies: number[] = [];
 let apiTotalRequests = 0;
 let apiTotalErrors = 0;
+let apiMetricsFlushTimer: NodeJS.Timeout | null = null;
+let apiMetricsFlushInFlight = false;
 
 function formatHourKey(date: Date): { key: string; label: string } {
   const iso = date.toISOString().slice(0, 13);
@@ -280,6 +284,10 @@ function formatHourKey(date: Date): { key: string; label: string } {
   return { key: iso, label: `${h12} ${ampm}` };
 }
 
+function apiMetricKey(kind: "req" | "err" | "lat", hourKey: string): string {
+  return `metrics:api:${kind}:${hourKey}`;
+}
+
 function computeP95(samples: number[]): number | null {
   if (samples.length === 0) return null;
   const sorted = [...samples].sort((a, b) => a - b);
@@ -287,7 +295,64 @@ function computeP95(samples: number[]): number | null {
   return Math.round(sorted[idx]);
 }
 
+function ensureApiMetricsTimer(): void {
+  if (apiMetricsFlushTimer) return;
+  apiMetricsFlushTimer = setInterval(() => {
+    void flushApiMetrics();
+  }, 10_000);
+  if (apiMetricsFlushTimer.unref) apiMetricsFlushTimer.unref();
+}
+
+export async function flushApiMetrics(): Promise<void> {
+  if (apiMetricsFlushInFlight || pendingApiBuckets.size === 0 || !metricsRedis.isReady()) {
+    return;
+  }
+  apiMetricsFlushInFlight = true;
+  const snapshot = Array.from(pendingApiBuckets.entries());
+  pendingApiBuckets.clear();
+  try {
+    await metricsRedis.execute("analytics", "pipeline", async (client) => {
+      const pipe = client.pipeline();
+      for (const [hourKey, delta] of snapshot) {
+        if (delta.requests > 0) {
+          const rk = apiMetricKey("req", hourKey);
+          pipe.incrby(rk, delta.requests);
+          pipe.expire(rk, API_METRICS_REDIS_TTL_SECONDS);
+        }
+        if (delta.errors > 0) {
+          const ek = apiMetricKey("err", hourKey);
+          pipe.incrby(ek, delta.errors);
+          pipe.expire(ek, API_METRICS_REDIS_TTL_SECONDS);
+        }
+        if (delta.latencies.length > 0) {
+          const lk = apiMetricKey("lat", hourKey);
+          pipe.rpush(lk, ...delta.latencies.map((v) => String(Math.round(v))));
+          pipe.ltrim(lk, -API_METRICS_MAX_SAMPLES_PER_HOUR, -1);
+          pipe.expire(lk, API_METRICS_REDIS_TTL_SECONDS);
+        }
+      }
+      await pipe.exec();
+    });
+  } catch {
+    // Re-queue unflushed deltas so transient Redis glitches never drop real stats.
+    for (const [hourKey, delta] of snapshot) {
+      let current = pendingApiBuckets.get(hourKey);
+      if (!current) {
+        current = { requests: 0, errors: 0, latencies: [] };
+        pendingApiBuckets.set(hourKey, current);
+      }
+      current.requests += delta.requests;
+      current.errors += delta.errors;
+      const merged = [...delta.latencies, ...current.latencies];
+      current.latencies = merged.slice(-API_METRICS_MAX_SAMPLES_PER_HOUR);
+    }
+  } finally {
+    apiMetricsFlushInFlight = false;
+  }
+}
+
 function recordApiRequest(durationMs: number, statusCode: number): void {
+  ensureApiMetricsTimer();
   const now = new Date();
   const { key, label } = formatHourKey(now);
   let bucket = apiHourlyBuckets.get(key);
@@ -314,6 +379,22 @@ function recordApiRequest(durationMs: number, statusCode: number): void {
     apiGlobalLatencies.shift();
   }
   apiGlobalLatencies.push(safeMs);
+
+  let pending = pendingApiBuckets.get(key);
+  if (!pending) {
+    pending = { requests: 0, errors: 0, latencies: [] };
+    pendingApiBuckets.set(key, pending);
+    if (pendingApiBuckets.size > API_METRICS_MAX_HOURS + 2) {
+      const oldestKey = pendingApiBuckets.keys().next().value;
+      if (oldestKey) pendingApiBuckets.delete(oldestKey);
+    }
+  }
+  pending.requests += 1;
+  if (statusCode >= 500) pending.errors += 1;
+  if (pending.latencies.length >= API_METRICS_MAX_SAMPLES_PER_HOUR) {
+    pending.latencies.shift();
+  }
+  pending.latencies.push(safeMs);
 }
 
 export function apiMetricsMiddleware(req: Request, res: Response, next: NextFunction): void {
@@ -339,30 +420,86 @@ export function apiMetricsMiddleware(req: Request, res: Response, next: NextFunc
   next();
 }
 
-function getApiMetricsSnapshot() {
+async function getApiMetricsSnapshotAsync() {
   const now = new Date();
-  const series: Array<{ hourKey: string; label: string; requests: number; errors: number; p95Ms: number | null }> = [];
+  const hours: Array<{ key: string; label: string }> = [];
   for (let i = API_METRICS_MAX_HOURS - 1; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 3600_000);
-    const { key, label } = formatHourKey(d);
+    hours.push(formatHourKey(new Date(now.getTime() - i * 3600_000)));
+  }
+
+  let persistent = false;
+  const redisReqs = new Map<string, number>();
+  const redisErrs = new Map<string, number>();
+  const redisLats = new Map<string, number[]>();
+
+  if (metricsRedis.isReady()) {
+    try {
+      const reqKeys = hours.map((h) => apiMetricKey("req", h.key));
+      const errKeys = hours.map((h) => apiMetricKey("err", h.key));
+      const res = await metricsRedis.execute("analytics", "pipeline", async (client) => {
+        const pipe = client.pipeline();
+        pipe.mget(...reqKeys);
+        pipe.mget(...errKeys);
+        for (const h of hours) {
+          pipe.lrange(apiMetricKey("lat", h.key), 0, -1);
+        }
+        return pipe.exec();
+      });
+      if (Array.isArray(res) && res.length >= 2 + hours.length) {
+        const reqVals = Array.isArray(res[0]?.[1]) ? (res[0][1] as Array<string | null>) : [];
+        const errVals = Array.isArray(res[1]?.[1]) ? (res[1][1] as Array<string | null>) : [];
+        for (let i = 0; i < hours.length; i++) {
+          const hKey = hours[i].key;
+          const rCount = Number(reqVals[i] ?? 0);
+          const eCount = Number(errVals[i] ?? 0);
+          if (Number.isFinite(rCount) && rCount > 0) redisReqs.set(hKey, rCount);
+          if (Number.isFinite(eCount) && eCount > 0) redisErrs.set(hKey, eCount);
+          const rawLats = Array.isArray(res[2 + i]?.[1]) ? (res[2 + i][1] as string[]) : [];
+          const parsedLats = rawLats.map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+          if (parsedLats.length > 0) redisLats.set(hKey, parsedLats);
+        }
+        persistent = true;
+      }
+    } catch {
+      persistent = false;
+    }
+  }
+
+  const allSamples24h: number[] = [];
+  const series = hours.map(({ key, label }) => {
+    if (persistent) {
+      const pending = pendingApiBuckets.get(key);
+      const requests = (redisReqs.get(key) ?? 0) + (pending?.requests ?? 0);
+      const errors = (redisErrs.get(key) ?? 0) + (pending?.errors ?? 0);
+      const samples = [...(redisLats.get(key) ?? []), ...(pending?.latencies ?? [])];
+      for (const s of samples) allSamples24h.push(s);
+      return { hourKey: key, label, requests, errors, p95Ms: computeP95(samples) };
+    }
     const bucket = apiHourlyBuckets.get(key);
-    series.push({
+    if (bucket) {
+      for (const s of bucket.latencies) allSamples24h.push(s);
+    }
+    return {
       hourKey: key,
       label,
       requests: bucket?.requests ?? 0,
       errors: bucket?.errors ?? 0,
       p95Ms: bucket ? computeP95(bucket.latencies) : null,
-    });
-  }
+    };
+  });
+
   const requests24h = series.reduce((sum, b) => sum + b.requests, 0);
   const errors24h = series.reduce((sum, b) => sum + b.errors, 0);
+  const activeHours = series.filter((b) => b.requests > 0).length;
   return {
     totalRequests: apiTotalRequests,
     totalErrors: apiTotalErrors,
     requests24h,
     errors24h,
     errorRatePct: requests24h > 0 ? Math.round((errors24h / requests24h) * 10000) / 100 : 0,
-    p95Ms: computeP95(apiGlobalLatencies),
+    p95Ms: computeP95(persistent ? allSamples24h : apiGlobalLatencies),
+    persistent,
+    activeHours,
     series,
   };
 }
@@ -3323,7 +3460,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         activeSessions: 0,
         activeUsers24h: 0,
       },
-      apiMetrics: getApiMetricsSnapshot(),
+      apiMetrics: await getApiMetricsSnapshotAsync(),
       turn: {
         status: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         configured: Boolean(config.TURN_HOST && config.TURN_SHARED_SECRET),

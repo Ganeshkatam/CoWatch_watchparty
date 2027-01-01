@@ -37,7 +37,7 @@ import { profileRouter } from "./routes/profile.ts";
 import { createStorageRouter } from "./routes/storageRouter.ts";
 import { createFeedbackRouter } from "./routes/feedbackRouter.ts";
 import { createOperatorRouter } from "./routes/operatorRouter.ts";
-import { apiMetricsMiddleware, createAdminRouter, registerAdminRealtimeNamespace } from "./routes/adminRouter.ts";
+import { apiMetricsMiddleware, createAdminRouter, flushApiMetrics, registerAdminRealtimeNamespace } from "./routes/adminRouter.ts";
 import { createMediaMetadataRouter } from "./routes/mediaMetadataRouter.ts";
 import { createRoomLifecycleRouter } from "./routes/roomLifecycleRouter.ts";
 import { createRoomConfigRouter } from "./routes/roomConfigRouter.ts";
@@ -150,6 +150,8 @@ export async function handleFatalError(
       metricsBuffer
         .flush()
         .catch((err: unknown) => console.error("[LIFECYCLE] Error flushing metrics buffer:", err)),
+      flushApiMetrics()
+        .catch((err: unknown) => console.error("[LIFECYCLE] Error flushing API metrics:", err)),
       stopCacheInvalidationSubscriber()
         .catch((err: unknown) => console.error("[LIFECYCLE] Error stopping invalidation subscriber:", err)),
       postgres && typeof postgres.end === "function"

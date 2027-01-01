@@ -69,14 +69,21 @@ function formatEventName(raw: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function formatLocalHourLabel(hourKey: string, fallback: string): string {
+  const d = new Date(`${hourKey}:00:00Z`);
+  if (Number.isNaN(d.getTime())) return fallback;
+  return d.toLocaleTimeString(undefined, { hour: "numeric" });
+}
+
 const MiniLineArea: React.FC<{
   labels: string[];
-  values: number[];
+  values: Array<number | null>;
   colorVar: string;
   unit: string;
 }> = ({ labels, values, colorVar, unit }) => {
   const gradId = useId().replace(/:/g, "");
-  const hasData = values.some((v) => v > 0);
+  const numericValues = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const hasData = numericValues.some((v) => v > 0);
   if (!hasData) {
     return (
       <EmptyState
@@ -85,7 +92,7 @@ const MiniLineArea: React.FC<{
       />
     );
   }
-  const maxVal = Math.max(1, ...values);
+  const maxVal = Math.max(1, ...numericValues);
   const w = 440;
   const h = 155;
   const padL = 32;
@@ -95,16 +102,37 @@ const MiniLineArea: React.FC<{
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const baseY = padT + plotH;
-  const coords = values.map((v, i) => ({
-    x: values.length === 1 ? padL + plotW / 2 : padL + (i / (values.length - 1)) * plotW,
-    y: baseY - (v / maxVal) * plotH,
-  }));
-  let path = `M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`;
-  for (let i = 0; i < coords.length - 1; i++) {
-    const mx = (coords[i].x + coords[i + 1].x) / 2;
-    path += ` C ${mx.toFixed(2)} ${coords[i].y.toFixed(2)}, ${mx.toFixed(2)} ${coords[i + 1].y.toFixed(2)}, ${coords[i + 1].x.toFixed(2)} ${coords[i + 1].y.toFixed(2)}`;
-  }
-  const area = `${path} L ${coords[coords.length - 1].x.toFixed(2)} ${baseY} L ${coords[0].x.toFixed(2)} ${baseY} Z`;
+
+  // Build contiguous segments so missing/unrecorded hours do not appear as misleading 0 values.
+  const segments: Array<Array<{ x: number; y: number }>> = [];
+  let current: Array<{ x: number; y: number }> = [];
+  values.forEach((v, i) => {
+    if (v === null || !Number.isFinite(v)) {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+      return;
+    }
+    current.push({
+      x: values.length === 1 ? padL + plotW / 2 : padL + (i / (values.length - 1)) * plotW,
+      y: baseY - (v / maxVal) * plotH,
+    });
+  });
+  if (current.length > 0) segments.push(current);
+
+  const buildPaths = (pts: Array<{ x: number; y: number }>) => {
+    if (pts.length === 1) {
+      return { line: "", area: "", dot: pts[0] };
+    }
+    let line = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2;
+      line += ` C ${mx.toFixed(2)} ${pts[i].y.toFixed(2)}, ${mx.toFixed(2)} ${pts[i + 1].y.toFixed(2)}, ${pts[i + 1].x.toFixed(2)} ${pts[i + 1].y.toFixed(2)}`;
+    }
+    const area = `${line} L ${pts[pts.length - 1].x.toFixed(2)} ${baseY} L ${pts[0].x.toFixed(2)} ${baseY} Z`;
+    return { line, area, dot: null };
+  };
 
   return (
     <div className="cw-analytics-chart-wrap">
@@ -126,8 +154,17 @@ const MiniLineArea: React.FC<{
             </g>
           );
         })}
-        <path d={area} fill={`url(#${gradId})`} />
-        <path d={path} fill="none" stroke={colorVar} strokeWidth="2.3" strokeLinecap="round" />
+        {segments.map((seg, idx) => {
+          const { line, area, dot } = buildPaths(seg);
+          return dot ? (
+            <circle key={idx} cx={dot.x} cy={dot.y} r="4" fill={colorVar} />
+          ) : (
+            <g key={idx}>
+              <path d={area} fill={`url(#${gradId})`} />
+              <path d={line} fill="none" stroke={colorVar} strokeWidth="2.3" strokeLinecap="round" />
+            </g>
+          );
+        })}
       </svg>
       <div className="cw-analytics-axis">
         <span>{labels[0]}</span>
@@ -276,9 +313,9 @@ export const SystemPage: React.FC = () => {
   const memPct = data?.system ? Math.round(data.system.usedMemPct) : 0;
 
   const series = data?.apiMetrics?.series ?? [];
-  const labels = series.map((s) => s.label);
+  const labels = series.map((s) => formatLocalHourLabel(s.hourKey, s.label));
   const reqValues = series.map((s) => s.requests);
-  const latValues = series.map((s) => s.p95Ms ?? 0);
+  const latValues = series.map((s) => s.p95Ms);
 
   return (
     <div>
@@ -346,7 +383,11 @@ export const SystemPage: React.FC = () => {
             <MetricCard
               label="Requests (24h)"
               value={data.apiMetrics?.requests24h ?? 0}
-              meta={`${data.apiMetrics?.totalRequests ?? 0} since restart`}
+              meta={
+                data.apiMetrics?.persistent
+                  ? "Across last 24 hours"
+                  : `${data.apiMetrics?.totalRequests ?? 0} since restart`
+              }
             />
             <MetricCard
               label="Error Rate"
@@ -362,7 +403,7 @@ export const SystemPage: React.FC = () => {
                   <MiniLineArea labels={labels} values={reqValues} colorVar="var(--brand-primary)" unit="requests" />
                 </ChartContainer>
 
-                <ChartContainer title="Response Time" subtitle={data.apiMetrics?.p95Ms !== null && data.apiMetrics?.p95Ms !== undefined ? `Current typical peak: ${data.apiMetrics.p95Ms} ms` : "Awaiting traffic samples"}>
+                <ChartContainer title="Response Time" subtitle={data.apiMetrics?.p95Ms !== null && data.apiMetrics?.p95Ms !== undefined ? `Typical peak (24h): ${data.apiMetrics.p95Ms} ms` : "Awaiting traffic samples"}>
                   <MiniLineArea labels={labels} values={latValues} colorVar="var(--viz-teal)" unit="response times" />
                 </ChartContainer>
 
@@ -553,7 +594,7 @@ export const SystemPage: React.FC = () => {
 
           {tab === "performance" && (
             <div className="cw-grid-2-1">
-              <ChartContainer title="Hourly Requests (24h)" subtitle="Measured API requests since server start">
+              <ChartContainer title="Hourly Requests (24h)" subtitle="Hourly traffic over the last 24 hours">
                 <MiniLineArea labels={labels} values={reqValues} colorVar="var(--brand-primary)" unit="requests" />
               </ChartContainer>
               <ChartContainer title="Response Time (24h)" subtitle="Typical high-end latency per hour">

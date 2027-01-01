@@ -526,6 +526,8 @@ export interface SystemHealthData {
     errors24h: number;
     errorRatePct: number;
     p95Ms: number | null;
+    persistent?: boolean;
+    activeHours?: number;
     series: Array<{ hourKey: string; label: string; requests: number; errors: number; p95Ms: number | null }>;
   };
   recentEvents?: Array<{
