@@ -1110,11 +1110,19 @@
 .cw-dash-kpi {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  box-shadow: var(--card-highlight), var(--shadow-card);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.cw-dash-kpi:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+  box-shadow: var(--card-highlight), var(--shadow-card-hover);
 }
 
 .cw-dash-kpi-body {
@@ -1163,15 +1171,16 @@
 }
 
 .cw-dash-kpi-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: var(--radius-pill);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-lg);
   background: var(--brand-primary-soft);
   color: var(--brand-link);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: var(--card-highlight);
 }
 
 .cw-dash-kpi-label {
@@ -1405,10 +1414,18 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--divider);
-  background: var(--bg-elevated);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: var(--card-highlight), var(--shadow-card);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.cw-dash-summary-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-hover);
+  box-shadow: var(--card-highlight), var(--shadow-card-hover);
 }
 
 .cw-dash-summary-val {
@@ -1461,8 +1478,9 @@
   top: calc(var(--topnav-height) + var(--space-4));
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   padding: var(--space-5);
+  box-shadow: var(--card-highlight), var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -1520,20 +1538,23 @@
 
 .cw-users-card-item {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   cursor: pointer;
   text-align: left;
   font-family: inherit;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  box-shadow: var(--card-highlight), var(--shadow-card);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
 }
 .cw-users-card-item:hover {
+  transform: translateY(-2px);
   border-color: var(--border-hover);
-  background: var(--bg-hover);
+  background: var(--bg-card);
+  box-shadow: var(--card-highlight), var(--shadow-card-hover);
 }
 .cw-users-card-item.is-selected {
   border-color: var(--brand-primary);
@@ -1999,15 +2020,17 @@
 .cw-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  box-shadow: var(--card-highlight), var(--shadow-card);
 }
 
 .cw-table-wrap {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   overflow: hidden;
+  box-shadow: var(--card-highlight), var(--shadow-card);
 }
 
 .cw-table-scroll {
@@ -2092,12 +2115,19 @@
 .cw-metric {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
+  box-shadow: var(--card-highlight), var(--shadow-card);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+.cw-metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+  box-shadow: var(--card-highlight), var(--shadow-card-hover);
 }
 .cw-metric-main {
   min-width: 0;
