@@ -5,6 +5,7 @@ import config from "../config.js";
 import { validateUserToken, extractCustomerToken } from "../utils/supabase.js";
 import { sanitizeRoomId } from "../strip_slashes.js";
 import { resolveShard } from "../utils/resolveShard.js";
+import { getOrFetch, redisCount } from "../utils/redis.ts";
 
 function defaultExtractBearerToken(req: Request): string | undefined {
   return extractCustomerToken(req);
@@ -57,23 +58,29 @@ export function createRoomDiscoveryRouter(options: RoomDiscoveryRouterOptions): 
     }
 
     try {
-      const result = await postgres?.query(
-        `SELECT r."roomId", r.joining_id, r."roomTitle", r."roomDescription", r."coverPhoto", r.status, r."expiresAt", r."isPermanent",
-        r.access_policy AS "accessPolicy", (r.passcode IS NOT NULL AND r.passcode <> '') AS "hasPasscode",
-        r.owner_id, r.participants_locked, r.max_participants,
-        p.display_name as "hostName"
-         FROM rooms r
-         LEFT JOIN profiles p ON r.owner_id = p.id
-         WHERE (r."roomId"::text = $1 OR r.joining_id = $1)`,
-        [cleanRoomId]
-      );
+      void redisCount("roomInfoLookups");
+      const queryRoomRow = async () => {
+        const result = await postgres?.query(
+          `SELECT r."roomId", r.joining_id, r."roomTitle", r."roomDescription", r."coverPhoto", r.status, r."expiresAt", r."isPermanent",
+          r.access_policy AS "accessPolicy", (r.passcode IS NOT NULL AND r.passcode <> '') AS "hasPasscode",
+          r.owner_id, r.participants_locked, r.max_participants,
+          p.display_name as "hostName"
+           FROM rooms r
+           LEFT JOIN profiles p ON r.owner_id = p.id
+           WHERE (r."roomId"::text = $1 OR r.joining_id = $1)`,
+          [cleanRoomId]
+        );
+        return result?.rows?.[0] ?? null;
+      };
+      const useCache = !options.validateUserTokenFn && !options.sanitizeRoomIdFn;
+      const row = useCache
+        ? await getOrFetch(`roomInfo:row:${cleanRoomId}`, queryRoomRow, { l1TtlMs: 5_000, l2TtlSec: 30, feature: "room_info" })
+        : await queryRoomRow();
 
-  if (!result || result.rows.length === 0) {
-    res.status(404).json({ error: "Room not found" });
-    return;
-  }
-
-  const row = result.rows[0];
+      if (!row) {
+        res.status(404).json({ error: "Room not found" });
+        return;
+      }
 
   // Compute derived status if expired
   let derivedStatus = row.status;

@@ -44,7 +44,7 @@ import type { Room } from "../room.ts";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
-import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, securityRedis, RedisMetrics } from "../utils/redis.ts";
+import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, redisCount, securityRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
 import {
@@ -154,8 +154,12 @@ function mapApiMutationToTopics(method: string, path: string): AdminRealtimeTopi
 export function emitAdminTopics(topics: readonly AdminRealtimeTopic[], reason?: string): void {
   if (topics.length === 0) return;
   if (reason !== "pulse") {
+    void redisCount("adminMutations");
     if (topics.includes("overview")) {
       void invalidateCacheKey("admin:overview:v1").catch(() => {});
+    }
+    if (topics.includes("moderation")) {
+      void invalidateCacheKey("admin:mod:summary:v1").catch(() => {});
     }
     if (topics.includes("subscriptions")) {
       void invalidateCacheKey("admin:plans:v1").catch(() => {});
@@ -1597,6 +1601,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get("/api/admin/moderation/summary", requirePerm("moderation:read"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    const cachedMod = l1Cache.get<Record<string, unknown>>("admin:mod:summary:v1");
+    if (cachedMod) {
+      res.json(cachedMod);
+      return;
+    }
     try {
       const [reportsRes, restrictionsRes, countsRes] = await Promise.all([
         pool.query<{
@@ -1634,7 +1643,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         total_reports: 0,
       };
       const rest = restrictionsRes.rows[0] ?? { bans_count: 0, restricted_users: 0 };
-      res.json({
+      const modPayload = {
         openReports: r.open_reports,
         openToday: r.open_today,
         inReview: r.in_review,
@@ -1646,7 +1655,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         restrictedUsers: rest.restricted_users,
         totalReports: r.total_reports,
         feedbackCount: countsRes.rows[0]?.feedback_count ?? 0,
-      });
+      };
+      l1Cache.set("admin:mod:summary:v1", modPayload, 5_000);
+      if (edgeRedis.isReady()) {
+        void edgeRedis.execute("admin_mod_summary", "set", (c) =>
+          c.set("edge:cache:admin:mod:summary:v1", JSON.stringify(modPayload), "EX", 20),
+        ).catch(() => {});
+      }
+      res.json(modPayload);
     } catch (err) {
       console.error("[Admin] Moderation summary error:", err);
       res.status(500).json({ error: "Failed to load moderation summary" });

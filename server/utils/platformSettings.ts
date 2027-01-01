@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { getOrFetch, invalidateCacheKey, l1Cache, redisEdge } from "./redis.ts";
+import { getOrFetch, invalidateCacheKey, l1Cache, onCacheInvalidation, redisEdge } from "./redis.ts";
 
 export interface PlatformSettings {
   platform_name: string;
@@ -49,6 +49,12 @@ let cached: { value: PlatformSettings; expiresAt: number } | null = null;
 const SETTINGS_CACHE_KEY = "platform_settings:v1";
 const CACHE_TTL_MS = 15_000;
 const EDGE_TTL_SEC = 300;
+
+onCacheInvalidation((key) => {
+  if (key === SETTINGS_CACHE_KEY) {
+    cached = null;
+  }
+});
 
 export function invalidatePlatformSettingsCache(): void {
   cached = null;

@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import config from "../config.ts";
 import {
   redisSecurity,
+  redisCount,
   atomicIncrWithTtl,
   getRateLimitCount,
   getRateLimitTtl,
@@ -134,6 +135,7 @@ export async function consumeRateLimitAtomic(
       const redisKey = `ratelimit:${key}`;
       const count = await atomicIncrWithTtl(redisKey, windowSeconds, "ratelimit");
       if (count > maxAttempts) {
+        void redisCount("rateLimitBlocks");
         const ttl = await getRateLimitTtl(redisKey);
         return {
           allowed: false,

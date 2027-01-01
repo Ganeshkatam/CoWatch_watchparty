@@ -8,7 +8,15 @@ import https from "node:https";
 import http from "node:http";
 import { Server } from "socket.io";
 import { Room } from "./room.ts";
-import { coreRedis, metricsRedis, edgeRedis, securityRedis, metricsBuffer } from "./utils/redis.ts";
+import {
+  coreRedis,
+  metricsRedis,
+  edgeRedis,
+  securityRedis,
+  metricsBuffer,
+  startCacheInvalidationSubscriber,
+  stopCacheInvalidationSubscriber,
+} from "./utils/redis.ts";
 import {
   supabaseAdmin,
   validateToken,
@@ -142,6 +150,8 @@ export async function handleFatalError(
       metricsBuffer
         .flush()
         .catch((err: unknown) => console.error("[LIFECYCLE] Error flushing metrics buffer:", err)),
+      stopCacheInvalidationSubscriber()
+        .catch((err: unknown) => console.error("[LIFECYCLE] Error stopping invalidation subscriber:", err)),
       postgres && typeof postgres.end === "function"
         ? postgres.end().catch((err: unknown) => console.error("[LIFECYCLE] Error closing PostgreSQL pool:", err))
         : Promise.resolve(),
@@ -266,6 +276,7 @@ const io = new Server(server, {
 });
 registerNotificationNamespace(io);
 registerAdminRealtimeNamespace(io, { postgres, supabaseAdmin });
+void startCacheInvalidationSubscriber();
 notificationService.setIo(io);
 const rooms = new Map<string, Room>();
 const roomReconstructor = new RoomReconstructor(postgres ?? null);

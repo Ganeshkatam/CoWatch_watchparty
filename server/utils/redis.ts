@@ -598,9 +598,70 @@ export async function getOrFetch<T>(
 }
 
 // Invalidation Orchestration: DB Commit -> Core Publish -> L1 Invalidate
+type InvalidationListener = (key: string) => void;
+const invalidationListeners = new Set<InvalidationListener>();
+let invalidationSubClient: Redis | null = null;
+
+export function onCacheInvalidation(listener: InvalidationListener): () => void {
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
+}
+
+export async function startCacheInvalidationSubscriber(): Promise<boolean> {
+  if (!coreRedis.client || invalidationSubClient) return false;
+  try {
+    const sub = coreRedis.client.duplicate({
+      lazyConnect: false,
+      maxRetriesPerRequest: 2,
+    });
+    sub.on("error", (err) => {
+      console.warn("[REDIS CORE SUB ERROR]:", err.message);
+    });
+    sub.on("message", (channel: string, key: string) => {
+      if (channel !== "core:inv:cache_invalidation" || !key) return;
+      l1Cache.invalidate(key);
+      for (const listener of invalidationListeners) {
+        try {
+          listener(key);
+        } catch {
+          // ignore listener error
+        }
+      }
+    });
+    await sub.subscribe("core:inv:cache_invalidation");
+    invalidationSubClient = sub;
+    console.log("[REDIS CORE]: Cross-instance cache invalidation subscriber active");
+    return true;
+  } catch (err: any) {
+    console.warn("[REDIS CORE SUB INIT FAILED]:", err.message);
+    return false;
+  }
+}
+
+export async function stopCacheInvalidationSubscriber(): Promise<void> {
+  if (!invalidationSubClient) return;
+  const sub = invalidationSubClient;
+  invalidationSubClient = null;
+  try {
+    await sub.unsubscribe("core:inv:cache_invalidation").catch(() => {});
+    sub.disconnect();
+  } catch {
+    // ignore shutdown error
+  }
+}
+
 export async function invalidateCacheKey(key: string): Promise<void> {
   // 1. Invalidate local L1
   l1Cache.invalidate(key);
+  for (const listener of invalidationListeners) {
+    try {
+      listener(key);
+    } catch {
+      // ignore
+    }
+  }
   // 2. Invalidate L2 Edge
   if (redisEdge.isAvailable()) {
     await redisEdge.del(key);

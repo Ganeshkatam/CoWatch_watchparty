@@ -1,6 +1,7 @@
 import express from "express";
 import { validateUserToken, extractCustomerToken, type ValidatedUserToken } from "../utils/supabase.ts";
-import { consumeRateLimitToken } from "../utils/durableRateLimit.ts";
+import { consumeRateLimitAtomic } from "../utils/rateLimit.ts";
+import { getOrFetch, invalidateCacheKey, redisCount } from "../utils/redis.ts";
 import {
   validateProfilePatch,
   isValidUuid,
@@ -64,8 +65,8 @@ profileRouter.get("/profile", async (req: express.Request, res: express.Response
     return;
   }
 
-  // Rate limit: 60 req/min
-  const rateLimit = await consumeRateLimitToken(`profile:get:${decoded.uid}`, 60, 60);
+  // Rate limit: 60 req/min (dedicated security Redis shield)
+  const rateLimit = await consumeRateLimitAtomic(`profile:get:${decoded.uid}`, 60, 60);
   if (!rateLimit.allowed) {
     res.setHeader("Retry-After", String(rateLimit.retryAfterSeconds));
     res.status(429).json({
@@ -79,10 +80,11 @@ profileRouter.get("/profile", async (req: express.Request, res: express.Response
   }
 
   try {
-    const profile = await profileService.getOrSelfHealProfile(
-      decoded.uid,
-      decoded.user_metadata,
-      decoded.email
+    void redisCount("profileReads");
+    const profile = await getOrFetch(
+      `profile:self:${decoded.uid}`,
+      () => profileService.getOrSelfHealProfile(decoded.uid, decoded.user_metadata, decoded.email),
+      { l1TtlMs: 15_000, l2TtlSec: 120, feature: "profile" },
     );
     res.status(200).json({ profile });
   } catch (err: unknown) {
@@ -146,8 +148,8 @@ profileRouter.patch("/profile", async (req: express.Request, res: express.Respon
     return;
   }
 
-  // Rate limit: 30 req/min
-  const rateLimit = await consumeRateLimitToken(`profile:patch:${decoded.uid}`, 30, 60);
+  // Rate limit: 30 req/min (dedicated security Redis shield)
+  const rateLimit = await consumeRateLimitAtomic(`profile:patch:${decoded.uid}`, 30, 60);
   if (!rateLimit.allowed) {
     res.setHeader("Retry-After", String(rateLimit.retryAfterSeconds));
     res.status(429).json({
@@ -169,6 +171,10 @@ profileRouter.patch("/profile", async (req: express.Request, res: express.Respon
 
   try {
     const updated = await profileService.updateProfile(decoded.uid, validation.data);
+    await Promise.allSettled([
+      invalidateCacheKey(`profile:self:${decoded.uid}`),
+      invalidateCacheKey(`profile:pub:${decoded.uid}`),
+    ]);
     res.status(200).json({ profile: updated });
   } catch (err: unknown) {
     if (err instanceof ProfileDomainError) {
@@ -249,8 +255,8 @@ profileRouter.get("/users/:userId/public-profile", async (req: express.Request, 
     return;
   }
 
-  // Anti-enumeration rate limit: 60 req/min per caller
-  const rateLimit = await consumeRateLimitToken(`public_profile:get:${decoded.uid}`, 60, 60);
+  // Anti-enumeration rate limit: 60 req/min per caller (dedicated security Redis shield)
+  const rateLimit = await consumeRateLimitAtomic(`public_profile:get:${decoded.uid}`, 60, 60);
   if (!rateLimit.allowed) {
     res.setHeader("Retry-After", String(rateLimit.retryAfterSeconds));
     res.status(429).json({
@@ -264,7 +270,12 @@ profileRouter.get("/users/:userId/public-profile", async (req: express.Request, 
   }
 
   try {
-    const publicProfile = await profileService.getPublicProfile(userId);
+    void redisCount("profileReads");
+    const publicProfile = await getOrFetch(
+      `profile:pub:${userId}`,
+      () => profileService.getPublicProfile(userId),
+      { l1TtlMs: 30_000, l2TtlSec: 300, feature: "profile" },
+    );
     res.status(200).json({ profile: publicProfile });
   } catch (err: unknown) {
     if (err instanceof ProfileDomainError) {
