@@ -12,7 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
-COPY global.d.ts ./
+COPY web/global.d.ts ./global.d.ts
 COPY server ./server
 RUN npx tsc --project server/tsconfig.json --noEmit false --outDir dist --rewriteRelativeImportExtensions \
   && find dist -name "*.test.js" -delete \
@@ -29,8 +29,8 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY --from=build /app/dist/server ./dist/server
-COPY words ./words
-COPY prod-ca-2021.crt ./prod-ca-2021.crt
+COPY server/words ./server/words
+COPY server/prod-ca-2021.crt ./server/prod-ca-2021.crt
 
 USER node
 
