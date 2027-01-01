@@ -11,8 +11,7 @@ import {
   Center,
 } from "@mantine/core";
 import { IconLock } from "@tabler/icons-react";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 
@@ -33,14 +32,7 @@ export const ForgotPassword = () => {
     setSuccess(false);
 
     try {
-      if (isCustomAuthEnabled()) {
-        await authClient.forgotPassword(email);
-      } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
-        if (error) throw error;
-      }
+      await authClient.forgotPassword(email);
       setSuccess(true);
     } catch (err: any) {
       console.error("Password reset request error:", err);

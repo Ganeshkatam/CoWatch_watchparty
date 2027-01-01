@@ -1,8 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import { MetadataContext } from "../../MetadataContext";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import { getSafeRedirectUrl } from "../../utils/redirect";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import {
@@ -63,19 +62,7 @@ export const VerifyEmail = () => {
     setSuccess(null);
 
     try {
-      if (isCustomAuthEnabled()) {
-        await authClient.resendVerification(user.email);
-      } else {
-        const { error } = await supabase.auth.resend({
-          type: "signup",
-          email: user.email,
-          options: {
-            emailRedirectTo: `${window.location.origin}${getSafeRedirectUrl(next)}`,
-          },
-        });
-
-        if (error) throw error;
-      }
+      await authClient.resendVerification(user.email);
       setSuccess("Verification email has been resent! Please check your inbox and spam folder.");
       setCooldown(60);
     } catch (err: any) {
@@ -89,21 +76,12 @@ export const VerifyEmail = () => {
     setLoading(true);
     setError(null);
     try {
-      if (isCustomAuthEnabled()) {
-        const token = new URLSearchParams(window.location.search).get("token");
-        if (token) {
-          await authClient.verifyEmail(token);
-        } else {
-          const session = await authClient.getSession();
-          if (!session?.user?.emailVerified) {
-            setError("Your email address is not verified yet. Please click the verification link in your inbox.");
-            return;
-          }
-        }
+      const token = new URLSearchParams(window.location.search).get("token");
+      if (token) {
+        await authClient.verifyEmail(token);
       } else {
-        const { data, error } = await supabase.auth.refreshSession();
-        if (error) throw error;
-        if (!data.user?.email_confirmed_at) {
+        const session = await authClient.getSession();
+        if (!session?.user?.emailVerified) {
           setError("Your email address is not verified yet. Please click the verification link in your inbox.");
           return;
         }
@@ -117,11 +95,7 @@ export const VerifyEmail = () => {
   };
 
   const handleSignOut = async () => {
-    if (isCustomAuthEnabled()) {
-      await authClient.logout();
-      return;
-    }
-    await supabase.auth.signOut();
+    await authClient.logout();
   };
 
   const [timedOut, setTimedOut] = useState(false);

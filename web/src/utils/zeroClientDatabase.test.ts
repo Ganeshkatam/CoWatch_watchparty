@@ -382,8 +382,17 @@ for (const method of ["from", "rpc", "schema"] as const) {
 }
 console.log("PASS [Runtime Guard]: from, rpc, and schema blocked even on property access/destructuring");
 
-assert.ok(supabase.auth, "supabase.auth must remain accessible for session tokens");
-console.log("PASS [Permitted Channels]: supabase.auth accessible without DB leakage");
+let authBlocked = false;
+try {
+  const fn = (supabase as unknown as Record<string, unknown>).auth;
+  void fn;
+} catch (e: unknown) {
+  if (e instanceof Error && e.message.includes("SUPABASE_AUTH_REMOVED")) {
+    authBlocked = true;
+  }
+}
+assert.strictEqual(authBlocked, true, "Accessing supabase.auth must throw SUPABASE_AUTH_REMOVED");
+console.log("PASS [Legacy Auth Removed]: supabase.auth disabled on client");
 
 console.log("\nALL ZERO CLIENT DATABASE INVARIANT TESTS PASSED WITH ZERO FAILURES.\n");
 process.exit(0);

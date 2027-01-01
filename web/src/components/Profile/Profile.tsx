@@ -12,8 +12,7 @@ import {
   Loader,
   Badge,
 } from "@mantine/core";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import { updateUserProfile } from "../../api/profile";
 import {
   ALLOWED_SOURCE_IMAGE_ACCEPT,
@@ -155,11 +154,7 @@ export const Profile: React.FC = () => {
   };
 
   const onSignOut = async () => {
-    if (isCustomAuthEnabled()) {
-      await authClient.logout();
-    } else {
-      await supabase.auth.signOut();
-    }
+    await authClient.logout();
     window.location.href = "/";
   };
 
@@ -168,13 +163,7 @@ export const Profile: React.FC = () => {
       setResetErrorMessage(null);
       setResetSuccessMessage(null);
       if (context.user?.email) {
-        if (isCustomAuthEnabled()) {
-          await authClient.forgotPassword(context.user.email);
-        } else {
-          await supabase.auth.resetPasswordForEmail(context.user.email, {
-            redirectTo: `${window.location.origin}/reset-password`,
-          });
-        }
+        await authClient.forgotPassword(context.user.email);
         setResetDisabled(true);
         setResetSuccessMessage(`Password reset link sent to ${context.user.email}. Please check your inbox.`);
       }
@@ -229,13 +218,6 @@ export const Profile: React.FC = () => {
         // Authoritative backend profile update
         await updateUserProfile({ avatar_url: publicUrl });
 
-        // Update auth.users metadata (Supabase Auth mode only)
-        if (!isCustomAuthEnabled()) {
-          await supabase.auth.updateUser({
-            data: { avatar_url: publicUrl },
-          });
-        }
-
         context.setMetadata({ avatarUrl: publicUrl });
       } finally {
         if (previewUrl) {
@@ -281,15 +263,6 @@ export const Profile: React.FC = () => {
 
     try {
       await updateUserProfile({ display_name: finalDisplayName });
-      if (!isCustomAuthEnabled()) {
-        try {
-          await supabase.auth.updateUser({
-            data: { display_name: finalDisplayName },
-          });
-        } catch (authErr) {
-          console.warn("Failed to sync auth display name:", authErr);
-        }
-      }
     } catch (error: unknown) {
       console.error("Failed to save display name:", error);
       setDisplayName(prevName || "");
@@ -363,11 +336,7 @@ export const Profile: React.FC = () => {
         method: "POST",
         requireAuth: true,
       });
-      if (isCustomAuthEnabled()) {
-        await authClient.logout().catch(() => {});
-      } else {
-        await supabase.auth.signOut({ scope: "local" });
-      }
+      await authClient.logout().catch(() => {});
       window.location.href = "/";
     } catch (e: unknown) {
       console.warn("Failed to delete account on server:", e);

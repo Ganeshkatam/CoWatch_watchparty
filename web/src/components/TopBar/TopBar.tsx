@@ -1,10 +1,9 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useHistory, useLocation } from "react-router-dom";
 import { apiFetch } from "../../utils/utils";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import { Avatar, Burger, Button, Drawer, Menu, Text, Tooltip } from "@mantine/core";
-import type { User } from "@supabase/supabase-js";
+import type { User } from "../../utils/supabaseClient";
 import styles from "./TopBar.module.css";
 import { MetadataContext } from "../../MetadataContext";
 import {
@@ -491,12 +490,8 @@ const NavigationMenuContent: React.FC<{
               leftSection={<IconLogout size={16} stroke={1.5} />}
               onClick={async () => {
                 onClose();
-                if (isCustomAuthEnabled()) {
-                  await authClient.logout();
-                  window.location.href = "/";
-                } else {
-                  await supabase.auth.signOut();
-                }
+                await authClient.logout();
+                window.location.href = "/";
               }}
             >
               Sign out

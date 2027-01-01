@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { User } from "./utils/supabaseClient";
 import React from "react";
 
 import type { AppearanceMode } from "./theme/types";

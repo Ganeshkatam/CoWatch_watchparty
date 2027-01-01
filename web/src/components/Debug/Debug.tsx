@@ -9,8 +9,7 @@ import {
   Legend,
 } from "recharts";
 import { serverPath } from "../../utils/utils";
-import { supabase } from "../../utils/supabaseClient";
-import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
+import { authAwareFetch } from "../../utils/authClient";
 import CountUp from "react-countup";
 import { Table, PasswordInput, Button, Group, Text, Paper, Alert } from "@mantine/core";
 
@@ -49,16 +48,6 @@ const Debug = () => {
     if (key) {
       headers["x-stats-key"] = key;
       headers["x-operator-key"] = key;
-    }
-    if (!isCustomAuthEnabled()) {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) {
-          headers["Authorization"] = `Bearer ${session.access_token}`;
-        }
-      } catch {
-        // ignore
-      }
     }
     return headers;
   };

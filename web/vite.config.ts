@@ -113,7 +113,6 @@ export default defineConfig({
           vendor: ["react", "react-dom", "react-router-dom"],
           mantine: ["@mantine/core", "@mantine/hooks"],
           icons: ["@tabler/icons-react"],
-          supabase: ["@supabase/supabase-js"],
           hls: ["hls.js"],
           dashjs: ["dashjs"],
         },
@@ -128,7 +127,6 @@ export default defineConfig({
       "react",
       "react-dom",
       "react-router-dom",
-      "@supabase/supabase-js",
     ],
   },
   server: {

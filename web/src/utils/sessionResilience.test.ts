@@ -451,57 +451,13 @@ console.log("----------------------------------------------------------------");
 }
 
 // ---------------------------------------------------------------------------
-// Group 14: apiFetch Bounded 401 Replay Policy
+// Group 14: apiFetch Fails Cleanly on 401 in Custom Cookie Auth Mode
 // ---------------------------------------------------------------------------
 {
   const originalFetch = globalThis.fetch;
-  const originalRefresh = (supabase.auth as any).refreshSession;
-
   let fetchCalls = 0;
-  let refreshCalls = 0;
-  const sentHeaders: Record<string, string>[] = [];
 
   try {
-    // Subtest A: 401 -> refresh -> one replay succeeds
-    (supabase.auth as any).refreshSession = async () => {
-      refreshCalls++;
-      return { data: { session: { access_token: "refreshed_jwt_999" } }, error: null };
-    };
-
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls++;
-      const headers = (init?.headers || {}) as Record<string, string>;
-      sentHeaders.push(headers);
-      if (fetchCalls === 1) {
-        return new Response(JSON.stringify({ error: { message: "Token expired" } }), {
-          status: 401,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return new Response(JSON.stringify({ success: true, data: "recovered" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }) as any;
-
-    interface RecoveryApiResponse {
-      success: boolean;
-      data: string;
-    }
-
-    const res = await apiFetch<RecoveryApiResponse>("/api/test-recovery", {
-      headers: { Authorization: "Bearer initial_jwt_111" },
-      retryOn401: true,
-    });
-
-    assert.strictEqual(res.success, true);
-    assert.strictEqual(fetchCalls, 2, "Must make exactly 1 initial request and 1 replay (no third request)");
-    assert.strictEqual(refreshCalls, 1, "Must call refreshSession exactly once");
-    assert.strictEqual(sentHeaders[1]["Authorization"], "Bearer refreshed_jwt_999", "Replayed request must carry refreshed token");
-
-    // Subtest B: 401 -> refresh -> replay ALSO 401 -> immediately fails with ApiError, zero additional retries
-    fetchCalls = 0;
-    refreshCalls = 0;
     globalThis.fetch = (async () => {
       fetchCalls++;
       return new Response(JSON.stringify({ error: { message: "Invalid credentials" } }), {
@@ -513,7 +469,6 @@ console.log("----------------------------------------------------------------");
     let threwExpected = false;
     try {
       await apiFetch("/api/test-terminal-401", {
-        headers: { Authorization: "Bearer initial_jwt_111" },
         retryOn401: true,
       });
     } catch (err: any) {
@@ -523,13 +478,11 @@ console.log("----------------------------------------------------------------");
     }
 
     assert.strictEqual(threwExpected, true, "Must throw ApiError on terminal 401");
-    assert.strictEqual(fetchCalls, 2, "Terminal 401 must stop after exactly 1 replay attempt (no infinite loop)");
-    assert.strictEqual(refreshCalls, 1, "Must not repeatedly call refreshSession");
+    assert.strictEqual(fetchCalls, 1, "Custom cookie auth must not invoke legacy Supabase refresh or retry loops");
 
-    console.log("  PASS [Group 14]: apiFetch enforces bounded single 401 refresh replay with zero looping.");
+    console.log("  PASS [Group 14]: apiFetch fails cleanly on 401 without legacy Supabase refresh.");
   } finally {
     globalThis.fetch = originalFetch;
-    (supabase.auth as any).refreshSession = originalRefresh;
   }
 }
 

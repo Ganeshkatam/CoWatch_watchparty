@@ -12,8 +12,7 @@ import {
   Divider,
 } from "@mantine/core";
 import { IconBrandGoogleFilled } from "@tabler/icons-react";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import { getSafeRedirectUrl } from "../../utils/redirect";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
@@ -65,20 +64,12 @@ export const Login = () => {
     setError("");
     setSubmitting(true);
     try {
-      if (isCustomAuthEnabled()) {
-        const res = await authClient.login(email, password);
-        if (res.mfaPending) {
-          setMfaPending(true);
-          setMfaMethod("totp");
-          setMfaCode("");
-          return;
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) throw error;
+      const res = await authClient.login(email, password);
+      if (res.mfaPending) {
+        setMfaPending(true);
+        setMfaMethod("totp");
+        setMfaCode("");
+        return;
       }
 
       const params = new URLSearchParams(location.search);
@@ -137,17 +128,8 @@ export const Login = () => {
       const redirectTarget = getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/");
       const redirectTo = `${window.location.origin}${redirectTarget}`;
 
-      if (isCustomAuthEnabled()) {
-        window.location.assign(authClient.getGoogleSignInUrl());
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-        },
-      });
-      if (error) throw error;
+      window.location.assign(authClient.getGoogleSignInUrl());
+      return;
     } catch (err: any) {
       console.error("Google Auth error:", err);
       try {

@@ -14,8 +14,7 @@ import {
   Checkbox,
 } from "@mantine/core";
 import { IconPhoto, IconX, IconBrandGoogleFilled } from "@tabler/icons-react";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import { updateUserProfile } from "../../api/profile";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
@@ -274,17 +273,8 @@ export const Signup = () => {
       const redirectTarget = getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/");
       const redirectTo = `${window.location.origin}${redirectTarget}`;
 
-      if (isCustomAuthEnabled()) {
-        window.location.assign(authClient.getGoogleSignInUrl());
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-        },
-      });
-      if (error) throw error;
+      window.location.assign(authClient.getGoogleSignInUrl());
+      return;
     } catch (err: any) {
       console.error("Google Auth error:", err);
       try {
@@ -345,129 +335,18 @@ export const Signup = () => {
 
     setSubmitting(true);
     try {
-      const avatarUrlPayload = selectedAvatarUrl ? selectedAvatarUrl : undefined;
       const cleanEmail = email.trim().toLowerCase();
-      if (isCustomAuthEnabled()) {
-        await authClient.register({
-          email: cleanEmail,
-          password,
-          dateOfBirth: dob,
-          displayName: name.trim(),
-          username: autoUsername,
-          termsAgreed: true,
-        });
-        setSuccess("Account created! Please check your email inbox to verify your address.");
-        setResendCooldown(60);
-        return;
-      }
-      const { data, error } = await supabase.auth.signUp({
+      await authClient.register({
         email: cleanEmail,
         password,
-        options: {
-          data: {
-            name: name.trim(),
-            full_name: name.trim(),
-            display_name: name.trim(),
-            username: autoUsername,
-            terms_agreed: true,
-            terms_agreed_at: new Date().toISOString(),
-            ...(avatarUrlPayload ? { avatar_url: avatarUrlPayload } : {}),
-          },
-        },
+        dateOfBirth: dob,
+        displayName: name.trim(),
+        username: autoUsername,
+        termsAgreed: true,
       });
-
-      let isDuplicateAccount = false;
-      if (error) {
-        const lowerMsg = (error.message || "").toLowerCase();
-        const errCode = ((error as any).code || "").toLowerCase();
-        if (
-          lowerMsg.includes("already registered") ||
-          lowerMsg.includes("already exists") ||
-          errCode === "user_already_exists"
-        ) {
-          isDuplicateAccount = true;
-        } else {
-          if (error.message.includes(EMAIL_PROVIDER_ERROR)) {
-            throw new Error(EMAIL_PROVIDER_ERROR);
-          }
-          throw error;
-        }
-      } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        isDuplicateAccount = true;
-      }
-
-      if (isDuplicateAccount) {
-        // Send duplicate signup security alert email to existing account holder
-        try {
-          await fetch(`${serverPath}/api/auth/duplicate-signup-alert`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: cleanEmail }),
-          });
-        } catch (alertErr) {
-          console.warn("Failed to dispatch duplicate signup security alert:", alertErr);
-        }
-
-        try {
-          window.sessionStorage?.removeItem("cowatch_signup_age_eligible_expires_at");
-          window.sessionStorage?.removeItem("cowatch_signup_terms_agreed");
-        } catch {}
-
-        setIsDuplicate(true);
-        setSuccess("We've sent a confirmation link to your email address. Please confirm your email to sign in.");
-        return;
-      }
-
-      // Handle custom avatar file upload / persistence
-      if (customAvatarFile) {
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const dataUrl = reader.result as string;
-          try {
-            window.localStorage.setItem("cowatch-pending-avatar", dataUrl);
-            window.localStorage.setItem("cowatch-pending-avatar-type", customAvatarFile.type);
-          } catch (e) { }
-
-          // If session returned immediately, upload via server-authorized signed URL
-          if (data?.session?.user) {
-            try {
-              const { publicUrl } = await uploadAvatarViaServer(
-                customAvatarFile,
-                customAvatarFile.type,
-                { accessToken: data.session.access_token },
-              );
-              if (publicUrl) {
-                await updateUserProfile({ avatar_url: publicUrl });
-                window.localStorage.removeItem("cowatch-pending-avatar");
-                window.localStorage.removeItem("cowatch-pending-avatar-type");
-              }
-            } catch (err) {
-              console.warn("Direct avatar upload warning:", err);
-            }
-          }
-        };
-        reader.readAsDataURL(customAvatarFile);
-      }
-
-      const params = new URLSearchParams(location.search);
-      const redirect = params.get("redirect") || params.get("next") || "/";
-
-      if (data.session) {
-        try {
-          window.sessionStorage?.removeItem("cowatch_signup_age_eligible_expires_at");
-          window.sessionStorage?.removeItem("cowatch_signup_terms_agreed");
-        } catch {}
-        history.push(redirect);
-        return;
-      }
-
-      try {
-        window.sessionStorage?.removeItem("cowatch_signup_age_eligible_expires_at");
-        window.sessionStorage?.removeItem("cowatch_signup_terms_agreed");
-      } catch {}
-
-      setSuccess("We've sent a confirmation link to your email address. Please confirm your email to sign in.");
+      setSuccess("Account created! Please check your email inbox to verify your address.");
       setResendCooldown(60);
+      return;
     } catch (err: any) {
       console.error("Signup error:", err);
       setSuccess(null);
@@ -481,26 +360,7 @@ export const Signup = () => {
     if (isDuplicate || resendCooldown > 0 || !email) return;
     setError(null);
     try {
-      if (isCustomAuthEnabled()) {
-        await authClient.resendVerification(email.trim());
-        setSuccess("Confirmation email resent. Please check your inbox.");
-        setResendCooldown(60);
-        return;
-      }
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: email.trim(),
-      });
-      if (error) {
-        const lowerMsg = (error.message || "").toLowerCase();
-        if (lowerMsg.includes("already") || lowerMsg.includes("registered") || lowerMsg.includes("exists")) {
-          // Anti-enumeration: preserve standard feedback
-          setSuccess("Confirmation email resent. Please check your inbox.");
-          setResendCooldown(60);
-          return;
-        }
-        throw error;
-      }
+      await authClient.resendVerification(email.trim());
       setSuccess("Confirmation email resent. Please check your inbox.");
       setResendCooldown(60);
     } catch (err: any) {

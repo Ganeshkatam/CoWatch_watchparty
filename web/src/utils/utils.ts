@@ -1,9 +1,9 @@
 //@ts-expect-error
 import canAutoplay from "can-autoplay";
-import type { User } from "@supabase/supabase-js";
+import type { User } from "./supabaseClient";
 import config from "../config";
 import { cyrb53 } from "./hash";
-import { supabase, getAccessToken } from "./supabaseClient";
+import { getAccessToken } from "./supabaseClient";
 import { authAwareFetch, isCustomAuthEnabled } from "./authClient";
 import { isValidJoiningCode, normalizeJoiningCode } from "./roomIdentifier";
 
@@ -645,28 +645,8 @@ export async function apiFetch<T = unknown>(
   };
 
   try {
-    const customAuth = isCustomAuthEnabled();
-    const providedAuth = (customHeaders as Record<string, string>)?.["Authorization"];
-    let token = customAuth ? undefined : await getAccessToken(2000);
-    if (!customAuth && requireAuth && !token && !providedAuth) {
-      throw new ApiError("UNAUTHENTICATED", "Active authentication session is required", 401);
-    }
-
+    const token = undefined;
     let res = await executeRequest(token);
-
-    // Transparent token refresh and single replay upon 401 (Supabase JWT mode only)
-    if (!customAuth && res.status === 401 && retryOn401) {
-      try {
-        const { data } = await supabase.auth.refreshSession();
-        const refreshedToken = data.session?.access_token;
-        if (refreshedToken && refreshedToken !== token) {
-          token = refreshedToken;
-          res = await executeRequest(token);
-        }
-      } catch (_) {
-        // Fall through to error handling
-      }
-    }
 
     if (!res.ok) {
       let code = `HTTP_${res.status}`;

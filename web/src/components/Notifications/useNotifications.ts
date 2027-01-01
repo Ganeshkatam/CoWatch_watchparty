@@ -16,7 +16,7 @@ import { io, Socket } from 'socket.io-client';
 import { serverPath, apiFetch } from '../../utils/utils';
 import { getAccessToken } from '../../utils/supabaseClient';
 import { isCustomAuthEnabled } from '../../utils/authClient';
-import type { User } from '@supabase/supabase-js';
+import type { User } from '../../utils/supabaseClient';
 import type {
   NotificationItem,
   NotificationPreferences,

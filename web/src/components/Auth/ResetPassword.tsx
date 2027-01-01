@@ -11,8 +11,7 @@ import {
   Center,
 } from "@mantine/core";
 import { IconShieldCheck } from "@tabler/icons-react";
-import { supabase } from "../../utils/supabaseClient";
-import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
+import { authClient } from "../../utils/authClient";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import { USER_MESSAGES } from "../../utils/userMessages";
@@ -32,22 +31,9 @@ export const ResetPassword = () => {
   });
 
   useEffect(() => {
-    // Supabase will automatically parse the hash containing the recovery token
-    // and establish a session. We can listen for the hash change or just rely on
-    // supabase.auth.onAuthStateChange in App, but here we just need to ensure
-    // we have a session to update the password.
-    
-    // Check if we have an active session (user followed the email link)
     const checkSession = async () => {
-      if (isCustomAuthEnabled()) {
-        const token = new URLSearchParams(window.location.search).get("token");
-        if (!token) setError(USER_MESSAGES.AUTH_RESET_TOKEN_EXPIRED.message);
-        return;
-      }
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) {
-        setError(USER_MESSAGES.AUTH_RESET_TOKEN_EXPIRED.message);
-      }
+      const token = new URLSearchParams(window.location.search).get("token");
+      if (!token) setError(USER_MESSAGES.AUTH_RESET_TOKEN_EXPIRED.message);
     };
     checkSession();
   }, []);
@@ -63,16 +49,9 @@ export const ResetPassword = () => {
     }
 
     try {
-      if (isCustomAuthEnabled()) {
-        const token = new URLSearchParams(window.location.search).get("token") || "";
-        if (!token) throw new Error(USER_MESSAGES.AUTH_RESET_TOKEN_EXPIRED.message);
-        await authClient.resetPassword(token, password);
-      } else {
-        const { error } = await supabase.auth.updateUser({
-          password: password,
-        });
-        if (error) throw error;
-      }
+      const token = new URLSearchParams(window.location.search).get("token") || "";
+      if (!token) throw new Error(USER_MESSAGES.AUTH_RESET_TOKEN_EXPIRED.message);
+      await authClient.resetPassword(token, password);
       
       // Successfully updated password, show success state
       setSuccess(true);

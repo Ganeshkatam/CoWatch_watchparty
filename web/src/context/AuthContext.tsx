@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { User } from "../utils/supabaseClient";
 
 export interface AuthContextValue {
   user: User | null | undefined;
