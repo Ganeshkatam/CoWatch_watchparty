@@ -1,0 +1,22 @@
+# Declarative Render service spec with path-scoped build filters.
+# Note: omitting envVars leaves existing environment variables configured in Render untouched.
+services:
+  - type: web
+    name: cowatch-server
+    runtime: docker
+    branch: main
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /ping
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - server/**
+      ignoredPaths:
+        - web/**
+        - admin/**
+        - email-service/**
+        - sql/**
+        - .github/**
+        - "**/*.md"
