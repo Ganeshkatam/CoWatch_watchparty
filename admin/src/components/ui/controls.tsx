@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Search } from "lucide-react";
-import { useOverlayAnimation } from "../../theme/motion";
+import { useOverlayAnimation, useTabIndicator } from "../../theme/motion";
 
 /* ── Button ──────────────────────────────────────────────────────────────── */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-subtle";
@@ -201,8 +201,12 @@ export interface TabsProps<T extends string = string> {
 }
 
 export function Tabs<T extends string = string>({ options, value, onChange, ariaLabel }: TabsProps<T>) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  useTabIndicator(listRef, indicatorRef, value);
+
   return (
-    <div className="cw-tabs" role="tablist" aria-label={ariaLabel}>
+    <div ref={listRef} className="cw-tabs cw-tabs-animated" role="tablist" aria-label={ariaLabel}>
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -225,6 +229,7 @@ export function Tabs<T extends string = string>({ options, value, onChange, aria
           </button>
         );
       })}
+      <span ref={indicatorRef} className="cw-tab-indicator" aria-hidden="true" />
     </div>
   );
 }

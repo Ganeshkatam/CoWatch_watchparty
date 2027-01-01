@@ -400,8 +400,9 @@
 @media (max-width: 900px) {
   .cw-login-shell {
     grid-template-columns: 1fr;
-    padding: var(--space-6) var(--space-4);
-    gap: var(--space-6);
+    align-content: center;
+    padding: var(--space-8) var(--space-4) var(--space-6);
+    gap: var(--space-5);
   }
   .cw-login-divider {
     display: none;
@@ -412,9 +413,10 @@
     flex-direction: column;
     align-items: center;
   }
+  .cw-login-headline,
+  .cw-login-subtitle,
   .cw-login-illustration-wrap {
-    max-width: 280px;
-    margin-top: var(--space-4);
+    display: none;
   }
 }
 
@@ -495,12 +497,24 @@
 @media (max-width: 900px) {
   .cw-forgot-grid {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
+    gap: var(--space-5);
+    align-content: start;
+    padding-top: var(--space-4);
+  }
+  /* Auth pages inside .cw-forgot-shell already show the brand logo in the topbar. */
+  .cw-forgot-grid .cw-login-hero {
+    display: none;
   }
   .cw-forgot-topbar {
     height: auto;
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 560px) {
+  .cw-forgot-topbar .cw-brand-pill {
+    display: none;
   }
 }
 
@@ -1440,16 +1454,66 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .cw-dash-mid-grid,
+  .cw-dash-mid-v2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cw-dash-mid-v2 > :first-child {
+    grid-column: 1 / -1;
+  }
+  .cw-dash-bot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .cw-dash-mid-grid,
   .cw-dash-mid-v2,
   .cw-dash-bot-grid {
     grid-template-columns: 1fr;
   }
+  .cw-dash-mid-v2 > :first-child {
+    grid-column: auto;
+  }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
+  /* Keep 2x2 balanced KPI and summary grids on phones instead of tall 1-col stacks. */
   .cw-dash-kpi-grid,
   .cw-dash-summary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .cw-dash-kpi {
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .cw-dash-kpi-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-md);
+  }
+  .cw-dash-kpi-value {
+    font-size: var(--text-xl);
+  }
+  .cw-kpi-trend {
+    margin-left: 0;
+    align-items: flex-start;
+    align-self: flex-start;
+    text-align: left;
+  }
+  .cw-dash-summary-tile {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 480px) {
+  .cw-dash-date-pill,
+  .cw-kpi-trend-sub {
+    display: none;
   }
 }
 
@@ -3227,10 +3291,12 @@
 @media (max-width: 1180px) {
   .cw-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cw-grid-3, .cw-grid-1-5-1 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cw-grid-1-5-1 > :first-child { grid-column: 1 / -1; }
   .cw-grid-2-1, .cw-grid-1-2 { grid-template-columns: 1fr; }
 }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .cw-grid-4, .cw-grid-3, .cw-grid-1-5-1 { grid-template-columns: 1fr; }
+  .cw-grid-1-5-1 > :first-child { grid-column: auto; }
 }
 
 .cw-plan-grid {
@@ -3564,6 +3630,61 @@
   gap: var(--space-3);
 }
 
+/* ── GSAP Animated Tab Indicator ─────────────────────────────────────────── */
+.cw-tabs-animated {
+  position: relative;
+}
+.cw-tabs-animated .cw-tab.is-active::after {
+  display: none;
+}
+.cw-tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-primary);
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* ── Modern Typography, Focus Scroll Offset & Coarse Touch Targets ───────── */
+html {
+  scroll-padding-top: calc(var(--topnav-height) + var(--space-4));
+}
+
+.cw-page-title,
+.cw-dash-title,
+.cw-login-headline,
+.cw-login-form-title,
+.cw-verify-title,
+.cw-otp-title,
+.cw-state-title {
+  text-wrap: balance;
+}
+
+.cw-page-subtitle,
+.cw-dash-subtitle,
+.cw-login-subtitle,
+.cw-verify-subtitle {
+  text-wrap: pretty;
+}
+
+@media (pointer: coarse) {
+  .cw-tab,
+  .cw-settings-nav-item,
+  .cw-menu-item,
+  .cw-quick-action,
+  .cw-dropdown-option {
+    min-block-size: 44px;
+  }
+  .cw-btn-md,
+  .cw-btn-lg,
+  .cw-dropdown-trigger:not(.is-sm) {
+    min-block-size: 44px;
+  }
+}
+
 /* ── Mobile & Tablet Responsive Optimization ─────────────────────────────── */
 .cw-table-scroll {
   -webkit-overflow-scrolling: touch;
@@ -3591,9 +3712,13 @@
   .cw-settings-nav {
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
   }
   .cw-settings-nav::-webkit-scrollbar {
     display: none;
+  }
+  .cw-settings-nav-item {
+    scroll-snap-align: start;
   }
 }
 
@@ -3638,11 +3763,58 @@
   .cw-main {
     padding: var(--space-3) var(--space-3) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
   }
+  /* Native bottom sheet pattern for drawers on phones. */
+  .cw-drawer-backdrop {
+    align-items: flex-end;
+    justify-content: stretch;
+  }
   .cw-drawer {
-    height: 100dvh;
+    position: relative;
+    height: auto;
+    max-height: 88dvh;
     width: 100vw;
     max-width: 100vw;
     border-left: none;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .cw-drawer::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--border-hover);
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+  }
+  /* Conditionally mounted detail panels act as thumb-reachable bottom sheets on phones. */
+  .cw-users-detail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    max-height: 76dvh;
+    overflow-y: auto;
+    z-index: var(--z-drawer);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: var(--shadow-overlay);
+    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+  .cw-users-detail::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--border-hover);
+    margin: 0 auto var(--space-2);
+    flex-shrink: 0;
   }
 }
 
@@ -3656,10 +3828,25 @@
   .cw-page-title {
     font-size: clamp(1.35rem, 5vw, 1.65rem);
   }
+  /* Horizontal snap-scroll KPI rail for dense 5/6-metric operational headers so charts/tabs stay above the fold. */
   .cw-kpi-strip-5,
   .cw-kpi-strip-6 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     gap: var(--space-2);
+    padding-bottom: 2px;
+  }
+  .cw-kpi-strip-5::-webkit-scrollbar,
+  .cw-kpi-strip-6::-webkit-scrollbar {
+    display: none;
+  }
+  .cw-kpi-strip-5 > *,
+  .cw-kpi-strip-6 > * {
+    flex: 0 0 162px;
+    scroll-snap-align: start;
   }
   .cw-metric {
     padding: var(--space-3);
@@ -3718,9 +3905,9 @@
 }
 
 @media (max-width: 420px) {
-  .cw-kpi-strip-5,
-  .cw-kpi-strip-6 {
-    grid-template-columns: 1fr;
+  .cw-kpi-strip-5 > *,
+  .cw-kpi-strip-6 > * {
+    flex-basis: 148px;
   }
   .cw-brand-logo {
     height: 24px;

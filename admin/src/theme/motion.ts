@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import gsap from "gsap";
 
 export type OverlayMotionVariant = "modal" | "drawer" | "popover" | "toast";
@@ -11,7 +11,8 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * Subtle mount entrance animation (fade + gentle lift) with deterministic GSAP cleanup.
+ * Viewport-tailored mount entrance animation using gsap.matchMedia().
+ * Uses lighter lift and faster timing on touch viewports while respecting reduced motion.
  */
 export function useEnterAnimation<T extends HTMLElement>(
   ref: RefObject<T | null>,
@@ -21,20 +22,39 @@ export function useEnterAnimation<T extends HTMLElement>(
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || prefersReducedMotion()) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        el,
-        { opacity: 0, y },
-        { opacity: 1, y: 0, duration, delay, ease: "power2.out", clearProps: "transform,opacity" },
-      );
-    }, el);
-    return () => ctx.revert();
+    if (!el || prefersReducedMotion() || typeof gsap.matchMedia !== "function") return;
+    const mm = gsap.matchMedia();
+    mm.add(
+      {
+        isMobile: "(max-width: 767px) and (prefers-reduced-motion: no-preference)",
+        isTablet: "(min-width: 768px) and (max-width: 1024px) and (prefers-reduced-motion: no-preference)",
+        isDesktop: "(min-width: 1025px) and (prefers-reduced-motion: no-preference)",
+      },
+      (context) => {
+        const { isMobile, isTablet } = context.conditions ?? {};
+        const effectiveY = isMobile ? Math.min(y * 0.5, 5) : isTablet ? y * 0.75 : y;
+        const effectiveDuration = isMobile ? Math.min(duration, 0.16) : isTablet ? Math.min(duration, 0.2) : duration;
+        gsap.fromTo(
+          el,
+          { opacity: 0, y: effectiveY },
+          {
+            opacity: 1,
+            y: 0,
+            duration: effectiveDuration,
+            delay: isMobile ? Math.min(delay, 0.04) : delay,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          },
+        );
+      },
+      el,
+    );
+    return () => mm.revert();
   }, [ref, y, duration, delay, key]);
 }
 
 /**
- * Subtle stagger reveal for child lists (KPI rows, timeline items, menu entries).
+ * Viewport-tailored stagger reveal for child lists (KPI rows, timeline items, cards).
  */
 export function useStaggerChildren<T extends HTMLElement>(
   containerRef: RefObject<T | null>,
@@ -45,22 +65,42 @@ export function useStaggerChildren<T extends HTMLElement>(
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || prefersReducedMotion()) return;
+    if (!container || prefersReducedMotion() || typeof gsap.matchMedia !== "function") return;
     const targets = container.querySelectorAll(selector);
     if (!targets.length) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        targets,
-        { opacity: 0, y },
-        { opacity: 1, y: 0, duration, stagger, ease: "power2.out", clearProps: "transform,opacity" },
-      );
-    }, container);
-    return () => ctx.revert();
+    const mm = gsap.matchMedia();
+    mm.add(
+      {
+        isMobile: "(max-width: 767px) and (prefers-reduced-motion: no-preference)",
+        isTablet: "(min-width: 768px) and (max-width: 1024px) and (prefers-reduced-motion: no-preference)",
+        isDesktop: "(min-width: 1025px) and (prefers-reduced-motion: no-preference)",
+      },
+      (context) => {
+        const { isMobile, isTablet } = context.conditions ?? {};
+        const effectiveY = isMobile ? Math.min(y * 0.5, 4) : isTablet ? y * 0.75 : y;
+        const effectiveDuration = isMobile ? Math.min(duration, 0.16) : isTablet ? Math.min(duration, 0.2) : duration;
+        const effectiveStagger = isMobile ? Math.min(stagger, 0.02) : isTablet ? Math.min(stagger, 0.028) : stagger;
+        gsap.fromTo(
+          targets,
+          { opacity: 0, y: effectiveY },
+          {
+            opacity: 1,
+            y: 0,
+            duration: effectiveDuration,
+            stagger: effectiveStagger,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          },
+        );
+      },
+      container,
+    );
+    return () => mm.revert();
   }, [containerRef, selector, y, duration, stagger, key]);
 }
 
 /**
- * Crisp entrance micro-animation for modals, right drawers, popovers, and toasts.
+ * Viewport-tailored entrance animation for modals, drawers (bottom sheet on mobile), popovers, and toasts.
  */
 export function useOverlayAnimation<T extends HTMLElement>(
   ref: RefObject<T | null>,
@@ -69,29 +109,104 @@ export function useOverlayAnimation<T extends HTMLElement>(
 ): void {
   useEffect(() => {
     const el = ref.current;
-    if (!open || !el || prefersReducedMotion()) return;
-    const fromVars =
-      variant === "drawer"
-        ? { opacity: 0.7, x: 28 }
-        : variant === "popover"
-          ? { opacity: 0, y: -6, scale: 0.98 }
-          : variant === "toast"
-            ? { opacity: 0, y: 10, scale: 0.98 }
-            : { opacity: 0, y: 10, scale: 0.97 };
+    if (!open || !el || prefersReducedMotion() || typeof gsap.matchMedia !== "function") return;
+    const mm = gsap.matchMedia();
+    mm.add(
+      {
+        isMobile: "(max-width: 767px) and (prefers-reduced-motion: no-preference)",
+        isTablet: "(min-width: 768px) and (max-width: 1024px) and (prefers-reduced-motion: no-preference)",
+        isDesktop: "(min-width: 1025px) and (prefers-reduced-motion: no-preference)",
+      },
+      (context) => {
+        const { isMobile, isTablet } = context.conditions ?? {};
+        const fromVars =
+          variant === "drawer"
+            ? isMobile
+              ? { opacity: 0.9, y: 36 }
+              : isTablet
+                ? { opacity: 0.8, x: 20 }
+                : { opacity: 0.7, x: 28 }
+            : variant === "popover"
+              ? { opacity: 0, y: isMobile ? -4 : -6, scale: 0.98 }
+              : variant === "toast"
+                ? { opacity: 0, y: isMobile ? -8 : 10, scale: 0.98 }
+                : { opacity: 0, y: isMobile ? 16 : 10, scale: isMobile ? 0.99 : 0.97 };
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(el, fromVars, {
-        opacity: 1,
-        x: 0,
-        y: 0,
-        scale: 1,
-        duration: variant === "popover" ? 0.16 : 0.22,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      });
-    }, el);
-    return () => ctx.revert();
+        const duration =
+          variant === "popover"
+            ? isMobile ? 0.14 : 0.16
+            : isMobile ? 0.2 : 0.22;
+
+        gsap.fromTo(el, fromVars, {
+          opacity: 1,
+          x: 0,
+          y: 0,
+          scale: 1,
+          duration,
+          ease: isMobile && variant === "drawer" ? "power3.out" : "power2.out",
+          clearProps: "transform,opacity",
+        });
+      },
+      el,
+    );
+    return () => mm.revert();
   }, [ref, open, variant]);
+}
+
+/**
+ * GSAP sliding underline indicator for horizontal tab bars using gsap.matchMedia().
+ * Moves smoothly to the active tab and keeps it scrolled into view on touch rails.
+ */
+export function useTabIndicator(
+  listRef: RefObject<HTMLDivElement | null>,
+  indicatorRef: RefObject<HTMLSpanElement | null>,
+  activeKey: string,
+): void {
+  const initializedRef = useRef(false);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const indicator = indicatorRef.current;
+    if (!list || !indicator) return;
+
+    const update = (animate: boolean) => {
+      const activeBtn = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!activeBtn) {
+        indicator.style.opacity = "0";
+        return;
+      }
+      const x = activeBtn.offsetLeft;
+      const width = activeBtn.offsetWidth;
+      if (!animate || prefersReducedMotion() || typeof gsap.matchMedia !== "function") {
+        indicator.style.opacity = "1";
+        indicator.style.width = `${width}px`;
+        indicator.style.transform = `translateX(${x}px)`;
+        return;
+      }
+      const isMobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+      gsap.to(indicator, {
+        opacity: 1,
+        width,
+        x,
+        duration: isMobile ? 0.18 : 0.24,
+        ease: "power2.out",
+      });
+    };
+
+    update(initializedRef.current);
+    if (initializedRef.current && !prefersReducedMotion()) {
+      const activeBtn = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      activeBtn?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" });
+    }
+    initializedRef.current = true;
+
+    const onResize = () => update(false);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      gsap.killTweensOf(indicator);
+    };
+  }, [listRef, indicatorRef, activeKey]);
 }
 
 /**

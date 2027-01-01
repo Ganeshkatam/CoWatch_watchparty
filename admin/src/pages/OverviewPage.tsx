@@ -267,7 +267,7 @@ export const OverviewPage: React.FC = () => {
                   description="Active rooms appear here in real time as hosts start sessions."
                 />
               ) : (
-                <div className="cw-table-scroll">
+                <div className="cw-table-scroll" tabIndex={0} role="region" aria-label="Active rooms">
                   <table className="cw-table">
                     <thead>
                       <tr>

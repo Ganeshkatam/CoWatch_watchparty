@@ -379,7 +379,12 @@ const BucketedBarChart: React.FC<{ buckets: Array<{ label: string; count: number
   }
   const minInnerWidth = buckets.length > 7 ? buckets.length * 44 : 0;
   return (
-    <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+    <div
+      tabIndex={minInnerWidth > 0 ? 0 : undefined}
+      role={minInnerWidth > 0 ? "region" : undefined}
+      aria-label={minInnerWidth > 0 ? `${unit} bar chart` : undefined}
+      style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}
+    >
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minWidth: minInnerWidth > 0 ? `${minInnerWidth}px` : undefined }}>
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 10, alignItems: "end", height: 140, paddingTop: 12 }}>
           {buckets.map((b, idx) => {

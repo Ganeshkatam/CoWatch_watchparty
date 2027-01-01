@@ -204,7 +204,7 @@ export function DataTable<T>({
   return (
     <div className="cw-table-wrap">
       {toolbar}
-      <div className="cw-table-scroll">
+      <div className="cw-table-scroll" tabIndex={0} role="region" aria-label={ariaLabel ?? "Data table"}>
         <table className="cw-table" aria-label={ariaLabel}>
           <thead>
             <tr>
