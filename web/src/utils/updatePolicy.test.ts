@@ -8,6 +8,10 @@ import {
   hasChunkReloadAttempted,
   clearChunkReload,
   CHUNK_RELOAD_STORAGE_KEY,
+  AUTO_REFRESH_GRACE_MS,
+  getRemainingAutoRefreshMs,
+  shouldAutoRefresh,
+  formatUpdateCountdown,
 } from "./updatePolicy";
 
 const CURRENT: AppBuildInfo = {
@@ -311,6 +315,26 @@ const mockSessionStorage = new MockStorage();
   assert.equal(hasChunkReloadAttempted("/join"), true, "Stage 2: RootErrorBoundary can detect alreadyAttempted=true to render State B recovery UI");
 
   clearChunkReload();
+}
+
+// =========================================================================
+// Auto-Refresh Grace Period & Countdown Tests
+// =========================================================================
+{
+  const t0 = 1_700_000_000_000;
+  assert.equal(formatUpdateCountdown(65_000), "01:05");
+  assert.equal(formatUpdateCountdown(0), "00:00");
+  assert.equal(getRemainingAutoRefreshMs("current", CURRENT.buildId, t0, t0 + 1000), null);
+  assert.equal(getRemainingAutoRefreshMs("recommended", "development", t0, t0 + AUTO_REFRESH_GRACE_MS), null);
+  assert.equal(getRemainingAutoRefreshMs("recommended", CURRENT.buildId, t0, t0 + 60_000), AUTO_REFRESH_GRACE_MS - 60_000);
+
+  // Never auto-refreshes before grace period, inside active watch rooms, or twice for same buildId
+  assert.equal(shouldAutoRefresh("recommended", CURRENT.buildId, "new-1", t0, null, false, t0 + AUTO_REFRESH_GRACE_MS - 1), false);
+  assert.equal(shouldAutoRefresh("recommended", CURRENT.buildId, "new-1", t0, null, true, t0 + AUTO_REFRESH_GRACE_MS + 10_000), false);
+  assert.equal(shouldAutoRefresh("recommended", CURRENT.buildId, "new-1", t0, "new-1", false, t0 + AUTO_REFRESH_GRACE_MS + 10_000), false);
+
+  // Auto-refreshes once grace window elapses outside watch rooms
+  assert.equal(shouldAutoRefresh("recommended", CURRENT.buildId, "new-1", t0, null, false, t0 + AUTO_REFRESH_GRACE_MS), true);
 }
 
 console.log("All updatePolicy tests passed successfully!");

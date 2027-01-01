@@ -8,6 +8,7 @@ import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHe
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { DataSummary, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./components/feedback";
+import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
@@ -327,5 +328,6 @@ const AdminAppContent: React.FC = () => {
 export const App: React.FC = () => (
   <ToastProvider>
     <AdminAppContent />
+    <AdminUpdateIndicator />
   </ToastProvider>
 );

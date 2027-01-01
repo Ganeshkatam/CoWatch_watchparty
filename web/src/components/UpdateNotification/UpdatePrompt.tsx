@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { updateDetector } from "../../utils/updateDetector";
-import { shouldPromptUser } from "../../utils/updatePolicy";
+import {
+  formatUpdateCountdown,
+  getRemainingAutoRefreshMs,
+  shouldAutoRefresh,
+  shouldPromptUser,
+} from "../../utils/updatePolicy";
 import type { UpdateCheckResult } from "../../utils/appVersion";
 
 const UPDATE_NOTIFICATION_ID = "cowatch-update-notification";
@@ -13,6 +18,8 @@ export const UpdatePrompt: React.FC = () => {
   const location = useLocation();
   const isWatchRoom = Boolean(location.pathname && location.pathname.startsWith("/watch/"));
   const [updateStatus, setUpdateStatus] = useState<UpdateCheckResult>(() => updateDetector.getStatus());
+  const [now, setNow] = useState<number>(() => Date.now());
+  const shownBuildIdRef = useRef<string | null>(null);
 
   // 1. Subscribe to update detector results
   useEffect(() => {
@@ -35,6 +42,36 @@ export const UpdatePrompt: React.FC = () => {
     updateDetector.checkForUpdate(isWatchRoom);
   }, [location.pathname, isWatchRoom]);
 
+  // 3b. Countdown tick + auto-refresh when recommended grace period expires outside watch rooms
+  useEffect(() => {
+    const latestBuildId = updateStatus.latest?.buildId;
+    if (updateStatus.state !== "recommended" || isWatchRoom || !latestBuildId) {
+      return;
+    }
+    const tick = () => {
+      const currentNow = Date.now();
+      setNow(currentNow);
+      const firstDetectedAt = updateDetector.getFirstDetectedAt(latestBuildId);
+      if (
+        shouldAutoRefresh(
+          updateStatus.state,
+          updateStatus.current.buildId,
+          latestBuildId,
+          firstDetectedAt,
+          updateDetector.getAutoRefreshedBuildId(),
+          isWatchRoom,
+          currentNow,
+        )
+      ) {
+        updateDetector.markAutoRefreshed(latestBuildId);
+        window.location.reload();
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [updateStatus, isWatchRoom]);
+
   // 4. Manage notification display based on state and room context
   useEffect(() => {
     const latestBuildId = updateStatus.latest?.buildId;
@@ -48,7 +85,16 @@ export const UpdatePrompt: React.FC = () => {
 
     if (shouldPromptUser(updateStatus.state, dismissedBuildId, latestBuildId)) {
       if (updateStatus.state === "recommended") {
-        notifications.show({
+        const remainingMs = getRemainingAutoRefreshMs(
+          updateStatus.state,
+          updateStatus.current.buildId,
+          updateDetector.getFirstDetectedAt(latestBuildId),
+          now,
+        );
+        const countdownLabel =
+          remainingMs !== null ? `Auto-refreshing in ${formatUpdateCountdown(remainingMs)}` : null;
+
+        const payload = {
           id: UPDATE_NOTIFICATION_ID,
           title: (
             <Group gap={10} wrap="nowrap">
@@ -79,6 +125,7 @@ export const UpdatePrompt: React.FC = () => {
             <Stack gap={10} mt={6}>
               <Text size="xs" c="dimmed">
                 Get the latest features, performance improvements, and fixes.
+                {countdownLabel ? ` ${countdownLabel}.` : ""}
               </Text>
               <Group justify="flex-end" gap={8}>
                 <Button
@@ -109,14 +156,21 @@ export const UpdatePrompt: React.FC = () => {
           ),
           autoClose: false,
           withCloseButton: true,
-        });
+        };
+        if (shownBuildIdRef.current === latestBuildId) {
+          notifications.update(payload);
+        } else {
+          shownBuildIdRef.current = latestBuildId ?? null;
+          notifications.show(payload);
+        }
       }
     } else {
+      shownBuildIdRef.current = null;
       if (updateStatus.state !== "required") {
         notifications.hide(UPDATE_NOTIFICATION_ID);
       }
     }
-  }, [updateStatus, isWatchRoom]);
+  }, [updateStatus, isWatchRoom, now]);
 
   // If update is strictly required (incompatible protocol), show persistent non-dismissible modal
   if (updateStatus.state === "required") {

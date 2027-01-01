@@ -2,6 +2,57 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { AppBuildInfo, UpdateState } from "./appVersion";
 
 export const CHUNK_RELOAD_STORAGE_KEY = "cowatch_chunk_reload_attempted";
+export const AUTO_REFRESH_GRACE_MS = 10 * 60 * 1000; // 10 minutes before auto-refreshing recommended updates
+export const AUTO_REFRESH_STORAGE_KEY = "cowatch_auto_refreshed_build_id";
+
+/**
+ * Returns remaining milliseconds before a recommended update auto-refreshes.
+ * Returns null if auto-refresh does not apply (current, deferred in watch room, or dev build).
+ */
+export function getRemainingAutoRefreshMs(
+  state: UpdateState,
+  currentBuildId: string,
+  firstDetectedAt: number | null,
+  now: number = Date.now(),
+  graceMs: number = AUTO_REFRESH_GRACE_MS
+): number | null {
+  if (state !== "recommended" || !firstDetectedAt || currentBuildId === "development") {
+    return null;
+  }
+  return Math.max(0, graceMs - Math.max(0, now - firstDetectedAt));
+}
+
+/**
+ * Determines whether a recommended update has exceeded its grace period and should auto-refresh.
+ * Never auto-refreshes inside active watch rooms, in development builds, or more than once per buildId.
+ */
+export function shouldAutoRefresh(
+  state: UpdateState,
+  currentBuildId: string,
+  latestBuildId: string | undefined,
+  firstDetectedAt: number | null,
+  autoRefreshedBuildId: string | null,
+  isWatchRoomActive: boolean,
+  now: number = Date.now(),
+  graceMs: number = AUTO_REFRESH_GRACE_MS
+): boolean {
+  if (isWatchRoomActive || !latestBuildId || currentBuildId === "development") {
+    return false;
+  }
+  if (autoRefreshedBuildId === latestBuildId) {
+    return false;
+  }
+  const remaining = getRemainingAutoRefreshMs(state, currentBuildId, firstDetectedAt, now, graceMs);
+  return remaining !== null && remaining <= 0;
+}
+
+/** Formats milliseconds as MM:SS for update countdown indicators. */
+export function formatUpdateCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export interface ChunkReloadMarker {
   path: string;

@@ -1,5 +1,5 @@
 import { CURRENT_BUILD_INFO, type AppBuildInfo, type UpdateCheckResult, type UpdateState } from "./appVersion";
-import { evaluateUpdateState } from "./updatePolicy";
+import { AUTO_REFRESH_STORAGE_KEY, evaluateUpdateState } from "./updatePolicy";
 
 export type UpdateListener = (result: UpdateCheckResult) => void;
 
@@ -19,14 +19,45 @@ export class UpdateDetector {
   private startupTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private isStarted = false;
   private dismissedBuildId: string | null = null;
+  private firstDetectedBuildId: string | null = null;
+  private firstDetectedAt: number | null = null;
 
   public constructor() {
     if (typeof sessionStorage !== "undefined") {
       try {
         this.dismissedBuildId = sessionStorage.getItem("cowatch_dismissed_build_id");
+        const storedBuildId = sessionStorage.getItem("cowatch_update_detected_build_id");
+        const storedTs = Number(sessionStorage.getItem("cowatch_update_detected_at"));
+        if (storedBuildId && Number.isFinite(storedTs) && storedTs > 0) {
+          this.firstDetectedBuildId = storedBuildId;
+          this.firstDetectedAt = storedTs;
+        }
       } catch {
         // ignore storage restrictions
       }
+    }
+  }
+
+  public getFirstDetectedAt(buildId?: string): number | null {
+    if (!buildId || this.firstDetectedBuildId !== buildId) return null;
+    return this.firstDetectedAt;
+  }
+
+  public getAutoRefreshedBuildId(): string | null {
+    if (typeof sessionStorage === "undefined") return null;
+    try {
+      return sessionStorage.getItem(AUTO_REFRESH_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  public markAutoRefreshed(buildId: string): void {
+    if (typeof sessionStorage === "undefined") return;
+    try {
+      sessionStorage.setItem(AUTO_REFRESH_STORAGE_KEY, buildId);
+    } catch {
+      // ignore storage restrictions
     }
   }
 
@@ -109,6 +140,32 @@ export class UpdateDetector {
       const latest: AppBuildInfo = await response.json();
       if (!latest || typeof latest.buildId !== "string") {
         return this.currentResult;
+      }
+
+      if (latest.buildId !== CURRENT_BUILD_INFO.buildId) {
+        if (this.firstDetectedBuildId !== latest.buildId || !this.firstDetectedAt) {
+          this.firstDetectedBuildId = latest.buildId;
+          this.firstDetectedAt = now;
+          if (typeof sessionStorage !== "undefined") {
+            try {
+              sessionStorage.setItem("cowatch_update_detected_build_id", latest.buildId);
+              sessionStorage.setItem("cowatch_update_detected_at", String(now));
+            } catch {
+              // ignore storage restrictions
+            }
+          }
+        }
+      } else {
+        this.firstDetectedBuildId = null;
+        this.firstDetectedAt = null;
+        if (typeof sessionStorage !== "undefined") {
+          try {
+            sessionStorage.removeItem("cowatch_update_detected_build_id");
+            sessionStorage.removeItem("cowatch_update_detected_at");
+          } catch {
+            // ignore storage restrictions
+          }
+        }
       }
 
       const state: UpdateState = evaluateUpdateState(

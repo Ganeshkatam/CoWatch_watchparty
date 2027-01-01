@@ -18,6 +18,13 @@ import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSum
 import { Breadcrumbs, PageHeader, TopNavigation, CommandPalette } from "../src/components/navigation/navigation.tsx";
 import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
 import { buildAdminNavEntries, buildSearchDestinations, evaluatePasswordRules, formatRoleLabel } from "../src/lib/permissions.ts";
+import {
+  ADMIN_AUTO_REFRESH_GRACE_MS,
+  evaluateAdminUpdateState,
+  formatAdminCountdown,
+  getAdminRemainingMs,
+  shouldAdminAutoRefresh,
+} from "../src/components/feedback/AdminUpdateIndicator.tsx";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -640,6 +647,22 @@ test("admin auth client hydrates CSRF on session load, clears on logout, and sen
   assert.match(authSource, /x-csrf-token/, "admin auth client must attach x-csrf-token header on mutations");
   assert.match(authSource, /if \(res\?\.csrfToken\)\s*\{\s*setAdminCsrfToken\(res\.csrfToken\)/, "adminGetSession must hydrate CSRF token");
   assert.match(authSource, /finally\s*\{\s*setAdminCsrfToken\(null\)/, "adminLogout must clear CSRF token");
+});
+
+test("admin update detector evaluates state, countdown, and auto-refresh grace safely", () => {
+  const cur = { buildId: "b1", commit: "1111111", appVersion: "1.0.0", protocolVersion: 1, deploymentTime: "2027-01-01T00:00:00Z" };
+  const newer = { ...cur, buildId: "b2", commit: "2222222" };
+  const breaking = { ...cur, buildId: "b3", protocolVersion: 2 };
+  const t0 = 1_700_000_000_000;
+
+  assert.equal(evaluateAdminUpdateState(cur, cur), "current");
+  assert.equal(evaluateAdminUpdateState(cur, newer), "recommended");
+  assert.equal(evaluateAdminUpdateState(cur, breaking), "required");
+  assert.equal(formatAdminCountdown(125_000), "02:05");
+  assert.equal(getAdminRemainingMs("recommended", "development", t0, t0 + ADMIN_AUTO_REFRESH_GRACE_MS), null);
+  assert.equal(shouldAdminAutoRefresh("recommended", cur.buildId, newer.buildId, t0, null, t0 + ADMIN_AUTO_REFRESH_GRACE_MS - 1), false);
+  assert.equal(shouldAdminAutoRefresh("recommended", cur.buildId, newer.buildId, t0, newer.buildId, t0 + ADMIN_AUTO_REFRESH_GRACE_MS + 1000), false);
+  assert.equal(shouldAdminAutoRefresh("recommended", cur.buildId, newer.buildId, t0, null, t0 + ADMIN_AUTO_REFRESH_GRACE_MS), true);
 });
 
 console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);
