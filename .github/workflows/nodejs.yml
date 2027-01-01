@@ -1,4 +1,4 @@
-# This workflow installs, audits, builds, and tests each standalone service without any root package.json
+# Path-scoped CI: installs, audits, builds, and tests only the standalone services affected by a change.
 
 name: Node.js CI
 
@@ -12,17 +12,95 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      admin: ${{ steps.filter.outputs.admin }}
+      server: ${{ steps.filter.outputs.server }}
+      email: ${{ steps.filter.outputs.email }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+          fi
 
+          # If base commit is missing or zero (initial push / force push), run all suites safely.
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable; running all service jobs."
+            {
+              echo "web=true"
+              echo "admin=true"
+              echo "server=true"
+              echo "email=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$BASE" "$HEAD")"
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          web=false
+          admin=false
+          server=false
+          email=false
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              .github/workflows/nodejs.yml)
+                web=true
+                admin=true
+                server=true
+                email=true
+                ;;
+              web/*)
+                web=true
+                ;;
+              admin/*)
+                admin=true
+                ;;
+              server/*|sql/*)
+                server=true
+                ;;
+              email-service/*)
+                email=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          {
+            echo "web=$web"
+            echo "admin=$admin"
+            echo "server=$server"
+            echo "email=$email"
+          } >> "$GITHUB_OUTPUT"
+          echo "Selected jobs -> web=$web admin=$admin server=$server email=$email"
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Use Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Verify standalone web package
         working-directory: web
         env:
@@ -38,6 +116,65 @@ jobs:
           npm run test:update-policy
           npm run test:zero-client-db
           npm run test:frontend-phase5
+          ./node_modules/.bin/tsx src/media/local/localMedia.test.ts
+          ./node_modules/.bin/tsx src/utils/metadata.test.ts
+
+  admin:
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Verify standalone admin package
+        working-directory: admin
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run build
+      - name: Run admin component test suite
+        run: npx --yes tsx@4.23.11 admin/tests/components.test.ts
+
+  email-service:
+    needs: changes
+    if: needs.changes.outputs.email == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: email-service/package-lock.json
+      - name: Verify standalone email service package
+        working-directory: email-service
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run typecheck
+          npm test
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: server/package-lock.json
       - name: Verify standalone server package
         working-directory: server
         env:
@@ -47,23 +184,6 @@ jobs:
           npm ci --include=dev
           npm audit --audit-level=high
           npm run build
-      - name: Verify standalone admin package
-        working-directory: admin
-        run: |
-          npm ci
-          npm audit --audit-level=high
-          npm run build
-      - name: Run admin component test suite
-        run: |
-          TSX="node ./server/node_modules/tsx/dist/cli.mjs"
-          $TSX admin/tests/components.test.ts
-      - name: Verify standalone email service package
-        working-directory: email-service
-        run: |
-          npm ci
-          npm audit --audit-level=high
-          npm run typecheck
-          npm test
       - name: Verify CoWatch remote email integration
         env:
           NODE_ENV: test
@@ -127,5 +247,30 @@ jobs:
           $TSX server/security/ssrfProtection.test.ts
           $TSX server/utils/roomPasscode.test.ts
           $TSX server/strip_slashes.test.ts
-          $TSX web/src/media/local/localMedia.test.ts
-          $TSX web/src/utils/metadata.test.ts
+
+  build:
+    name: build
+    if: always()
+    needs: [changes, web, admin, server, email-service]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify affected checks passed
+        shell: bash
+        run: |
+          echo "changes=${{ needs.changes.result }}"
+          echo "web=${{ needs.web.result }}"
+          echo "admin=${{ needs.admin.result }}"
+          echo "server=${{ needs.server.result }}"
+          echo "email-service=${{ needs.email-service.result }}"
+          for result in \
+            "${{ needs.changes.result }}" \
+            "${{ needs.web.result }}" \
+            "${{ needs.admin.result }}" \
+            "${{ needs.server.result }}" \
+            "${{ needs.email-service.result }}"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "One or more CI jobs failed or were cancelled."
+              exit 1
+            fi
+          done
+          echo "All affected CI checks passed."
