@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "P=\"$VERCEL_GIT_PREVIOUS_SHA\"; git cat-file -e \"${P:-x}\" 2>/dev/null || P=HEAD^; git diff --quiet \"$P\" HEAD -- . 2>/dev/null || exit 1",
+  "git": {
+    "deploymentEnabled": {
+      "release": false
+    }
+  },
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ] && exit 0; P=\"$VERCEL_GIT_PREVIOUS_SHA\"; git cat-file -e \"${P:-x}\" 2>/dev/null || P=HEAD^; git diff --quiet \"$P\" HEAD -- . 2>/dev/null || exit 1",
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "build",
