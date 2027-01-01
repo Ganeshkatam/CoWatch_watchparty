@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   hashRoomPasscode,
   verifyRoomPasscode,
@@ -74,6 +75,8 @@ async function runTests() {
   if (!fp1 || fp1.length !== 64) throw new Error(`Invalid fingerprint format: ${fp1}`);
   if (fp1 !== fp2) throw new Error('Fingerprint must be deterministic for identical passcodes');
   if (fp1 === fp3) throw new Error('Fingerprint must be unique for distinct passcodes');
+  const bareSha256 = crypto.createHash('sha256').update('aB3dE7gH', 'utf8').digest('hex');
+  if (fp1 === bareSha256) throw new Error('Fingerprint must be keyed HMAC-SHA256, not bare unsalted SHA-256');
   try {
     computePasscodeFingerprint('');
     throw new Error('Should have thrown on empty passcode for fingerprint');

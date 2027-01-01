@@ -107,35 +107,118 @@ export function isPrivateOrReservedIPv4(ip: string): boolean {
 }
 
 /**
- * Checks whether an IPv6 address belongs to private, loopback, link-local,
- * unique-local, or IPv4-mapped private ranges.
+ * Expands any valid IPv6 address (including compressed `::`, zone IDs, and
+ * trailing dotted-quad IPv4) into 8 16-bit integer groups.
  */
-export function isPrivateOrReservedIPv6(ip: string): boolean {
-  const normalized = ip.toLowerCase().trim();
+function expandIPv6Groups(rawIp: string): number[] | null {
+  const withoutZone = rawIp.toLowerCase().trim().split("%")[0];
+  if (!withoutZone) return null;
 
-  // Loopback ::1
-  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true;
+  const doubleColonParts = withoutZone.split("::");
+  if (doubleColonParts.length > 2) return null;
 
-  // Unspecified ::
-  if (normalized === "::" || normalized === "0:0:0:0:0:0:0:0") return true;
-
-  // IPv4-mapped IPv6: ::ffff:a.b.c.d
-  if (normalized.startsWith("::ffff:") || normalized.startsWith("0:0:0:0:0:ffff:")) {
-    const ipv4Part = normalized.substring(normalized.lastIndexOf(":") + 1);
-    if (net.isIPv4(ipv4Part)) {
-      return isPrivateOrReservedIPv4(ipv4Part);
+  const parseSide = (side: string): number[] | null => {
+    if (!side) return [];
+    const tokens = side.split(":");
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.includes(".")) {
+        // Dotted IPv4 tail is only valid as the final token
+        if (i !== tokens.length - 1 || !net.isIPv4(tok)) return null;
+        const octets = tok.split(".").map(Number);
+        if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+        out.push(parseInt(tok, 16));
+      }
     }
-    return true;
+    return out;
+  };
+
+  const left = parseSide(doubleColonParts[0]);
+  if (!left) return null;
+
+  if (doubleColonParts.length === 1) {
+    return left.length === 8 ? left : null;
   }
 
-  // Link-Local: fe80::/10 (fe80 to febf)
-  if (/^fe[89ab][0-9a-f]/i.test(normalized) || normalized.startsWith("fe80:")) return true;
+  const right = parseSide(doubleColonParts[1]);
+  if (!right) return null;
+  const missing = 8 - (left.length + right.length);
+  if (missing < 1) return null;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
 
-  // Unique Local: fc00::/7 (fc00 to fdff)
-  if (/^f[cd][0-9a-f]{2}:/i.test(normalized)) return true;
+function groupsToIPv4(hi: number, lo: number): string {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
 
-  // Multicast: ff00::/8
-  if (normalized.startsWith("ff")) return true;
+/**
+ * Checks whether an IPv6 address belongs to private, loopback, link-local,
+ * unique-local, tunneling, documentation, multicast, or IPv4-embedded private ranges.
+ */
+export function isPrivateOrReservedIPv6(ip: string): boolean {
+  const groups = expandIPv6Groups(ip);
+  if (!groups) return true;
+
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
+
+  // Unspecified ::/128 and Loopback ::1/128
+  const leadingZeros = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0;
+  if (leadingZeros && g6 === 0 && (g7 === 0 || g7 === 1)) return true;
+
+  // Deprecated IPv4-compatible ::/96 (check embedded IPv4)
+  if (leadingZeros) {
+    return isPrivateOrReservedIPv4(groupsToIPv4(g6, g7));
+  }
+
+  // IPv4-mapped ::ffff:0:0/96 (handles both dotted and hex forms)
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+    return isPrivateOrReservedIPv4(groupsToIPv4(g6, g7));
+  }
+
+  // NAT64 well-known prefix 64:ff9b::/96 (check embedded IPv4)
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    return isPrivateOrReservedIPv4(groupsToIPv4(g6, g7));
+  }
+
+  // NAT64 local-use prefix 64:ff9b:1::/48
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true;
+
+  // Discard-Only 100::/64
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
+
+  // Teredo tunneling 2001::/32
+  if (g0 === 0x2001 && g1 === 0x0000) return true;
+
+  // Benchmarking 2001:2::/48
+  if (g0 === 0x2001 && g1 === 0x0002 && g2 === 0x0000) return true;
+
+  // ORCHID / ORCHIDv2 2001:10::/28 and 2001:20::/28
+  if (g0 === 0x2001 && (g1 & 0xfff0) === 0x0010) return true;
+  if (g0 === 0x2001 && (g1 & 0xfff0) === 0x0020) return true;
+
+  // Documentation 2001:db8::/32
+  if (g0 === 0x2001 && g1 === 0x0db8) return true;
+
+  // 6to4 tunneling 2002::/16 (check embedded IPv4 in hextets 1-2)
+  if (g0 === 0x2002) {
+    return isPrivateOrReservedIPv4(groupsToIPv4(g1, g2));
+  }
+
+  // Unique Local fc00::/7
+  if ((g0 & 0xfe00) === 0xfc00) return true;
+
+  // Link-Local fe80::/10
+  if ((g0 & 0xffc0) === 0xfe80) return true;
+
+  // Deprecated Site-Local fec0::/10
+  if ((g0 & 0xffc0) === 0xfec0) return true;
+
+  // Multicast ff00::/8
+  if ((g0 & 0xff00) === 0xff00) return true;
 
   return false;
 }

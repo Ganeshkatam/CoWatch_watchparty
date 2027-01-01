@@ -67,13 +67,29 @@ async function runSsrfSecurityTests() {
     "::",
     "0:0:0:0:0:0:0:0",
     "fe80::1",
+    "fe80::1%eth0", // Zone ID
     "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "fec0::1", // Deprecated site-local
     "fc00::1",
     "fd12:3456:789a:1::1",
     "ff02::1", // Multicast
     "::ffff:127.0.0.1", // IPv4-mapped loopback
+    "::ffff:7f00:1", // Hex IPv4-mapped loopback
     "::ffff:169.254.169.254", // IPv4-mapped metadata
+    "::ffff:a9fe:a9fe", // Hex IPv4-mapped metadata
     "::ffff:192.168.1.1", // IPv4-mapped private
+    "::127.0.0.1", // Deprecated IPv4-compatible loopback
+    "64:ff9b::127.0.0.1", // NAT64 loopback
+    "64:ff9b::169.254.169.254", // NAT64 metadata
+    "64:ff9b:1::1", // NAT64 local-use
+    "100::1", // Discard-Only RFC 6666
+    "2001::1", // Teredo tunneling
+    "2001:2::1", // Benchmarking
+    "2001:10::1", // ORCHID
+    "2001:20::1", // ORCHIDv2
+    "2001:db8::1", // Documentation
+    "2002:7f00:1::1", // 6to4 loopback
+    "2002:a9fe:a9fe::1", // 6to4 metadata
   ];
 
   for (const ip of privateIpv6List) {
@@ -83,11 +99,12 @@ async function runSsrfSecurityTests() {
       `Expected ${ip} to be classified as private/reserved IPv6`
     );
   }
-  console.log("  PASS [Group 2.1: All private, loopback, and IPv4-mapped IPv6 addresses blocked]");
+  console.log("  PASS [Group 2.1: All private, loopback, tunneling, and IPv4-embedded IPv6 addresses blocked]");
 
   const publicIpv6List = [
     "2606:4700:4700::1111", // Cloudflare DNS
     "2001:4860:4860::8888", // Google DNS
+    "2002:0808:0808::1", // 6to4 public IPv4 (8.8.8.8)
   ];
   for (const ip of publicIpv6List) {
     assert.strictEqual(

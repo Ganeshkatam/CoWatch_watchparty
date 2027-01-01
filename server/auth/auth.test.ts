@@ -31,7 +31,8 @@ import {
   type AuthEmailEvent,
   type AuthServiceRepo,
 } from "./service.ts";
-import { parseCookies } from "./router.ts";
+import express from "express";
+import { createAuthRouter, parseCookies } from "./router.ts";
 
 let passed = 0;
 let failed = 0;
@@ -641,6 +642,82 @@ await test("test_customer_login_enforces_mfa_pending_when_enrolled", async () =>
     () => svc.completeCustomerMfa({ pendingSession: login4.session, user, method: "recovery_code", code: rc }),
     (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_RECOVERY_CODE",
   );
+});
+
+await test("Router enforces CSRF on customer/admin logout and passkey verify with session cookie", async () => {
+  const { repo, adminRoles } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({
+    repo,
+    config: BASE_CONFIG,
+    sendAuthEmail: async (e) => { emails.push(e); },
+  });
+
+  // Seed verified customer + verified admin user (with TOTP enrolled for admin)
+  await svc.register({ email: "csrfuser@gmail.com", password: "StrongPassword!123", displayName: "Csrf User", termsAgreed: true });
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const custLogin = await svc.loginCustomer({ email: "csrfuser@gmail.com", password: "StrongPassword!123" });
+
+  await svc.register({ email: "csrfadmin@gmail.com", password: "StrongPassword!456", displayName: "Csrf Admin", termsAgreed: true });
+  await svc.verifyEmail(extractToken(emails[1].actionUrl));
+  const adminUser = (await repo.findUserByEmail("csrfadmin@gmail.com"))!;
+  adminRoles.set(adminUser.id, "super_admin");
+  const adminStep1 = await svc.loginAdminStep1({ email: "csrfadmin@gmail.com", password: "StrongPassword!456" });
+
+  const app = express();
+  app.use(express.json());
+  app.use(createAuthRouter({ postgres: null, service: svc }));
+  const srv = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const port = (srv.address() as { port: number }).port;
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    // 1. Customer logout without cookie succeeds idempotently
+    const noCookie = await fetch(`${base}/api/auth/logout`, { method: "POST" });
+    assert.equal(noCookie.status, 200);
+
+    // 2. Customer logout with active cookie and missing CSRF -> 403 and session remains active
+    const badCsrf = await fetch(`${base}/api/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: `cw_sid=${custLogin.sessionToken}` },
+    });
+    assert.equal(badCsrf.status, 403);
+    assert.ok(await svc.validateSession(custLogin.sessionToken, "customer"));
+
+    // 3. Customer passkey verify with active/pending cookie and missing CSRF -> 403
+    const badPasskey = await fetch(`${base}/api/auth/mfa/passkey/auth/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `cw_sid=${custLogin.sessionToken}` },
+      body: JSON.stringify({ expectedChallenge: "dummy", response: {} }),
+    });
+    assert.equal(badPasskey.status, 403);
+
+    // 4. Customer logout with valid CSRF -> 200 and session revoked
+    const okLogout = await fetch(`${base}/api/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: `cw_sid=${custLogin.sessionToken}`, "x-csrf-token": custLogin.csrfToken },
+    });
+    assert.equal(okLogout.status, 200);
+    assert.equal(await svc.validateSession(custLogin.sessionToken, "customer"), null);
+
+    // 5. Admin logout with pending/active cookie and missing CSRF -> 403; with valid CSRF -> 200
+    const badAdminLogout = await fetch(`${base}/api/admin/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: `cw_admin_sid=${adminStep1.sessionToken}` },
+    });
+    assert.equal(badAdminLogout.status, 403);
+    assert.ok(await svc.validateSession(adminStep1.sessionToken, "admin", { allowMfaPending: true }));
+
+    const okAdminLogout = await fetch(`${base}/api/admin/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: `cw_admin_sid=${adminStep1.sessionToken}`, "x-csrf-token": adminStep1.csrfToken },
+    });
+    assert.equal(okAdminLogout.status, 200);
+    assert.equal(await svc.validateSession(adminStep1.sessionToken, "admin", { allowMfaPending: true }), null);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
 });
 
 console.log(`\nCUSTOM AUTH PHASE 3 SUITE COMPLETE: ${passed} passed, ${failed} failed.`);

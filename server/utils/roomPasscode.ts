@@ -111,9 +111,16 @@ export function decryptPasscodeForOwner(encryptedData?: string | null): string |
   }
 }
 
+function getFingerprintKey(): Buffer {
+  const dedicated = process.env.PASSCODE_FINGERPRINT_KEY?.trim() || "";
+  const secret = dedicated || assertPasscodeEncryptionConfigured();
+  return crypto.createHash("sha256").update(`cowatch-passcode-fingerprint-v1:${secret}`, "utf8").digest();
+}
+
 /**
- * Computes a deterministic SHA-256 fingerprint for a room passcode.
- * Used to enforce uniqueness across all rooms in the database via rooms_passcode_fingerprint_key.
+ * Computes a deterministic keyed HMAC-SHA256 fingerprint for a room passcode.
+ * Used to enforce uniqueness across all rooms in the database via rooms_passcode_fingerprint_key
+ * without exposing raw passcodes to offline unsalted SHA-256 rainbow-table attacks.
  * @param passcode The plaintext room passcode.
  * @returns 64-character lowercase hex string.
  */
@@ -121,5 +128,5 @@ export function computePasscodeFingerprint(passcode?: string | null): string {
   if (!passcode || typeof passcode !== 'string') {
     throw new Error('ROOM_PASSCODE_REQUIRED');
   }
-  return crypto.createHash('sha256').update(passcode, 'utf8').digest('hex');
+  return crypto.createHmac('sha256', getFingerprintKey()).update(passcode, 'utf8').digest('hex');
 }

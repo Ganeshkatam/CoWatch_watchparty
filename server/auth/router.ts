@@ -29,6 +29,7 @@ const OAUTH_STATE_COOKIE = "cw_oauth_state";
 export interface AuthRouterDeps {
   postgres?: Pool | null;
   sendAuthEmail?: (event: AuthEmailEvent) => Promise<void>;
+  service?: ReturnType<typeof createAuthService>;
 }
 
 export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -164,6 +165,7 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
   const pool = deps.postgres !== undefined ? deps.postgres : defaultPostgres;
 
   const getService = (res: Response) => {
+    if (deps.service) return deps.service;
     if (!pool) {
       res.status(503).json({ error: "Database unavailable.", code: "DATABASE_UNAVAILABLE" });
       return null;
@@ -305,7 +307,14 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const rawToken = cookies[CUSTOMER_SESSION_COOKIE];
     const svc = getService(res);
     if (svc && rawToken) {
-      await svc.logout(rawToken, "customer").catch(() => undefined);
+      const resolved = await svc.validateSession(rawToken, "customer", { allowMfaPending: true });
+      if (resolved) {
+        if (!verifyCsrf(req, resolved.session.csrf_token_hash)) {
+          res.status(403).json({ error: "Invalid CSRF token.", code: "CSRF_INVALID" });
+          return;
+        }
+        await svc.logout(rawToken, "customer").catch(() => undefined);
+      }
     }
     clearSessionCookies(res, "customer");
     res.json({ ok: true });
@@ -555,6 +564,10 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const cookies = parseCookies(req.headers.cookie);
     const rawToken = cookies[cookieNameFor(audience)];
     const pending = rawToken ? await svc.validateSession(rawToken, audience, { allowMfaPending: true }) : null;
+    if (pending && !verifyCsrf(req, pending.session.csrf_token_hash)) {
+      res.status(403).json({ error: "Invalid CSRF token.", code: "CSRF_INVALID" });
+      return;
+    }
     try {
       const issued = await svc.verifyPasskeyAuthentication({
         expectedChallenge: String(req.body?.expectedChallenge || ""),
@@ -736,7 +749,14 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const rawToken = cookies[ADMIN_SESSION_COOKIE];
     const svc = getService(res);
     if (svc && rawToken) {
-      await svc.logout(rawToken, "admin").catch(() => undefined);
+      const resolved = await svc.validateSession(rawToken, "admin", { allowMfaPending: true });
+      if (resolved) {
+        if (!verifyCsrf(req, resolved.session.csrf_token_hash)) {
+          res.status(403).json({ error: "Invalid CSRF token.", code: "CSRF_INVALID" });
+          return;
+        }
+        await svc.logout(rawToken, "admin").catch(() => undefined);
+      }
     }
     clearSessionCookies(res, "admin");
     res.json({ ok: true });
