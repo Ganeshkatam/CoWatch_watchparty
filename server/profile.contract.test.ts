@@ -20,7 +20,7 @@ import { profileRepository, type ProfileRow, type PublicProfileRow } from "./rep
 import { ProfileService } from "./services/profileService.ts";
 import { setPostgresForTesting } from "./utils/postgres.ts";
 import { resetCircuitBreaker } from "./utils/durableRateLimit.ts";
-import { supabaseAdmin } from "./utils/supabase.ts";
+import { supabaseAdmin, setSupabaseAdminForTesting } from "./utils/supabase.ts";
 import config from "./config.ts";
 // These legacy contract fixtures send Authorization: Bearer tokens.
 (config as { AUTH_ENGINE: string }).AUTH_ENGINE = "supabase";
@@ -195,22 +195,24 @@ async function runProfileContractTests() {
     updated_at: new Date().toISOString(),
   });
 
-  // Mock supabaseAdmin.auth.getUser
-  const originalGetUser = supabaseAdmin?.auth?.getUser;
-  if (supabaseAdmin?.auth) {
-    supabaseAdmin.auth.getUser = (async (token: string) => {
-      if (token === validTokenUserA) {
-        return { data: { user: { id: userAId, email: "alice@example.com", email_confirmed_at: "2026-01-01" } }, error: null };
-      }
-      if (token === validTokenUserB) {
-        return { data: { user: { id: userBId, email: "bob@example.com", email_confirmed_at: "2026-01-01" } }, error: null };
-      }
-      if (token === "unverified_token") {
-        return { data: { user: { id: "unverified-id", email: "unverified@example.com", email_confirmed_at: null } }, error: null };
-      }
-      return { data: { user: null }, error: new Error("Invalid token") };
-    }) as any;
-  }
+  // Mock supabaseAdmin.auth.getUser (CI has no SUPABASE_* env vars)
+  const previousSupabaseAdmin = supabaseAdmin;
+  setSupabaseAdminForTesting({
+    auth: {
+      getUser: async (token: string) => {
+        if (token === validTokenUserA) {
+          return { data: { user: { id: userAId, email: "alice@example.com", email_confirmed_at: "2026-01-01" } }, error: null };
+        }
+        if (token === validTokenUserB) {
+          return { data: { user: { id: userBId, email: "bob@example.com", email_confirmed_at: "2026-01-01" } }, error: null };
+        }
+        if (token === "unverified_token") {
+          return { data: { user: { id: "unverified-id", email: "unverified@example.com", email_confirmed_at: null } }, error: null };
+        }
+        return { data: { user: null }, error: new Error("Invalid token") };
+      },
+    },
+  });
 
   try {
     // Test 1: Unauthenticated GET /api/profile returns 401
@@ -517,6 +519,7 @@ async function runProfileContractTests() {
       );
     }
   } finally {
+    setSupabaseAdminForTesting(previousSupabaseAdmin);
     server.close();
   }
 

@@ -17,7 +17,7 @@ import {
 import { verifyAdmissionToken, issueRoomAdmissionToken } from '../utils/admissionToken.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
 import config from '../config.ts';
-import { supabaseAdmin } from '../utils/supabase.ts';
+import { supabaseAdmin, setSupabaseAdminForTesting } from '../utils/supabase.ts';
 
 // This test suite exercises Supabase Bearer token fixtures.
 (config as any).AUTH_ENGINE = 'supabase';
@@ -357,24 +357,28 @@ async function runInvitationSystemTests() {
     participants_locked: true,
   });
 
-  // Mock Supabase Auth verification
-  const originalGetUser = supabaseAdmin.auth.getUser?.bind(supabaseAdmin.auth);
-  supabaseAdmin.auth.getUser = (async (token: string) => {
-    if (token && token.startsWith('valid-')) {
-      const uid = token.replace('valid-', '');
-      return {
-        data: {
-          user: {
-            id: uid,
-            email: `${uid}@example.com`,
-            email_confirmed_at: '2026-01-01T00:00:00Z',
-          } as any,
-        },
-        error: null,
-      };
-    }
-    return { data: { user: null }, error: new Error('Invalid token') as any };
-  }) as any;
+  // Mock Supabase Auth verification (CI has no SUPABASE_* env vars)
+  const previousSupabaseAdmin = supabaseAdmin;
+  setSupabaseAdminForTesting({
+    auth: {
+      getUser: async (token: string) => {
+        if (token && token.startsWith('valid-')) {
+          const uid = token.replace('valid-', '');
+          return {
+            data: {
+              user: {
+                id: uid,
+                email: `${uid}@example.com`,
+                email_confirmed_at: '2026-01-01T00:00:00Z',
+              } as any,
+            },
+            error: null,
+          };
+        }
+        return { data: { user: null }, error: new Error('Invalid token') as any };
+      },
+    },
+  });
 
   // Mock server setup
   const app = express();
@@ -1215,6 +1219,7 @@ async function runInvitationSystemTests() {
 
     console.log('\nAll Unified CoWatch Invitation System tests passed successfully!');
   } finally {
+    setSupabaseAdminForTesting(previousSupabaseAdmin);
     server.close();
   }
 }

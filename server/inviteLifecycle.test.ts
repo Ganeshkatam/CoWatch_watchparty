@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import express from 'express';
 import type { Server as HttpServer } from 'node:http';
 import config from './config.ts';
-import { supabaseAdmin } from './utils/supabase.ts';
+import { supabaseAdmin, setSupabaseAdminForTesting } from './utils/supabase.ts';
 
 // This test suite exercises Supabase Bearer token fixtures.
 (config as any).AUTH_ENGINE = 'supabase';
@@ -181,17 +181,21 @@ async function runInviteLifecycleTests() {
     } as any;
   };
 
-  // Mock Supabase Auth verification
-  const originalGetUser = supabaseAdmin.auth.getUser.bind(supabaseAdmin.auth);
-  supabaseAdmin.auth.getUser = (async (token: string) => {
-    if (token && token.startsWith('bearer-')) {
-      const uid = token.replace('bearer-', '');
-      if (mockDb.profiles.has(uid)) {
-        return { data: { user: { id: uid, email: `${uid}@example.com`, email_confirmed_at: '2026-01-01T00:00:00Z' } as any }, error: null };
-      }
-    }
-    return { data: { user: null }, error: new Error('Invalid token') as any };
-  }) as any;
+  // Mock Supabase Auth verification (CI has no SUPABASE_* env vars)
+  const previousSupabaseAdmin = supabaseAdmin;
+  setSupabaseAdminForTesting({
+    auth: {
+      getUser: async (token: string) => {
+        if (token && token.startsWith('bearer-')) {
+          const uid = token.replace('bearer-', '');
+          if (mockDb.profiles.has(uid)) {
+            return { data: { user: { id: uid, email: `${uid}@example.com`, email_confirmed_at: '2026-01-01T00:00:00Z' } as any }, error: null };
+          }
+        }
+        return { data: { user: null }, error: new Error('Invalid token') as any };
+      },
+    },
+  });
 
   // Mock Live Room Registry lookup
   const liveRooms = new Map<string, { currentHostUid: string; isHostUid: (uid: string) => boolean }>();
@@ -638,7 +642,7 @@ async function runInviteLifecycleTests() {
   } finally {
     // Restore stubs and close server
     notificationService.notifyUser = originalNotifyUser;
-    supabaseAdmin.auth.getUser = originalGetUser;
+    setSupabaseAdminForTesting(previousSupabaseAdmin);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }

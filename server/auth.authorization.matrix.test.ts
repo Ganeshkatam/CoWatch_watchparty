@@ -13,7 +13,7 @@
 import express from 'express';
 import type { Server } from 'http';
 import config from './config.ts';
-import { supabaseAdmin } from './utils/supabase.ts';
+import { supabaseAdmin, setSupabaseAdminForTesting } from './utils/supabase.ts';
 import { createNotificationRouter } from './notifications/notificationRouter.ts';
 
 // This test suite exercises Supabase Bearer token fixtures.
@@ -92,26 +92,30 @@ function createMockApp() {
 async function runAuthMatrixTests() {
   console.log('=== NOTIFY-004 Authorization Matrix & IDOR Security Test Suite ===\n');
 
-  // Intercept supabaseAdmin.auth.getUser for local mock tests
-  const originalGetUser = supabaseAdmin.auth.getUser.bind(supabaseAdmin.auth);
-  supabaseAdmin.auth.getUser = (async (token: string) => {
-    if (token && token.startsWith('user-')) {
-      return {
-        data: { user: { id: token, email: `${token}@example.com`, email_confirmed_at: '2026-01-01' } as any },
-        error: null,
-      };
-    }
-    if (token === 'unverified-user') {
-      return {
-        data: { user: { id: 'unverified-user', email: 'unverified@example.com', email_confirmed_at: null } as any },
-        error: null,
-      };
-    }
-    return {
-      data: { user: null },
-      error: new Error('Invalid authentication token') as any,
-    };
-  }) as any;
+  // Intercept supabaseAdmin.auth.getUser for local mock tests (CI has no SUPABASE_* env vars)
+  const previousSupabaseAdmin = supabaseAdmin;
+  setSupabaseAdminForTesting({
+    auth: {
+      getUser: async (token: string) => {
+        if (token && token.startsWith('user-')) {
+          return {
+            data: { user: { id: token, email: `${token}@example.com`, email_confirmed_at: '2026-01-01' } as any },
+            error: null,
+          };
+        }
+        if (token === 'unverified-user') {
+          return {
+            data: { user: { id: 'unverified-user', email: 'unverified@example.com', email_confirmed_at: null } as any },
+            error: null,
+          };
+        }
+        return {
+          data: { user: null },
+          error: new Error('Invalid authentication token') as any,
+        };
+      },
+    },
+  });
 
   const app = createMockApp();
   let server!: Server;
@@ -254,7 +258,7 @@ async function runAuthMatrixTests() {
 
     console.log('\nAll NOTIFY-004 Authorization Matrix tests PASSED successfully!\n');
   } finally {
-    supabaseAdmin.auth.getUser = originalGetUser;
+    setSupabaseAdminForTesting(previousSupabaseAdmin);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }

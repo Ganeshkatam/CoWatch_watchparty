@@ -13,7 +13,7 @@
 import express from 'express';
 import type { Server } from 'http';
 import config from './config.ts';
-import { supabaseAdmin, validateUserToken } from './utils/supabase.ts';
+import { supabaseAdmin, setSupabaseAdminForTesting, validateUserToken } from './utils/supabase.ts';
 
 // This test suite exercises Supabase Bearer token fixtures.
 (config as any).AUTH_ENGINE = 'supabase';
@@ -157,8 +157,8 @@ function createTestApp() {
 async function runGate1Tests() {
   console.log('=== PROD-003 Gate 1: Auth & Session Boundaries Test Suite ===\n');
 
-  // Intercept supabaseAdmin.auth.getUser for deterministic simulation
-  const originalGetUser = supabaseAdmin.auth.getUser.bind(supabaseAdmin.auth);
+  // Intercept supabaseAdmin.auth.getUser for deterministic simulation (CI has no SUPABASE_* env vars)
+  const previousSupabaseAdmin = supabaseAdmin;
 
   const mockUsers: Record<string, any> = {
     'token-valid-verified': {
@@ -178,7 +178,9 @@ async function runGate1Tests() {
     },
   };
 
-  supabaseAdmin.auth.getUser = (async (token: string) => {
+  setSupabaseAdminForTesting({
+    auth: {
+      getUser: async (token: string) => {
     if (token === 'token-expired') {
       return {
         data: { user: null },
@@ -199,7 +201,9 @@ async function runGate1Tests() {
       data: { user: null },
       error: { name: 'AuthApiError', message: 'Invalid JWT signature', status: 401 } as any,
     };
-  }) as any;
+      },
+    },
+  });
 
   const app = createTestApp();
   let server!: Server;
@@ -383,7 +387,7 @@ async function runGate1Tests() {
 
     console.log('\nAll PROD-003 Gate 1 Auth & Session Boundary tests PASSED successfully!\n');
   } finally {
-    supabaseAdmin.auth.getUser = originalGetUser;
+    setSupabaseAdminForTesting(previousSupabaseAdmin);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
