@@ -27,6 +27,11 @@ jobs:
       - run: npm ci
       - name: Audit root dependencies
         run: npm audit --audit-level=high
+      - name: Install and audit standalone web package dependencies
+        working-directory: web
+        run: |
+          npm ci
+          npm audit --audit-level=high
       - name: Audit server package dependencies
         working-directory: server
         run: |

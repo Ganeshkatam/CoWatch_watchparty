@@ -1,0 +1,81 @@
+{
+  "name": "@cowatch/web",
+  "version": "1.2.2",
+  "private": true,
+  "license": "LICENSED",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --project src/tsconfig.json --noEmit",
+    "build": "vite build && npm run typecheck",
+    "preview": "vite preview",
+    "test:state-matrix": "tsx src/utils/operationState.test.ts",
+    "test:action-contract": "tsx src/utils/notificationAction.test.ts",
+    "test:navigation": "tsx src/utils/navigationPolicy.test.ts",
+    "test:update-policy": "tsx src/utils/updatePolicy.test.ts",
+    "test:zero-client-db": "tsx src/utils/zeroClientDatabase.test.ts",
+    "test:frontend-phase5": "tsx src/utils/roomFrontendPhase5.test.ts"
+  },
+  "dependencies": {
+    "@emoji-mart/react": "^1.1.1",
+    "@mantine/core": "^8.3.10",
+    "@mantine/hooks": "^8.3.10",
+    "@mantine/notifications": "^8.3.10",
+    "@supabase/supabase-js": "^2.112.2",
+    "@tabler/icons-react": "^3.35.0",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.0",
+    "can-autoplay": "^3.0.2",
+    "dashjs": "^5.1.0",
+    "dayjs": "^1.11.23",
+    "emoji-mart": "^5.6.0",
+    "eventemitter3": "^4.0.7",
+    "hls.js": "^1.7.4",
+    "mediasoup-client": "^3.18.1",
+    "react": "^18.3.1",
+    "react-countup": "^6.5.3",
+    "react-dom": "^18.3.1",
+    "react-linkify": "^1.0.0-alpha",
+    "react-qr-code": "^2.2.0",
+    "react-router-dom": "^5.3.4",
+    "react-secure-link": "^3.2.0",
+    "react-transition-group": "^4.4.5",
+    "recharts": "^3.11.3",
+    "socket.io-client": "^4.8.1",
+    "webtorrent": "^2.8.5"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.1",
+    "@types/react": "^18.3.27",
+    "@types/react-dom": "^18.3.7",
+    "@types/react-linkify": "^1.0.4",
+    "@types/react-router-dom": "^5.3.3",
+    "@types/react-transition-group": "^4.4.12",
+    "@types/webtorrent": "^0.110.1",
+    "@types/youtube": "^0.1.2",
+    "tsx": "^4.23.11",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "overrides": {
+    "ip": "npm:@bybrave/ip2@^3.0.0",
+    "js-yaml": "^4.3.2",
+    "linkify-it": "^5.0.2",
+    "uuid": "^11.1.1"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}

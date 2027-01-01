@@ -2,19 +2,18 @@
 FROM node:24.20.0-alpine AS deps
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Stage 2: Compile backend TypeScript to JavaScript
 FROM node:24.20.0-alpine AS build
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --ignore-scripts
 
-COPY web/global.d.ts ./global.d.ts
 COPY server ./server
-RUN npx tsc --project server/tsconfig.json --noEmit false --outDir dist --rewriteRelativeImportExtensions \
+RUN npx tsc --project server/tsconfig.build.json --outDir dist/server \
   && find dist -name "*.test.js" -delete \
   && rm -f dist/server/concurrency_test.js
 
@@ -27,10 +26,10 @@ ENV NODE_ENV=production \
     PORT=8080
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json ./
+COPY server/package.json ./
 COPY --from=build /app/dist/server ./dist/server
-COPY server/words ./server/words
-COPY server/prod-ca-2021.crt ./server/prod-ca-2021.crt
+COPY server/words ./words
+COPY server/prod-ca-2021.crt ./prod-ca-2021.crt
 
 USER node
 

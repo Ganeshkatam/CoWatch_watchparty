@@ -16,6 +16,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert";
 import ts from "typescript";
 import { supabase } from "./supabaseClient";
@@ -289,7 +290,7 @@ function scanDirectory(dir: string, violations: Violation[]): void {
 }
 
 export function runZeroClientDatabaseAudit(): { passed: boolean; violations: Violation[] } {
-  const srcDir = path.resolve(process.cwd(), "web/src");
+  const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const violations: Violation[] = [];
   scanDirectory(srcDir, violations);
   return { passed: violations.length === 0, violations };

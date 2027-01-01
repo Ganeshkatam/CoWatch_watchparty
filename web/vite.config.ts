@@ -7,12 +7,11 @@ import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(configDir, "..");
-const rootEnvPath = path.join(repoRoot, ".env");
+const localEnvPath = path.join(configDir, ".env");
 
-if (fs.existsSync(rootEnvPath)) {
+if (fs.existsSync(localEnvPath)) {
   try {
-    loadEnvFile(rootEnvPath);
+    loadEnvFile(localEnvPath);
   } catch (e) {
     // ignore
   }
@@ -45,7 +44,7 @@ const buildId = generateBuildId(commitSha);
 
 let appVersion = "1.2.2";
 try {
-  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf-8"));
+  const pkg = JSON.parse(fs.readFileSync(path.join(configDir, "package.json"), "utf-8"));
   if (pkg.version) {
     appVersion = pkg.version;
   }
@@ -89,13 +88,13 @@ function versionManifestPlugin(): Plugin {
 
 export default defineConfig({
   root: configDir,
-  envDir: repoRoot,
+  envDir: configDir,
   define: {
     __APP_BUILD_INFO__: JSON.stringify(buildInfo),
   },
   plugins: [versionManifestPlugin()],
   build: {
-    outDir: path.join(repoRoot, "build"),
+    outDir: path.join(configDir, "build"),
     emptyOutDir: true,
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
