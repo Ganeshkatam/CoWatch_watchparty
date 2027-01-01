@@ -254,11 +254,17 @@ test("Form components expose error roles and aria-invalid state", () => {
   assert.match(pwdHtml, /type="password"/);
   assert.match(pwdHtml, /Show password/);
 
-  const selHtml = renderToStaticMarkup(
+  const selPlaceholderHtml = renderToStaticMarkup(
     React.createElement(Select, { placeholder: "Pick", options: [{ value: "a", label: "Alpha" }] }),
   );
-  assert.match(selHtml, /Pick/);
-  assert.match(selHtml, /Alpha/);
+  assert.match(selPlaceholderHtml, /role="combobox"/);
+  assert.match(selPlaceholderHtml, /aria-expanded="false"/);
+  assert.match(selPlaceholderHtml, /Pick/);
+
+  const selValueHtml = renderToStaticMarkup(
+    React.createElement(Select, { value: "a", options: [{ value: "a", label: "Alpha" }] }),
+  );
+  assert.match(selValueHtml, /Alpha/);
 
   const multiHtml = renderToStaticMarkup(
     React.createElement(MultiSelect, {

@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Search } from "lucide-react";
 import { useOverlayAnimation } from "../../theme/motion";
 
 /* ── Button ──────────────────────────────────────────────────────────────── */
@@ -326,19 +327,14 @@ export const Pagination: React.FC<PaginationProps> = ({
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
         {onPageSizeChange && (
-          <select
-            className="cw-select"
-            style={{ width: "auto", height: 30, fontSize: "var(--text-sm)" }}
-            aria-label="Rows per page"
-            value={pageSize}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-          >
-            {pageSizeOptions.map((n) => (
-              <option key={n} value={n}>
-                {n} / page
-              </option>
-            ))}
-          </select>
+          <CustomDropdown
+            size="sm"
+            fullWidth={false}
+            ariaLabel="Rows per page"
+            value={String(pageSize)}
+            options={pageSizeOptions.map((n) => ({ value: String(n), label: `${n} / page` }))}
+            onChange={(val) => onPageSizeChange(Number(val))}
+          />
         )}
         <Button
           size="sm"
@@ -432,6 +428,365 @@ export const CopyButton: React.FC<{ value: string; label?: string; size?: Contro
     >
       {copied ? <Check size={13} /> : <Copy size={13} />}
     </IconButton>
+  );
+};
+
+/* ── CustomDropdown (Accessible, Portaled, GSAP-Animated Select) ─────────── */
+export interface CustomDropdownOption {
+  value: string;
+  label: string;
+  description?: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+}
+
+export interface CustomDropdownProps {
+  options: CustomDropdownOption[];
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  invalid?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  size?: "sm" | "md";
+  fullWidth?: boolean;
+  id?: string;
+  name?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  className?: string;
+  style?: React.CSSProperties;
+  minMenuWidth?: number;
+  maxMenuHeight?: number;
+}
+
+export const CustomDropdown: React.FC<CustomDropdownProps> = ({
+  options,
+  value,
+  defaultValue = "",
+  onChange,
+  placeholder = "Select...",
+  disabled = false,
+  invalid = false,
+  searchable = false,
+  searchPlaceholder = "Filter options...",
+  size = "md",
+  fullWidth = true,
+  id,
+  name,
+  ariaLabel,
+  ariaLabelledBy,
+  className = "",
+  style,
+  minMenuWidth,
+  maxMenuHeight = 264,
+}) => {
+  const autoId = useId();
+  const triggerId = id || `${autoId}-trigger`;
+  const listboxId = `${autoId}-listbox`;
+
+  const isControlled = value !== undefined;
+  const [internalValue, setInternalValue] = useState<string>(defaultValue);
+  const currentValue = isControlled ? value : internalValue;
+
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [coords, setCoords] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useOverlayAnimation(menuRef, open, "popover");
+
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!searchable || !q) return options;
+    return options.filter(
+      (opt) =>
+        opt.label.toLowerCase().includes(q) ||
+        (opt.description ? opt.description.toLowerCase().includes(q) : false),
+    );
+  }, [options, query, searchable]);
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === currentValue) ?? null,
+    [options, currentValue],
+  );
+
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    const gap = 6;
+    const viewportPad = 10;
+    const spaceBelow = window.innerHeight - rect.bottom - gap - viewportPad;
+    const spaceAbove = rect.top - gap - viewportPad;
+    const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const menuWidth = Math.max(rect.width, minMenuWidth ?? 160);
+    const clampedLeft = Math.min(
+      Math.max(viewportPad, rect.left),
+      Math.max(viewportPad, window.innerWidth - menuWidth - viewportPad),
+    );
+    const availableHeight = Math.max(120, Math.min(maxMenuHeight, openUpward ? spaceAbove : spaceBelow));
+
+    if (openUpward) {
+      setCoords({
+        bottom: window.innerHeight - rect.top + gap,
+        left: clampedLeft,
+        width: menuWidth,
+        maxHeight: availableHeight,
+      });
+    } else {
+      setCoords({
+        top: rect.bottom + gap,
+        left: clampedLeft,
+        width: menuWidth,
+        maxHeight: availableHeight,
+      });
+    }
+  }, [maxMenuHeight, minMenuWidth]);
+
+  const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+  useIsoLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition, filteredOptions.length]);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setCoords(null);
+      return;
+    }
+    const idx = filteredOptions.findIndex((opt) => opt.value === currentValue && !opt.disabled);
+    const firstEnabled = filteredOptions.findIndex((opt) => !opt.disabled);
+    setActiveIndex(idx >= 0 ? idx : firstEnabled);
+
+    if (searchable) {
+      window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onResize = () => updatePosition();
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      updatePosition();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, currentValue, filteredOptions, searchable, updatePosition]);
+
+  const moveActive = (delta: 1 | -1) => {
+    if (filteredOptions.length === 0) return;
+    let next = activeIndex;
+    for (let step = 0; step < filteredOptions.length; step++) {
+      next = (next + delta + filteredOptions.length) % filteredOptions.length;
+      if (!filteredOptions[next]?.disabled) {
+        setActiveIndex(next);
+        return;
+      }
+    }
+  };
+
+  const commitValue = (opt: CustomDropdownOption) => {
+    if (opt.disabled) return;
+    if (!isControlled) setInternalValue(opt.value);
+    onChange?.(opt.value);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      else moveActive(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      else moveActive(-1);
+    } else if (e.key === "Home" && open) {
+      e.preventDefault();
+      const first = filteredOptions.findIndex((opt) => !opt.disabled);
+      if (first >= 0) setActiveIndex(first);
+    } else if (e.key === "End" && open) {
+      e.preventDefault();
+      for (let i = filteredOptions.length - 1; i >= 0; i--) {
+        if (!filteredOptions[i]?.disabled) {
+          setActiveIndex(i);
+          break;
+        }
+      }
+    } else if (e.key === "Enter" || (!searchable && e.key === " ")) {
+      if (!open) {
+        e.preventDefault();
+        setOpen(true);
+      } else if (activeIndex >= 0 && filteredOptions[activeIndex]) {
+        e.preventDefault();
+        commitValue(filteredOptions[activeIndex]);
+      }
+    } else if (e.key === "Tab" && open) {
+      setOpen(false);
+    }
+  };
+
+  const activeOptId = open && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined;
+
+  return (
+    <>
+      {name && <input type="hidden" name={name} value={currentValue} />}
+      <button
+        ref={triggerRef}
+        id={triggerId}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={activeOptId}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
+        className={`cw-dropdown-trigger${size === "sm" ? " is-sm" : ""}${fullWidth ? " is-full" : ""}${open ? " is-open" : ""}${className ? ` ${className}` : ""}`}
+        style={style}
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev);
+        }}
+        onKeyDown={handleKeyDown}
+      >
+        <span className={`cw-dropdown-value${selectedOption ? "" : " is-placeholder"}`}>
+          {selectedOption?.icon && (
+            <span className="cw-dropdown-opt-icon" aria-hidden="true">
+              {selectedOption.icon}
+            </span>
+          )}
+          <span className="cw-dropdown-value-text">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          size={size === "sm" ? 14 : 15}
+          aria-hidden="true"
+          className={`cw-dropdown-chevron${open ? " is-open" : ""}`}
+        />
+      </button>
+
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="cw-dropdown-menu"
+            style={{
+              top: coords.top,
+              bottom: coords.bottom,
+              left: coords.left,
+              width: coords.width,
+            }}
+            onKeyDown={handleKeyDown}
+          >
+            {searchable && (
+              <div className="cw-dropdown-search">
+                <Search size={13} aria-hidden="true" style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="cw-dropdown-search-input"
+                  value={query}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                />
+              </div>
+            )}
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label={ariaLabel}
+              className="cw-dropdown-list"
+              style={{ maxHeight: coords.maxHeight }}
+            >
+              {filteredOptions.length === 0 ? (
+                <li className="cw-dropdown-empty">No matching options</li>
+              ) : (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = opt.value === currentValue;
+                  const isActive = idx === activeIndex;
+                  return (
+                    <li
+                      key={`${opt.value}-${idx}`}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-disabled={opt.disabled || undefined}
+                      className={`cw-dropdown-option${isSelected ? " is-selected" : ""}${isActive ? " is-active" : ""}${opt.disabled ? " is-disabled" : ""}`}
+                      onMouseEnter={() => {
+                        if (!opt.disabled) setActiveIndex(idx);
+                      }}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        commitValue(opt);
+                      }}
+                    >
+                      <span className="cw-dropdown-option-main">
+                        {opt.icon && (
+                          <span className="cw-dropdown-opt-icon" aria-hidden="true">
+                            {opt.icon}
+                          </span>
+                        )}
+                        <span className="cw-dropdown-option-copy">
+                          <span className="cw-dropdown-option-label">{opt.label}</span>
+                          {opt.description && (
+                            <span className="cw-dropdown-option-desc">{opt.description}</span>
+                          )}
+                        </span>
+                      </span>
+                      {isSelected && <Check size={14} className="cw-dropdown-check" aria-hidden="true" />}
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 };
 

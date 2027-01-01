@@ -1,6 +1,6 @@
 import React, { useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { IconButton } from "../ui/controls";
+import { CustomDropdown, IconButton } from "../ui/controls";
 
 /* ── FormField / FormError / FormActions ─────────────────────────────────── */
 export interface FormFieldProps {
@@ -144,35 +144,80 @@ export const Textarea: React.FC<TextareaProps> = ({ invalid, className = "", ...
 export interface SelectOption {
   value: string;
   label: string;
+  description?: string;
+  icon?: React.ReactNode;
   disabled?: boolean;
 }
 
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectProps {
+  id?: string;
+  name?: string;
+  value?: string;
+  defaultValue?: string;
   options: SelectOption[];
   placeholder?: string;
   invalid?: boolean;
+  disabled?: boolean;
+  searchable?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-invalid"?: boolean | "true" | "false";
+  onChange?: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+  onValueChange?: (value: string) => void;
 }
 
 export const Select: React.FC<SelectProps> = ({
+  id,
+  name,
+  value,
+  defaultValue,
   options,
   placeholder,
   invalid,
+  disabled,
+  searchable,
   className = "",
-  ...rest
-}) => (
-  <select
-    {...rest}
-    aria-invalid={invalid || rest["aria-invalid"] || undefined}
-    className={`cw-select${className ? ` ${className}` : ""}`}
-  >
-    {placeholder !== undefined && <option value="">{placeholder}</option>}
-    {options.map((opt) => (
-      <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-        {opt.label}
-      </option>
-    ))}
-  </select>
-);
+  style,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-invalid": ariaInvalid,
+  onChange,
+  onValueChange,
+}) => {
+  const combinedOptions =
+    placeholder !== undefined
+      ? [{ value: "", label: placeholder }, ...options]
+      : options;
+
+  return (
+    <CustomDropdown
+      id={id}
+      name={name}
+      value={value}
+      defaultValue={defaultValue}
+      options={combinedOptions}
+      placeholder={placeholder}
+      invalid={Boolean(invalid || (ariaInvalid && ariaInvalid !== "false"))}
+      disabled={disabled}
+      searchable={searchable}
+      className={className}
+      style={style}
+      ariaLabel={ariaLabel}
+      ariaLabelledBy={ariaLabelledBy}
+      onChange={(nextValue) => {
+        onValueChange?.(nextValue);
+        if (onChange) {
+          onChange({
+            target: { value: nextValue, name: name ?? "", id: id ?? "" },
+            currentTarget: { value: nextValue, name: name ?? "", id: id ?? "" },
+          } as React.ChangeEvent<HTMLSelectElement>);
+        }
+      }}
+    />
+  );
+};
 
 export interface MultiSelectProps {
   options: SelectOption[];

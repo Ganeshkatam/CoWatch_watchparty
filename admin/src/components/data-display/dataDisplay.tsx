@@ -1,7 +1,7 @@
 import React from "react";
 import { Inbox, Minus, Search, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useCountUp } from "../../theme/motion";
-import { Button, IconButton } from "../ui/controls";
+import { Button, CustomDropdown, IconButton } from "../ui/controls";
 import { Skeleton } from "../feedback/feedback";
 
 /* ── StatusBadge ─────────────────────────────────────────────────────────── */
@@ -106,20 +106,16 @@ export interface FilterDropdownProps {
 }
 
 export const FilterDropdown: React.FC<FilterDropdownProps> = ({ label, value, options, onChange }) => (
-  <select
-    className="cw-select"
-    style={{ width: "auto", minWidth: 136 }}
-    aria-label={label}
+  <CustomDropdown
+    fullWidth={false}
+    ariaLabel={label}
     value={value}
-    onChange={(e) => onChange(e.target.value)}
-  >
-    <option value="">All {label}</option>
-    {options.map((opt) => (
-      <option key={opt.value} value={opt.value}>
-        {opt.label}
-      </option>
-    ))}
-  </select>
+    placeholder={`All ${label}`}
+    minMenuWidth={168}
+    style={{ minWidth: 136 }}
+    options={[{ value: "", label: `All ${label}` }, ...options]}
+    onChange={onChange}
+  />
 );
 
 export const TableToolbar: React.FC<{
