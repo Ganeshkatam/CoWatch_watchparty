@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -24,13 +25,37 @@ const REPORT_STATUS_OPTIONS = [
   { value: "dismissed", label: "dismissed" },
 ];
 
+const VALID_MOD_TABS = new Set(["reports", "feedback", "bans"]);
+
+const parsePositivePage = (raw: string | null): number => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+};
+
 export const ModerationPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("moderation:write");
   const { push } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<"reports" | "feedback" | "bans">("reports");
+  const rawTab = searchParams.get("tab") || "reports";
+  const tab = (VALID_MOD_TABS.has(rawTab) ? rawTab : "reports") as "reports" | "feedback" | "bans";
+  const activePage = parsePositivePage(searchParams.get("page"));
+
+  const setTab = (next: "reports" | "feedback" | "bans") => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", next);
+    params.set("page", "1");
+    setSearchParams(params);
+  };
+  const setPageParam = (nextPage: number) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tab);
+    params.set("page", String(Math.max(1, nextPage)));
+    setSearchParams(params, { replace: true });
+  };
+
   const [reports, setReports] = useState<AbuseReportRow[]>([]);
   const [reportPage, setReportPage] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [feedbackItems, setFeedbackItems] = useState<FeedbackRow[]>([]);
@@ -75,15 +100,15 @@ export const ModerationPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      if (tab === "reports") await loadReports(reportPage.page);
-      else if (tab === "feedback") await loadFeedback(feedbackPage.page);
-      else await loadBans(banPage.page);
+      if (tab === "reports") await loadReports(activePage);
+      else if (tab === "feedback") await loadFeedback(activePage);
+      else await loadBans(activePage);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load moderation data");
     } finally {
       setLoading(false);
     }
-  }, [tab, loadReports, loadFeedback, loadBans, reportPage.page, feedbackPage.page, banPage.page]);
+  }, [tab, activePage, loadReports, loadFeedback, loadBans]);
 
   useEffect(() => {
     void refresh();
@@ -306,7 +331,7 @@ export const ModerationPage: React.FC = () => {
                 page={reportPage.page}
                 pageSize={reportPage.limit}
                 total={reportPage.total}
-                onPageChange={(p) => void loadReports(p)}
+                onPageChange={setPageParam}
               />
             }
           />
@@ -325,7 +350,7 @@ export const ModerationPage: React.FC = () => {
                 page={feedbackPage.page}
                 pageSize={feedbackPage.limit}
                 total={feedbackPage.total}
-                onPageChange={(p) => void loadFeedback(p)}
+                onPageChange={setPageParam}
               />
             }
           />
@@ -344,7 +369,7 @@ export const ModerationPage: React.FC = () => {
                 page={banPage.page}
                 pageSize={banPage.limit}
                 total={banPage.total}
-                onPageChange={(p) => void loadBans(p)}
+                onPageChange={setPageParam}
               />
             }
           />

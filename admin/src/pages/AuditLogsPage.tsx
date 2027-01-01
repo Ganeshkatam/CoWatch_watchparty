@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { RefreshCw, ScrollText } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useStaggerChildren } from "../theme/motion";
@@ -10,11 +11,32 @@ import { TextInput } from "../components/forms";
 import { JsonDiffViewer } from "../components/operational";
 import type { AuditLogRow, PaginatedResponse } from "../types";
 
+const parseAuditPage = (raw: string | null): number => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+};
+
 export const AuditLogsPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const actionFilter = searchParams.get("action") || "";
+  const targetTypeFilter = searchParams.get("targetType") || "";
+  const activePage = parseAuditPage(searchParams.get("page"));
+
+  const updateFilter = (key: "action" | "targetType", value: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    params.set("page", "1");
+    setSearchParams(params, { replace: true });
+  };
+  const setPageParam = (nextPage: number) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("page", String(Math.max(1, nextPage)));
+    setSearchParams(params, { replace: true });
+  };
+
   const [items, setItems] = useState<AuditLogRow[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 30, total: 0, totalPages: 1 });
-  const [actionFilter, setActionFilter] = useState("");
-  const [targetTypeFilter, setTargetTypeFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<AuditLogRow | null>(null);
@@ -40,8 +62,8 @@ export const AuditLogsPage: React.FC = () => {
   }, [actionFilter, targetTypeFilter]);
 
   useEffect(() => {
-    void load(1);
-  }, [load]);
+    void load(activePage);
+  }, [load, activePage]);
 
   const hasFilters = Boolean(actionFilter.trim() || targetTypeFilter.trim());
 
@@ -123,22 +145,21 @@ export const AuditLogsPage: React.FC = () => {
                     aria-label="Filter by exact action"
                     placeholder="Exact action (e.g. room.ended)"
                     value={actionFilter}
-                    onChange={(e) => setActionFilter(e.target.value)}
+                    onChange={(e) => updateFilter("action", e.target.value)}
                     style={{ maxWidth: 260 }}
                   />
                   <TextInput
                     aria-label="Filter by target type"
                     placeholder="Target type (e.g. user, room)"
                     value={targetTypeFilter}
-                    onChange={(e) => setTargetTypeFilter(e.target.value)}
+                    onChange={(e) => updateFilter("targetType", e.target.value)}
                     style={{ maxWidth: 220 }}
                   />
                 </>
               }
               hasActiveFilters={hasFilters}
               onClearFilters={() => {
-                setActionFilter("");
-                setTargetTypeFilter("");
+                setSearchParams({ page: "1" }, { replace: true });
               }}
             />
           }
@@ -148,7 +169,7 @@ export const AuditLogsPage: React.FC = () => {
               page={pagination.page}
               pageSize={pagination.limit}
               total={pagination.total}
-              onPageChange={(p) => void load(p)}
+              onPageChange={setPageParam}
             />
           }
         />

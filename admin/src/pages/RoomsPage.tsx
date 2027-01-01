@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Calendar,
   CheckCircle2,
@@ -94,36 +95,78 @@ function isRoomPrivate(r: AdminRoomRow): boolean {
   return r.access_policy === "passcode" || r.participants_locked;
 }
 
+const VALID_ROOM_STATUSES = new Set(["active", "inactive", "scheduled", "ended", "expired"]);
+const VALID_ROOM_POLICIES = new Set(["open", "passcode"]);
+const VALID_ROOM_VIEWS = new Set<"list" | "grid">(["list", "grid"]);
+const VALID_ROOM_TABS = new Set<"participants" | "settings" | "activity">(["participants", "settings", "activity"]);
+
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
 export const RoomsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canModerate = hasPermission("rooms:moderate");
   const canReadOverview = hasPermission("overview:read");
+  const navigate = useNavigate();
+  const { roomId } = useParams<{ roomId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const kpiRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLElement>(null);
 
+  const search = searchParams.get("q") ?? "";
+  const rawStatus = searchParams.get("status") ?? "";
+  const statusFilter = VALID_ROOM_STATUSES.has(rawStatus) ? rawStatus : "";
+  const rawPolicy = searchParams.get("policy") ?? "";
+  const policyFilter = VALID_ROOM_POLICIES.has(rawPolicy) ? rawPolicy : "";
+  const rawView = searchParams.get("view");
+  const viewMode: "list" | "grid" =
+    rawView && VALID_ROOM_VIEWS.has(rawView as "list" | "grid") ? (rawView as "list" | "grid") : "list";
+  const activePage = parsePositivePage(searchParams.get("page"));
+  const rawTab = searchParams.get("tab");
+  const detailTab: "participants" | "settings" | "activity" =
+    rawTab && VALID_ROOM_TABS.has(rawTab as "participants" | "settings" | "activity")
+      ? (rawTab as "participants" | "settings" | "activity")
+      : "participants";
+
+  const updateParams = useCallback(
+    (mutate: (next: URLSearchParams) => void, replace = true) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          mutate(next);
+          return next;
+        },
+        { replace },
+      );
+    },
+    [setSearchParams],
+  );
+
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [items, setItems] = useState<AdminRoomRow[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [policyFilter, setPolicyFilter] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [pagination, setPagination] = useState({ page: activePage, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AdminRoomRow | null>(null);
   const [detail, setDetail] = useState<RoomDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<"participants" | "settings" | "activity">("participants");
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const [confirmAction, setConfirmAction] = useState<"end" | "chat" | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useStaggerChildren(kpiRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: overview?.generatedAt });
-  useOverlayAnimation(detailRef, Boolean(selected), "drawer");
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  const load = useCallback(async (page = 1) => {
+  const isDrawerOpen = Boolean(roomId || selected);
+  useStaggerChildren(kpiRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: overview?.generatedAt });
+  useOverlayAnimation(detailRef, isDrawerOpen, "drawer");
+
+  const load = useCallback(async (page: number) => {
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ page: String(page), limit: "20" });
@@ -145,23 +188,78 @@ export const RoomsPage: React.FC = () => {
   }, [statusFilter, search, canReadOverview]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => void load(1), 220);
+    const id = window.setTimeout(() => void load(activePage), 220);
     return () => window.clearTimeout(id);
-  }, [load]);
+  }, [load, activePage]);
 
-  const loadDetail = useCallback(async (r: AdminRoomRow) => {
-    setSelected(r);
-    setDetailTab("participants");
+  const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
+    setDetailError(null);
     try {
-      const res = await adminFetch<RoomDetailPayload>(`/api/admin/rooms/${r.roomId}`);
+      const res = await adminFetch<RoomDetailPayload>(`/api/admin/rooms/${encodeURIComponent(id)}`);
       setDetail(res);
-    } catch {
+      setSelected(res.room);
+    } catch (err) {
       setDetail(null);
+      setDetailError(err instanceof Error ? err.message : "Failed to load room details");
     } finally {
       setDetailLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!roomId) {
+      setSelected(null);
+      setDetail(null);
+      setDetailError(null);
+      setDetailLoading(false);
+      return;
+    }
+    const match = itemsRef.current.find((item) => item.roomId === roomId);
+    setSelected(match ?? null);
+    setDetail(null);
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    adminFetch<RoomDetailPayload>(`/api/admin/rooms/${encodeURIComponent(roomId)}`)
+      .then((res) => {
+        if (cancelled) return;
+        setDetail(res);
+        setSelected(res.room);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDetail(null);
+        setDetailError(err instanceof Error ? err.message : "Failed to load room details");
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId]);
+
+  const openRoom = useCallback(
+    (r: AdminRoomRow) => {
+      setSelected(r);
+      const next = new URLSearchParams(searchParams);
+      if (r.roomId !== roomId) next.delete("tab");
+      const qs = next.toString();
+      navigate(`/rooms/${encodeURIComponent(r.roomId)}${qs ? `?${qs}` : ""}`);
+    },
+    [navigate, searchParams, roomId],
+  );
+
+  const closeRoom = useCallback(() => {
+    setSelected(null);
+    setDetail(null);
+    setDetailError(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete("tab");
+    const qs = next.toString();
+    navigate(`/rooms${qs ? `?${qs}` : ""}`);
+  }, [navigate, searchParams]);
 
   const visibleItems = useMemo(() => {
     if (!policyFilter) return items;
@@ -179,8 +277,8 @@ export const RoomsPage: React.FC = () => {
         });
         toast.push(`Ended room "${selected.roomTitle || selected.roomId}".`, "success");
         setConfirmAction(null);
-        await load(pagination.page);
-        void loadDetail({ ...selected, status: selected.isPermanent ? "inactive" : "ended", liveInMemory: false, liveParticipants: 0 });
+        await load(activePage);
+        void fetchDetail(selected.roomId);
       } else {
         const nextDisabled = !selected.isChatDisabled;
         await adminFetch(`/api/admin/rooms/${selected.roomId}/chat`, {
@@ -189,8 +287,8 @@ export const RoomsPage: React.FC = () => {
         });
         toast.push(`${nextDisabled ? "Disabled" : "Enabled"} chat for "${selected.roomTitle || selected.roomId}".`, "success");
         setConfirmAction(null);
-        await load(pagination.page);
-        void loadDetail({ ...selected, isChatDisabled: nextDisabled });
+        await load(activePage);
+        void fetchDetail(selected.roomId);
       }
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Room action failed", "danger");
@@ -212,7 +310,7 @@ export const RoomsPage: React.FC = () => {
           <p className="cw-dash-subtitle">Monitor and manage active, scheduled, and past watch rooms.</p>
         </div>
         <div className="cw-dash-header-right">
-          <Button size="sm" leftIcon={<RefreshCw size={14} />} loading={loading} onClick={() => void load(pagination.page)}>
+          <Button size="sm" leftIcon={<RefreshCw size={14} />} loading={loading} onClick={() => void load(activePage)}>
             Refresh
           </Button>
         </div>
@@ -230,14 +328,26 @@ export const RoomsPage: React.FC = () => {
       <div className="cw-users-toolbar">
         <SearchInput
           value={search}
-          onChange={setSearch}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("q", val);
+              else next.delete("q");
+              next.delete("page");
+            }, true)
+          }
           placeholder="Search rooms by title, UUID, or joining ID..."
           ariaLabel="Search rooms"
         />
         <FilterDropdown
           label="Status"
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("status", val);
+              else next.delete("status");
+              next.delete("page");
+            }, false)
+          }
           options={[
             { value: "active", label: "Active" },
             { value: "inactive", label: "Inactive" },
@@ -249,7 +359,13 @@ export const RoomsPage: React.FC = () => {
         <FilterDropdown
           label="Policy"
           value={policyFilter}
-          onChange={setPolicyFilter}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("policy", val);
+              else next.delete("policy");
+              next.delete("page");
+            }, false)
+          }
           options={[
             { value: "open", label: "Open" },
             { value: "passcode", label: "Passcode" },
@@ -259,7 +375,12 @@ export const RoomsPage: React.FC = () => {
           <SegmentedControl<"list" | "grid">
             ariaLabel="View mode"
             value={viewMode}
-            onChange={setViewMode}
+            onChange={(val) =>
+              updateParams((next) => {
+                if (val === "list") next.delete("view");
+                else next.set("view", val);
+              }, true)
+            }
             options={[
               { value: "list", label: "List", icon: <List size={14} /> },
               { value: "grid", label: "Cards", icon: <LayoutGrid size={14} /> },
@@ -268,10 +389,10 @@ export const RoomsPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+      {error && <ErrorState message={error} onRetry={() => void load(activePage)} />}
 
       {/* Split Pane: Table/Grid + Right Detail Panel */}
-      <div className={`cw-users-layout${selected ? "" : " no-detail"}`}>
+      <div className={`cw-users-layout${isDrawerOpen ? "" : " no-detail"}`}>
         <div className="cw-table-wrap">
           {loading ? (
             <div style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
@@ -285,7 +406,17 @@ export const RoomsPage: React.FC = () => {
               description="Adjust your search query or filters to see watch rooms."
               action={
                 (search || statusFilter || policyFilter) ? (
-                  <Button size="sm" onClick={() => { setSearch(""); setStatusFilter(""); setPolicyFilter(""); }}>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      updateParams((next) => {
+                        next.delete("q");
+                        next.delete("status");
+                        next.delete("policy");
+                        next.delete("page");
+                      }, false)
+                    }
+                  >
                     Clear filters
                   </Button>
                 ) : undefined
@@ -307,14 +438,14 @@ export const RoomsPage: React.FC = () => {
                 </thead>
                 <tbody>
                   {visibleItems.map((r) => {
-                    const isSel = selected?.roomId === r.roomId;
+                    const isSel = (roomId ?? selected?.roomId) === r.roomId;
                     const locked = isRoomPrivate(r);
                     return (
                       <tr
                         key={r.roomId}
                         className={isSel ? "is-selected" : undefined}
                         style={{ cursor: "pointer" }}
-                        onClick={() => void loadDetail(r)}
+                        onClick={() => openRoom(r)}
                       >
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -370,7 +501,7 @@ export const RoomsPage: React.FC = () => {
                             label={`Inspect ${r.roomTitle || r.roomId}`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              void loadDetail(r);
+                              openRoom(r);
                             }}
                           >
                             <MoreHorizontal size={15} />
@@ -390,8 +521,8 @@ export const RoomsPage: React.FC = () => {
                   <button
                     key={r.roomId}
                     type="button"
-                    className={`cw-users-card-item${selected?.roomId === r.roomId ? " is-selected" : ""}`}
-                    onClick={() => void loadDetail(r)}
+                    className={`cw-users-card-item${(roomId ?? selected?.roomId) === r.roomId ? " is-selected" : ""}`}
+                    onClick={() => openRoom(r)}
                   >
                     <div className="cw-room-card-banner">
                       <img src="/brand/cowatch-admin-mark.webp" alt="" />
@@ -423,25 +554,47 @@ export const RoomsPage: React.FC = () => {
           )}
 
           <Pagination
-            page={pagination.page}
+            page={activePage}
             pageSize={pagination.limit}
             total={pagination.total}
-            onPageChange={(p) => void load(p)}
+            onPageChange={(p) =>
+              updateParams((next) => {
+                if (p <= 1) next.delete("page");
+                else next.set("page", String(p));
+              }, false)
+            }
           />
         </div>
 
         {/* Right Docked Detail Panel */}
-        {selected && (
+        {isDrawerOpen && (
           <aside ref={detailRef} className="cw-users-detail" aria-label="Room details">
-            <div className="cw-room-banner">
-              <div className="cw-room-banner-top">
-                <StatusBadge value={selected.status} label={roomStatusLabel(selected.status)} />
-                <IconButton size="sm" label="Close room details" onClick={() => { setSelected(null); setDetail(null); }}>
-                  <X size={16} />
-                </IconButton>
+            {!selected && detailLoading ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <Skeleton height={80} />
+                <Skeleton height={22} />
+                <Skeleton height={22} />
               </div>
-              <img src="/brand/cowatch-admin-mark.webp" alt="" />
-            </div>
+            ) : !selected && detailError ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <IconButton size="sm" label="Close room details" onClick={closeRoom}>
+                    <X size={16} />
+                  </IconButton>
+                </div>
+                <ErrorState message={detailError} onRetry={roomId ? () => void fetchDetail(roomId) : undefined} />
+              </div>
+            ) : selected ? (
+              <>
+                <div className="cw-room-banner">
+                  <div className="cw-room-banner-top">
+                    <StatusBadge value={selected.status} label={roomStatusLabel(selected.status)} />
+                    <IconButton size="sm" label="Close room details" onClick={closeRoom}>
+                      <X size={16} />
+                    </IconButton>
+                  </div>
+                  <img src="/brand/cowatch-admin-mark.webp" alt="" />
+                </div>
 
             <div>
               <div className="cw-room-title-line" style={{ width: "100%" }}>
@@ -490,7 +643,12 @@ export const RoomsPage: React.FC = () => {
             <Tabs
               ariaLabel="Room detail tabs"
               value={detailTab}
-              onChange={setDetailTab}
+              onChange={(tab) =>
+                updateParams((next) => {
+                  if (tab === "participants") next.delete("tab");
+                  else next.set("tab", tab);
+                }, false)
+              }
               options={[
                 { value: "participants", label: "Participants", count: liveParticipants.length || detail?.admissions.length },
                 { value: "settings", label: "Settings" },
@@ -504,6 +662,8 @@ export const RoomsPage: React.FC = () => {
                 <Skeleton height={22} />
                 <Skeleton height={22} />
               </div>
+            ) : detailError ? (
+              <ErrorState message={detailError} onRetry={() => void fetchDetail(selected.roomId)} />
             ) : detailTab === "participants" ? (
               <div>
                 {liveParticipants.length > 0 ? (
@@ -635,6 +795,8 @@ export const RoomsPage: React.FC = () => {
                 )}
               </div>
             )}
+              </>
+            ) : null}
           </aside>
         )}
       </div>

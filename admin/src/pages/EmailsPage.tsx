@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Mail, RefreshCw } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -18,14 +19,47 @@ const OUTBOX_STATUS_OPTIONS = [
   { value: "FAILED", label: "FAILED" },
 ];
 
+const VALID_EMAIL_TABS = new Set(["outbox", "suppressions"]);
+const VALID_OUTBOX_STATUSES = new Set(["", "PENDING", "RETRY", "PROCESSING", "SENT", "FAILED"]);
+
+const parseEmailPage = (raw: string | null): number => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+};
+
 export const EmailsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("emails:write");
   const { push } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<"outbox" | "suppressions">("outbox");
-  const [statusFilter, setStatusFilter] = useState("");
+  const rawTab = searchParams.get("tab") || "outbox";
+  const tab = (VALID_EMAIL_TABS.has(rawTab) ? rawTab : "outbox") as "outbox" | "suppressions";
+  const rawStatus = (searchParams.get("status") || "").toUpperCase();
+  const statusFilter = VALID_OUTBOX_STATUSES.has(rawStatus) ? rawStatus : "";
+  const activePage = parseEmailPage(searchParams.get("page"));
+
+  const setTab = (next: "outbox" | "suppressions") => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", next);
+    params.set("page", "1");
+    setSearchParams(params);
+  };
+  const setStatusFilter = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next) params.set("status", next);
+    else params.delete("status");
+    params.set("page", "1");
+    setSearchParams(params, { replace: true });
+  };
+  const setPageParam = (nextPage: number) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tab);
+    params.set("page", String(Math.max(1, nextPage)));
+    setSearchParams(params, { replace: true });
+  };
+
   const [summary, setSummary] = useState<{ byStatus: Array<{ status: string; count: number }>; suppressionsCount: number } | null>(null);
   const [outbox, setOutbox] = useState<EmailOutboxRow[]>([]);
   const [outboxPage, setOutboxPage] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
@@ -44,13 +78,13 @@ export const EmailsPage: React.FC = () => {
       const sum = await adminFetch<{ byStatus: Array<{ status: string; count: number }>; suppressionsCount: number }>("/api/admin/emails/summary");
       setSummary(sum);
       if (tab === "outbox") {
-        const params = new URLSearchParams({ page: String(outboxPage.page), limit: "20" });
+        const params = new URLSearchParams({ page: String(activePage), limit: "20" });
         if (statusFilter) params.set("status", statusFilter);
         const res = await adminFetch<PaginatedResponse<EmailOutboxRow>>(`/api/admin/emails/outbox?${params}`);
         setOutbox(res.items);
         setOutboxPage(res.pagination);
       } else {
-        const res = await adminFetch<PaginatedResponse<EmailSuppressionRow>>(`/api/admin/emails/suppressions?page=${suppPage.page}&limit=20`);
+        const res = await adminFetch<PaginatedResponse<EmailSuppressionRow>>(`/api/admin/emails/suppressions?page=${activePage}&limit=20`);
         setSuppressions(res.items);
         setSuppPage(res.pagination);
       }
@@ -59,7 +93,7 @@ export const EmailsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [tab, statusFilter, outboxPage.page, suppPage.page]);
+  }, [tab, statusFilter, activePage]);
 
   useEffect(() => {
     void load();
@@ -220,14 +254,12 @@ export const EmailsPage: React.FC = () => {
                     options={OUTBOX_STATUS_OPTIONS}
                     onChange={(next) => {
                       setStatusFilter(next);
-                      setOutboxPage((p) => ({ ...p, page: 1 }));
                     }}
                   />
                 }
                 hasActiveFilters={Boolean(statusFilter)}
                 onClearFilters={() => {
                   setStatusFilter("");
-                  setOutboxPage((p) => ({ ...p, page: 1 }));
                 }}
               />
             }
@@ -237,7 +269,7 @@ export const EmailsPage: React.FC = () => {
                 page={outboxPage.page}
                 pageSize={outboxPage.limit}
                 total={outboxPage.total}
-                onPageChange={(p) => setOutboxPage((prev) => ({ ...prev, page: p }))}
+                onPageChange={setPageParam}
               />
             }
           />
@@ -256,7 +288,7 @@ export const EmailsPage: React.FC = () => {
                 page={suppPage.page}
                 pageSize={suppPage.limit}
                 total={suppPage.total}
-                onPageChange={(p) => setSuppPage((prev) => ({ ...prev, page: p }))}
+                onPageChange={setPageParam}
               />
             }
           />

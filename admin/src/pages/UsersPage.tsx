@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Ban,
   Calendar,
@@ -60,30 +60,67 @@ function isUserSuspended(u: AdminUserRow): boolean {
   return Boolean(u.suspended || (u.banned_until && new Date(u.banned_until) > new Date()));
 }
 
+const VALID_USER_ROLES = new Set(["user", "super_admin", "moderator", "support", "analyst"]);
+const VALID_VERIFIED_FILTERS = new Set(["true", "false"]);
+const VALID_USER_VIEWS = new Set<"list" | "grid">(["list", "grid"]);
+const VALID_USER_TABS = new Set<"overview" | "rooms" | "reports">(["overview", "rooms", "reports"]);
+
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
 export const UsersPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("users:write");
   const canManageAccess = hasPermission("access:manage");
   const navigate = useNavigate();
+  const { userId } = useParams<{ userId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const kpiRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLElement>(null);
 
+  const search = searchParams.get("q") ?? "";
+  const rawVerified = searchParams.get("verified") ?? "";
+  const verifiedFilter = VALID_VERIFIED_FILTERS.has(rawVerified) ? rawVerified : "";
+  const rawRole = searchParams.get("role") ?? "";
+  const roleFilter = VALID_USER_ROLES.has(rawRole) ? rawRole : "";
+  const rawView = searchParams.get("view");
+  const viewMode: "list" | "grid" =
+    rawView && VALID_USER_VIEWS.has(rawView as "list" | "grid") ? (rawView as "list" | "grid") : "list";
+  const activePage = parsePositivePage(searchParams.get("page"));
+  const rawTab = searchParams.get("tab");
+  const detailTab: "overview" | "rooms" | "reports" =
+    rawTab && VALID_USER_TABS.has(rawTab as "overview" | "rooms" | "reports")
+      ? (rawTab as "overview" | "rooms" | "reports")
+      : "overview";
+
+  const updateParams = useCallback(
+    (mutate: (next: URLSearchParams) => void, replace = true) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          mutate(next);
+          return next;
+        },
+        { replace },
+      );
+    },
+    [setSearchParams],
+  );
+
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [adminCount, setAdminCount] = useState<number | null>(null);
   const [items, setItems] = useState<AdminUserRow[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [search, setSearch] = useState("");
-  const [verifiedFilter, setVerifiedFilter] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [pagination, setPagination] = useState({ page: activePage, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
   const [detail, setDetail] = useState<UserDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<"overview" | "rooms" | "reports">("overview");
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const [accessDialogOpen, setAccessDialogOpen] = useState(false);
   const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
@@ -92,10 +129,14 @@ export const UsersPage: React.FC = () => {
   const [suspendError, setSuspendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useStaggerChildren(kpiRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: overview?.generatedAt });
-  useOverlayAnimation(detailRef, Boolean(selected), "drawer");
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  const load = useCallback(async (page = 1) => {
+  const isDrawerOpen = Boolean(userId || selected);
+  useStaggerChildren(kpiRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: overview?.generatedAt });
+  useOverlayAnimation(detailRef, isDrawerOpen, "drawer");
+
+  const load = useCallback(async (page: number) => {
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ page: String(page), limit: "20" });
@@ -119,23 +160,78 @@ export const UsersPage: React.FC = () => {
   }, [search, verifiedFilter, hasPermission, canManageAccess]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => void load(1), 220);
+    const id = window.setTimeout(() => void load(activePage), 220);
     return () => window.clearTimeout(id);
-  }, [load]);
+  }, [load, activePage]);
 
-  const loadDetail = useCallback(async (u: AdminUserRow) => {
-    setSelected(u);
-    setDetailTab("overview");
+  const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
+    setDetailError(null);
     try {
-      const res = await adminFetch<UserDetailPayload>(`/api/admin/users/${u.id}`);
+      const res = await adminFetch<UserDetailPayload>(`/api/admin/users/${encodeURIComponent(id)}`);
       setDetail(res);
-    } catch {
+      setSelected(res.user);
+    } catch (err) {
       setDetail(null);
+      setDetailError(err instanceof Error ? err.message : "Failed to load user details");
     } finally {
       setDetailLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setSelected(null);
+      setDetail(null);
+      setDetailError(null);
+      setDetailLoading(false);
+      return;
+    }
+    const match = itemsRef.current.find((item) => item.id === userId);
+    setSelected(match ?? null);
+    setDetail(null);
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    adminFetch<UserDetailPayload>(`/api/admin/users/${encodeURIComponent(userId)}`)
+      .then((res) => {
+        if (cancelled) return;
+        setDetail(res);
+        setSelected(res.user);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDetail(null);
+        setDetailError(err instanceof Error ? err.message : "Failed to load user details");
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const openUser = useCallback(
+    (u: AdminUserRow) => {
+      setSelected(u);
+      const next = new URLSearchParams(searchParams);
+      if (u.id !== userId) next.delete("tab");
+      const qs = next.toString();
+      navigate(`/users/${encodeURIComponent(u.id)}${qs ? `?${qs}` : ""}`);
+    },
+    [navigate, searchParams, userId],
+  );
+
+  const closeUser = useCallback(() => {
+    setSelected(null);
+    setDetail(null);
+    setDetailError(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete("tab");
+    const qs = next.toString();
+    navigate(`/users${qs ? `?${qs}` : ""}`);
+  }, [navigate, searchParams]);
 
   const visibleItems = useMemo(() => {
     if (!roleFilter) return items;
@@ -153,8 +249,8 @@ export const UsersPage: React.FC = () => {
       });
       toast.push(`Updated room access for ${selected.email}.`, "success");
       setAccessDialogOpen(false);
-      await load(pagination.page);
-      void loadDetail({ ...selected, rooms_enabled: !selected.rooms_enabled });
+      await load(activePage);
+      void fetchDetail(selected.id);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Failed to update room access", "danger");
     } finally {
@@ -184,9 +280,8 @@ export const UsersPage: React.FC = () => {
       toast.push(currentlySuspended ? `Restored ${selected.email}.` : `Suspended ${selected.email}.`, "success");
       setSuspendDialogOpen(false);
       setSuspendReason("");
-      await load(pagination.page);
-      setSelected(null);
-      setDetail(null);
+      await load(activePage);
+      closeUser();
     } catch (err) {
       setSuspendError(err instanceof Error ? err.message : "Action failed");
     } finally {
@@ -205,7 +300,7 @@ export const UsersPage: React.FC = () => {
           <p className="cw-dash-subtitle">Manage platform users, verification status, and account restrictions.</p>
         </div>
         <div className="cw-dash-header-right">
-          <Button size="sm" leftIcon={<RefreshCw size={14} />} loading={loading} onClick={() => void load(pagination.page)}>
+          <Button size="sm" leftIcon={<RefreshCw size={14} />} loading={loading} onClick={() => void load(activePage)}>
             Refresh
           </Button>
           {canManageAccess && (
@@ -228,14 +323,26 @@ export const UsersPage: React.FC = () => {
       <div className="cw-users-toolbar">
         <SearchInput
           value={search}
-          onChange={setSearch}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("q", val);
+              else next.delete("q");
+              next.delete("page");
+            }, true)
+          }
           placeholder="Search users by name or email..."
           ariaLabel="Search users"
         />
         <FilterDropdown
           label="Roles"
           value={roleFilter}
-          onChange={setRoleFilter}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("role", val);
+              else next.delete("role");
+              next.delete("page");
+            }, false)
+          }
           options={[
             { value: "user", label: "User" },
             { value: "super_admin", label: "Super Admin" },
@@ -247,7 +354,13 @@ export const UsersPage: React.FC = () => {
         <FilterDropdown
           label="Status"
           value={verifiedFilter}
-          onChange={setVerifiedFilter}
+          onChange={(val) =>
+            updateParams((next) => {
+              if (val) next.set("verified", val);
+              else next.delete("verified");
+              next.delete("page");
+            }, false)
+          }
           options={[
             { value: "true", label: "Verified" },
             { value: "false", label: "Unverified" },
@@ -257,7 +370,12 @@ export const UsersPage: React.FC = () => {
           <SegmentedControl<"list" | "grid">
             ariaLabel="View mode"
             value={viewMode}
-            onChange={setViewMode}
+            onChange={(val) =>
+              updateParams((next) => {
+                if (val === "list") next.delete("view");
+                else next.set("view", val);
+              }, true)
+            }
             options={[
               { value: "list", label: "List", icon: <List size={14} /> },
               { value: "grid", label: "Cards", icon: <LayoutGrid size={14} /> },
@@ -266,10 +384,10 @@ export const UsersPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+      {error && <ErrorState message={error} onRetry={() => void load(activePage)} />}
 
       {/* Split Pane: Table/Grid + Right Detail Panel */}
-      <div className={`cw-users-layout${selected ? "" : " no-detail"}`}>
+      <div className={`cw-users-layout${isDrawerOpen ? "" : " no-detail"}`}>
         <div className="cw-table-wrap">
           {loading ? (
             <div style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
@@ -283,7 +401,17 @@ export const UsersPage: React.FC = () => {
               description="Adjust your search query or filters to see accounts."
               action={
                 (search || verifiedFilter || roleFilter) ? (
-                  <Button size="sm" onClick={() => { setSearch(""); setVerifiedFilter(""); setRoleFilter(""); }}>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      updateParams((next) => {
+                        next.delete("q");
+                        next.delete("verified");
+                        next.delete("role");
+                        next.delete("page");
+                      }, false)
+                    }
+                  >
                     Clear filters
                   </Button>
                 ) : undefined
@@ -307,13 +435,13 @@ export const UsersPage: React.FC = () => {
                     const suspended = isUserSuspended(u);
                     const statusVal = suspended ? "suspended" : !u.rooms_enabled ? "disabled" : u.email_confirmed_at ? "active" : "pending";
                     const statusLabel = suspended ? "Suspended" : !u.rooms_enabled ? "Restricted" : u.email_confirmed_at ? "Active" : "Unverified";
-                    const isSel = selected?.id === u.id;
+                    const isSel = (userId ?? selected?.id) === u.id;
                     return (
                       <tr
                         key={u.id}
                         className={isSel ? "is-selected" : undefined}
                         style={{ cursor: "pointer" }}
-                        onClick={() => void loadDetail(u)}
+                        onClick={() => openUser(u)}
                       >
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -343,7 +471,7 @@ export const UsersPage: React.FC = () => {
                             label={`Inspect ${u.email}`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              void loadDetail(u);
+                              openUser(u);
                             }}
                           >
                             <MoreHorizontal size={15} />
@@ -365,8 +493,8 @@ export const UsersPage: React.FC = () => {
                   <button
                     key={u.id}
                     type="button"
-                    className={`cw-users-card-item${selected?.id === u.id ? " is-selected" : ""}`}
-                    onClick={() => void loadDetail(u)}
+                    className={`cw-users-card-item${(userId ?? selected?.id) === u.id ? " is-selected" : ""}`}
+                    onClick={() => openUser(u)}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <Avatar name={u.display_name || u.username || u.email} size="md" />
@@ -390,58 +518,87 @@ export const UsersPage: React.FC = () => {
           )}
 
           <Pagination
-            page={pagination.page}
+            page={activePage}
             pageSize={pagination.limit}
             total={pagination.total}
-            onPageChange={(p) => void load(p)}
+            onPageChange={(p) =>
+              updateParams((next) => {
+                if (p <= 1) next.delete("page");
+                else next.set("page", String(p));
+              }, false)
+            }
           />
         </div>
 
         {/* Right Docked Detail Panel */}
-        {selected && (
+        {isDrawerOpen && (
           <aside ref={detailRef} className="cw-users-detail" aria-label="User details">
-            <div className="cw-users-detail-head">
-              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                <Avatar name={selected.display_name || selected.username || selected.email} size="lg" />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: "var(--weight-bold)", fontSize: "var(--text-md)", color: "var(--text-heading)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {selected.display_name || selected.username || selected.email}
-                  </div>
-                  <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {selected.email}
-                  </div>
-                  <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                    <StatusBadge
-                      value={selectedSuspended ? "suspended" : !selected.rooms_enabled ? "disabled" : selected.email_confirmed_at ? "active" : "pending"}
-                      label={selectedSuspended ? "Suspended" : !selected.rooms_enabled ? "Restricted" : selected.email_confirmed_at ? "Active" : "Unverified"}
-                    />
-                    <CopyButton value={selected.id} label="Copy user UUID" />
-                  </div>
-                </div>
-              </div>
-              <IconButton size="sm" label="Close details" onClick={() => { setSelected(null); setDetail(null); }}>
-                <X size={16} />
-              </IconButton>
-            </div>
-
-            <Tabs
-              ariaLabel="User detail tabs"
-              value={detailTab}
-              onChange={setDetailTab}
-              options={[
-                { value: "overview", label: "Overview" },
-                { value: "rooms", label: "Rooms", count: detail?.rooms.length },
-                { value: "reports", label: "Reports", count: (detail?.reportsAgainst.length ?? 0) + (detail?.roomBans.length ?? 0) },
-              ]}
-            />
-
-            {detailLoading ? (
+            {!selected && detailLoading ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                <Skeleton height={18} />
+                <Skeleton height={44} />
                 <Skeleton height={18} />
                 <Skeleton height={18} />
               </div>
-            ) : detailTab === "overview" ? (
+            ) : !selected && detailError ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <IconButton size="sm" label="Close details" onClick={closeUser}>
+                    <X size={16} />
+                  </IconButton>
+                </div>
+                <ErrorState message={detailError} onRetry={userId ? () => void fetchDetail(userId) : undefined} />
+              </div>
+            ) : selected ? (
+              <>
+                <div className="cw-users-detail-head">
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                    <Avatar name={selected.display_name || selected.username || selected.email} size="lg" />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: "var(--weight-bold)", fontSize: "var(--text-md)", color: "var(--text-heading)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {selected.display_name || selected.username || selected.email}
+                      </div>
+                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {selected.email}
+                      </div>
+                      <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
+                        <StatusBadge
+                          value={selectedSuspended ? "suspended" : !selected.rooms_enabled ? "disabled" : selected.email_confirmed_at ? "active" : "pending"}
+                          label={selectedSuspended ? "Suspended" : !selected.rooms_enabled ? "Restricted" : selected.email_confirmed_at ? "Active" : "Unverified"}
+                        />
+                        <CopyButton value={selected.id} label="Copy user UUID" />
+                      </div>
+                    </div>
+                  </div>
+                  <IconButton size="sm" label="Close details" onClick={closeUser}>
+                    <X size={16} />
+                  </IconButton>
+                </div>
+
+                <Tabs
+                  ariaLabel="User detail tabs"
+                  value={detailTab}
+                  onChange={(tab) =>
+                    updateParams((next) => {
+                      if (tab === "overview") next.delete("tab");
+                      else next.set("tab", tab);
+                    }, false)
+                  }
+                  options={[
+                    { value: "overview", label: "Overview" },
+                    { value: "rooms", label: "Rooms", count: detail?.rooms.length },
+                    { value: "reports", label: "Reports", count: (detail?.reportsAgainst.length ?? 0) + (detail?.roomBans.length ?? 0) },
+                  ]}
+                />
+
+                {detailLoading ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                    <Skeleton height={18} />
+                    <Skeleton height={18} />
+                    <Skeleton height={18} />
+                  </div>
+                ) : detailError ? (
+                  <ErrorState message={detailError} onRetry={() => void fetchDetail(selected.id)} />
+                ) : detailTab === "overview" ? (
               <div className="cw-users-detail-meta">
                 <div className="cw-users-detail-row">
                   <span className="cw-users-detail-label"><Users size={14} /> Role</span>
@@ -533,6 +690,8 @@ export const UsersPage: React.FC = () => {
                 )}
               </div>
             )}
+              </>
+            ) : null}
           </aside>
         )}
       </div>

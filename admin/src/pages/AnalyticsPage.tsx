@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { adminFetch } from "../lib/api";
 import { useStaggerChildren } from "../theme/motion";
@@ -91,8 +92,17 @@ const MiniBarChart: React.FC<{ points: DailyPoint[]; colorVar: string; label: st
   );
 };
 
+const VALID_WINDOWS = new Set(["7", "30", "90"]);
+
 export const AnalyticsPage: React.FC = () => {
-  const [days, setDays] = useState<"7" | "30" | "90">("30");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawDays = searchParams.get("days") || "30";
+  const days = (VALID_WINDOWS.has(rawDays) ? rawDays : "30") as "7" | "30" | "90";
+  const setDays = (next: "7" | "30" | "90") => {
+    const params = new URLSearchParams(searchParams);
+    params.set("days", next);
+    setSearchParams(params, { replace: true });
+  };
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

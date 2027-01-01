@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Monitor, Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { adminVerifyMfa } from "../lib/auth";
 import { useAuth } from "../context/AuthContext";
@@ -17,7 +17,15 @@ export const TwoFactorVerifyPage: React.FC = () => {
   const contentRef = useRef<HTMLElement>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  const [mode, setMode] = useState<"totp" | "recovery_code">("totp");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode: "totp" | "recovery_code" =
+    searchParams.get("mode") === "recovery_code" ? "recovery_code" : "totp";
+  const setMode = (next: "totp" | "recovery_code") => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "totp") params.delete("mode");
+    else params.set("mode", next);
+    setSearchParams(params, { replace: true });
+  };
   const [digits, setDigits] = useState<string[]>(Array(DIGIT_COUNT).fill(""));
   const [recoveryCode, setRecoveryCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -232,7 +240,7 @@ export const TwoFactorVerifyPage: React.FC = () => {
             className="cw-link-btn cw-otp-alt"
             onClick={() => {
               setError(null);
-              setMode((prev) => (prev === "totp" ? "recovery_code" : "totp"));
+              setMode(mode === "totp" ? "recovery_code" : "totp");
             }}
           >
             <RefreshCw size={14} aria-hidden="true" />

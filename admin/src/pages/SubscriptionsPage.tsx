@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CreditCard, RefreshCw } from "lucide-react";
 import { adminFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -15,6 +16,14 @@ export const SubscriptionsPage: React.FC = () => {
   const canWrite = hasPermission("subscriptions:write");
   const { push } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawPage = Number(searchParams.get("page"));
+  const activePage = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const setPageParam = (nextPage: number) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("page", String(Math.max(1, nextPage)));
+    setSearchParams(params, { replace: true });
+  };
 
   const [plans, setPlans] = useState<SubscriptionPlanRow[]>([]);
   const [accounts, setAccounts] = useState<AccountEntitlementRow[]>([]);
@@ -49,8 +58,8 @@ export const SubscriptionsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load(1);
-  }, [load]);
+    void load(activePage);
+  }, [load, activePage]);
 
   const saveAccount = async () => {
     if (!editing || reason.trim().length < 3) return;
@@ -178,7 +187,7 @@ export const SubscriptionsPage: React.FC = () => {
               page={pagination.page}
               pageSize={pagination.limit}
               total={pagination.total}
-              onPageChange={(p) => void load(p)}
+              onPageChange={setPageParam}
             />
           }
         />

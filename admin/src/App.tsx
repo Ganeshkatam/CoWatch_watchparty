@@ -283,7 +283,9 @@ const AdminAppContent: React.FC = () => {
         <Routes>
           <Route path="/" element={<Protected perm="overview:read" label="Home"><OverviewPage /></Protected>} />
           <Route path="/users" element={<Protected perm="users:read" label="Users"><UsersPage /></Protected>} />
+          <Route path="/users/:userId" element={<Protected perm="users:read" label="Users"><UsersPage /></Protected>} />
           <Route path="/rooms" element={<Protected perm="rooms:read" label="Rooms"><RoomsPage /></Protected>} />
+          <Route path="/rooms/:roomId" element={<Protected perm="rooms:read" label="Rooms"><RoomsPage /></Protected>} />
           <Route path="/moderation" element={<Protected perm="moderation:read" label="Moderation"><ModerationPage /></Protected>} />
           <Route path="/analytics" element={<Protected perm="overview:read" label="Analytics"><AnalyticsPage /></Protected>} />
           <Route path="/subscriptions" element={<Protected perm="subscriptions:read" label="Subscriptions"><SubscriptionsPage /></Protected>} />
