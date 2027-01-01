@@ -117,24 +117,23 @@ export const RoomsToolbar = ({
               width: '100%',
             },
             wrapper: {
-              height: '40px',
-              minHeight: '40px',
+              height: '44px',
+              minHeight: '44px',
             },
             input: {
-              background: 'var(--glass-bg)',
+              background: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
-              height: '40px !important',
-              minHeight: '40px !important',
+              height: '44px !important',
+              minHeight: '44px !important',
               borderRadius: '9999px',
-              fontSize: '13.5px',
-              paddingLeft: '36px !important',
-              paddingRight: searchQuery ? '30px !important' : '16px !important',
+              fontSize: '14px',
+              paddingLeft: '42px !important',
+              paddingRight: searchQuery ? '32px !important' : '18px !important',
               boxShadow: 'var(--shadow-sm)',
-              backdropFilter: 'blur(12px)',
             },
             section: {
-              width: '36px',
+              width: '40px',
             },
           }}
         />
@@ -156,20 +155,19 @@ export const RoomsToolbar = ({
               color="violet"
               size="xs"
               radius="md"
-              leftSection={<IconAdjustmentsHorizontal size={14} />}
+              leftSection={<IconAdjustmentsHorizontal size={15} />}
               onClick={() => setFilterOpened((o) => !o)}
               styles={{
                 root: {
-                  height: '38px',
+                  height: '42px',
                   borderRadius: '9999px',
                   borderColor: filterOption !== "all" ? 'var(--color-violet)' : 'var(--border-subtle)',
-                  backgroundColor: filterOption !== "all" ? 'var(--accent-primary-soft)' : 'var(--glass-bg)',
+                  backgroundColor: filterOption !== "all" ? 'var(--accent-primary-soft)' : 'var(--bg-surface)',
                   color: filterOption !== "all" ? 'var(--color-violet)' : 'var(--text-primary)',
                   fontWeight: 600,
-                  fontSize: '13px',
-                  padding: '0 14px',
+                  fontSize: '13.5px',
+                  padding: '0 16px',
                   boxShadow: 'var(--shadow-sm)',
-                  backdropFilter: 'blur(12px)',
                 },
               }}
             >
@@ -259,20 +257,19 @@ export const RoomsToolbar = ({
                 variant="default"
                 size="xs"
                 radius="md"
-                leftSection={<IconArrowsSort size={14} />}
-                rightSection={<IconChevronDown size={12} style={{ opacity: 0.6 }} />}
+                leftSection={<IconArrowsSort size={15} />}
+                rightSection={<IconChevronDown size={13} style={{ opacity: 0.6 }} />}
                 styles={{
                   root: {
-                    height: '38px',
+                    height: '42px',
                     borderRadius: '9999px',
                     borderColor: 'var(--border-subtle)',
-                    backgroundColor: 'var(--glass-bg)',
+                    backgroundColor: 'var(--bg-surface)',
                     color: 'var(--text-primary)',
                     fontWeight: 600,
-                    fontSize: '13px',
-                    padding: '0 14px',
+                    fontSize: '13.5px',
+                    padding: '0 16px',
                     boxShadow: 'var(--shadow-sm)',
-                    backdropFilter: 'blur(12px)',
                   },
                 }}
               >
@@ -306,7 +303,7 @@ export const RoomsToolbar = ({
                 value: 'grid',
                 label: (
                   <Center style={{ height: '100%' }}>
-                    <IconLayoutGrid size={15} />
+                    <IconLayoutGrid size={16} />
                   </Center>
                 ),
               },
@@ -314,7 +311,7 @@ export const RoomsToolbar = ({
                 value: 'stack',
                 label: (
                   <Center style={{ height: '100%' }}>
-                    <IconList size={15} />
+                    <IconList size={16} />
                   </Center>
                 ),
               },
@@ -324,15 +321,14 @@ export const RoomsToolbar = ({
             radius="xl"
             styles={{
               root: {
-                height: '38px',
+                height: '42px',
                 display: 'inline-flex',
                 alignItems: 'stretch',
                 borderRadius: '9999px',
-                backgroundColor: 'var(--glass-bg)',
+                backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-subtle)',
-                padding: '3px',
+                padding: '4px',
                 boxShadow: 'var(--shadow-sm)',
-                backdropFilter: 'blur(12px)',
               },
               control: {
                 display: 'flex',
@@ -343,7 +339,7 @@ export const RoomsToolbar = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 height: '100%',
-                padding: '0 10px',
+                padding: '0 11px',
               },
               indicator: {
                 borderRadius: '9999px',
@@ -363,18 +359,17 @@ export const RoomsToolbar = ({
               aria-label="Refresh rooms"
               styles={{
                 root: {
-                  height: '38px',
-                  width: '38px',
+                  height: '42px',
+                  width: '42px',
                   borderRadius: '9999px',
-                  backgroundColor: 'var(--glass-bg)',
+                  backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-secondary)',
                   boxShadow: 'var(--shadow-sm)',
-                  backdropFilter: 'blur(12px)',
                 },
               }}
             >
-              <IconRefresh size={15} />
+              <IconRefresh size={16} />
             </ActionIcon>
           </Tooltip>
         )}

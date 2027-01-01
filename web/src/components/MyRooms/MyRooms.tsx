@@ -315,19 +315,19 @@ export const MyRooms = () => {
 
   return (
     <div className={styles.page}>
-      <div className={styles.container}>
-        <Hero>
-          {!error && (
-            <RoomStats
-              rooms={rooms}
-              loading={loading && totalCount === 0}
-              selectedStatus={filterOption}
-              onSelectStatus={setFilterOption}
-              statsOverride={stats}
-            />
-          )}
-        </Hero>
+      <Hero>
+        {!error && (
+          <RoomStats
+            rooms={rooms}
+            loading={loading && totalCount === 0}
+            selectedStatus={filterOption}
+            onSelectStatus={setFilterOption}
+            statsOverride={stats}
+          />
+        )}
+      </Hero>
 
+      <div className={styles.container}>
         {loading && totalCount === 0 ? (
           <Center style={{ minHeight: "200px" }}><Loader size="lg" color="violet" /></Center>
         ) : error ? (
