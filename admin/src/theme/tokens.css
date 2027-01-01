@@ -87,12 +87,12 @@
   --brand-link: #bf4716;
 
   /* Backgrounds & surfaces */
-  --bg-canvas: #edf1f6;
+  --bg-canvas: #fbfaf8;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --bg-hover: #e7edf4;
-  --bg-disabled: #f3f4f6;
+  --bg-elevated: #f4f2ee;
+  --bg-hover: #eeebe5;
+  --bg-disabled: #f3f2ef;
   --bg-input: #ffffff;
   --bg-backdrop: rgba(15, 23, 42, 0.44);
 

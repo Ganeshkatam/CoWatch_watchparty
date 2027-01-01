@@ -271,7 +271,6 @@ export const AdminUpdateIndicator: React.FC = () => {
   }
 
   const isDismissed = dismissedId === latest.buildId;
-  const shortCommit = latest.commit && latest.commit !== "unknown" ? latest.commit.slice(0, 7) : latest.buildId;
 
   if (isDismissed) {
     return (
@@ -344,14 +343,11 @@ export const AdminUpdateIndicator: React.FC = () => {
           <Sparkles size={16} />
         </div>
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-            <span style={{ fontSize: "var(--text-sm)", fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>
-              New update available
-            </span>
-            <span className="cw-badge cw-badge-brand cw-mono">{shortCommit}</span>
+          <div style={{ fontSize: "var(--text-sm)", fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>
+            New update available
           </div>
           <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--text-xs)", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-            A newer CoWatch Admin build is live.
+            Refresh to get the latest improvements and fixes.
           </p>
         </div>
       </div>

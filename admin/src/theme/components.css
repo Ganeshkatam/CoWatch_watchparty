@@ -2805,8 +2805,8 @@
 
 .cw-toast-stack {
   position: fixed;
+  top: calc(var(--topnav-height) + var(--space-3));
   right: var(--space-5);
-  bottom: var(--space-5);
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
@@ -3248,7 +3248,7 @@
   flex-direction: column;
   gap: var(--space-4);
   position: sticky;
-  top: calc(var(--header-height) + var(--space-4));
+  top: calc(var(--topnav-height) + var(--space-4));
 }
 .cw-kv-list {
   display: flex;
@@ -3368,7 +3368,7 @@
   flex-direction: column;
   gap: 2px;
   position: sticky;
-  top: calc(var(--header-height) + var(--space-4));
+  top: calc(var(--topnav-height) + var(--space-4));
 }
 @media (max-width: 960px) {
   .cw-settings-nav {

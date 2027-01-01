@@ -184,7 +184,7 @@ export const UpdatePrompt: React.FC = () => {
       >
         <Stack gap={14}>
           <Text size="sm">
-            CoWatch has been updated with critical protocol improvements. Please refresh your browser to continue using the application.
+            CoWatch has been updated with important improvements. Please refresh your browser to continue.
           </Text>
           <Group justify="flex-end" mt={6}>
             <Button
