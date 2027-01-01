@@ -411,6 +411,14 @@ dynamicRoomNsp.use(async (socket, next) => {
 
   app.use(cors(corsOptions));
 
+  app.use((err: Error | undefined, _req: Request, res: Response, next: NextFunction) => {
+    if (err?.message === "CORS_ORIGIN_NOT_ALLOWED") {
+      res.status(403).json({ error: "Origin not allowed by CORS policy", code: "CORS_ORIGIN_NOT_ALLOWED" });
+      return;
+    }
+    next(err);
+  });
+
   // NOTIFY-004: Production Security Headers (WebRTC, WebSocket, Media safe)
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
