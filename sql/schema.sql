@@ -1,8 +1,8 @@
 -- ============================================================================
 -- CoWatch WatchParty: Authoritative Production Database Schema
 -- Standalone Cold-Boot Bootstrap Schema
--- Snapshot Date: September 2026
--- Catalog Parity: 100% synchronized with live production database
+-- Snapshot Date: January 2027 (reconciled with live custom-auth & admin RBAC baseline)
+-- Note: Incremental RPC overloads & triggers live in sql/migrations/.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -15,6 +15,22 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- ----------------------------------------------------------------------------
 -- 2. TABLES
 -- ----------------------------------------------------------------------------
+-- 2.0 Custom Auth Schema (`app_auth`) — placed before public FKs for cold boot
+CREATE SCHEMA IF NOT EXISTS app_auth;
+REVOKE ALL ON SCHEMA app_auth FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS app_auth.users (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email              text NOT NULL,
+  email_verified_at  timestamptz,
+  raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  disabled_at        timestamptz,
+  disabled_reason    text CHECK (disabled_reason IS NULL OR char_length(disabled_reason) <= 500),
+  last_sign_in_at    timestamptz,
+  created_at         timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at         timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
 -- 2.1 Table: public.subscription_plans
 CREATE TABLE IF NOT EXISTS public.subscription_plans (
   id text NOT NULL,
@@ -57,7 +73,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   age_verified_at timestamptz,
   CONSTRAINT profiles_display_name_length CHECK (display_name IS NULL OR char_length(display_name) >= 1 AND char_length(display_name) <= 50),
   CONSTRAINT profiles_pref_appearance_mode_check CHECK (pref_appearance_mode = ANY (ARRAY['light'::text, 'mantine'::text, 'system'::text])),
-  CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES app_auth.users(id) ON DELETE CASCADE,
   CONSTRAINT profiles_pkey PRIMARY KEY (id)
 );
 
@@ -101,7 +117,9 @@ CREATE TABLE IF NOT EXISTS public.account_room_usage (
 
 -- 2.5 Table: public.rooms
 CREATE TABLE IF NOT EXISTS public.rooms (
-  "roomId" text NOT NULL,
+  "roomId" uuid NOT NULL,
+  joining_id text NOT NULL,
+  access_policy text DEFAULT 'passcode'::text NOT NULL,
   "creationTime" timestamptz,
   passcode text NOT NULL,
   owner_id uuid NOT NULL,
@@ -135,6 +153,7 @@ CREATE TABLE IF NOT EXISTS public.rooms (
   CONSTRAINT rooms_max_participants_check CHECK (max_participants >= 2 AND max_participants <= 500),
   CONSTRAINT room_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES profiles(id) ON DELETE CASCADE,
   CONSTRAINT room_pkey PRIMARY KEY ("roomId"),
+  CONSTRAINT rooms_joining_id_key UNIQUE (joining_id),
   CONSTRAINT rooms_passcode_fingerprint_key UNIQUE (passcode_fingerprint)
 );
 
@@ -462,9 +481,9 @@ CREATE TABLE IF NOT EXISTS public.abuse_reports (
   CONSTRAINT abuse_reports_no_self_report CHECK (reporter_user_id <> target_user_id),
   CONSTRAINT abuse_reports_status_check CHECK (status = ANY (ARRAY['pending'::text, 'investigating'::text, 'resolved'::text, 'dismissed'::text])),
   CONSTRAINT abuse_reports_target_check CHECK (target_user_id IS NOT NULL OR target_room_id IS NOT NULL),
-  CONSTRAINT abuse_reports_reporter_user_id_fkey FOREIGN KEY (reporter_user_id) REFERENCES auth.users(id) ON DELETE CASCADE,
-  CONSTRAINT abuse_reports_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES auth.users(id) ON DELETE SET NULL,
-  CONSTRAINT abuse_reports_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  CONSTRAINT abuse_reports_reporter_user_id_fkey FOREIGN KEY (reporter_user_id) REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  CONSTRAINT abuse_reports_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES app_auth.users(id) ON DELETE SET NULL,
+  CONSTRAINT abuse_reports_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES app_auth.users(id) ON DELETE SET NULL,
   CONSTRAINT abuse_reports_pkey PRIMARY KEY (id)
 );
 
@@ -506,8 +525,8 @@ CREATE TABLE IF NOT EXISTS public.feedback (
   CONSTRAINT feedback_rating_check CHECK (rating >= 1 AND rating <= 5),
   CONSTRAINT feedback_status_check CHECK (status = ANY (ARRAY['new'::text, 'reviewed'::text, 'actioned'::text, 'dismissed'::text])),
   CONSTRAINT feedback_type_check CHECK (type = ANY (ARRAY['bug'::text, 'suggestion'::text, 'problem'::text, 'experience'::text])),
-  CONSTRAINT feedback_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES auth.users(id) ON DELETE SET NULL,
-  CONSTRAINT feedback_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  CONSTRAINT feedback_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES app_auth.users(id) ON DELETE SET NULL,
+  CONSTRAINT feedback_user_id_fkey FOREIGN KEY (user_id) REFERENCES app_auth.users(id) ON DELETE SET NULL,
   CONSTRAINT feedback_pkey PRIMARY KEY (id)
 );
 
@@ -2731,3 +2750,198 @@ GRANT EXECUTE ON FUNCTION public.set_updated_at TO postgres;
 GRANT EXECUTE ON FUNCTION public.set_updated_at TO service_role;
 GRANT EXECUTE ON FUNCTION public.update_room_metadata_authoritative TO postgres;
 GRANT EXECUTE ON FUNCTION public.update_room_metadata_authoritative TO service_role;
+
+-- ============================================================================
+-- 8. RECONCILED CUSTOM AUTH (`app_auth`) & ADMIN RBAC BASELINE (Jan 2027)
+-- Source migrations:
+--   - sql/migrations/20261231_admin_panel_foundation.sql
+--   - sql/migrations/20270101_custom_auth_schema.sql
+--   - sql/migrations/20270101_custom_auth_cutover_fks.sql
+--   - sql/migrations/20270101_p1_cleanup_obsolete_objects.sql
+-- Note: public.delete_unconfirmed_users() and public.room_migration_checkpoint
+--       have been retired. Run app_auth.cleanup_expired_auth_state() on cron.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS app_auth.user_credentials (
+  user_id        uuid PRIMARY KEY REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  password_hash  text NOT NULL,
+  password_algo  text NOT NULL CHECK (password_algo IN ('argon2id', 'bcrypt_legacy')),
+  params_version smallint NOT NULL DEFAULT 1 CHECK (params_version >= 1),
+  created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at     timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.identities (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  provider         text NOT NULL CHECK (provider IN ('email', 'google')),
+  provider_user_id text NOT NULL,
+  provider_email   text,
+  last_sign_in_at  timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT app_auth_identities_provider_uid_key UNIQUE (provider, provider_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.user_sessions (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  audience          text NOT NULL CHECK (audience IN ('customer', 'admin')),
+  token_hash        text NOT NULL UNIQUE,
+  csrf_token_hash   text NOT NULL,
+  mfa_pending       boolean NOT NULL DEFAULT false,
+  mfa_verified_at   timestamptz,
+  replaced_by_id    uuid REFERENCES app_auth.user_sessions(id) ON DELETE SET NULL,
+  user_agent        text CHECK (user_agent IS NULL OR char_length(user_agent) <= 500),
+  ip_address        text CHECK (ip_address IS NULL OR char_length(ip_address) <= 100),
+  idle_expires_at   timestamptz NOT NULL,
+  abs_expires_at    timestamptz NOT NULL,
+  last_seen_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
+  revoked_at        timestamptz,
+  revoked_reason    text CHECK (revoked_reason IS NULL OR char_length(revoked_reason) <= 120),
+  created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT app_auth_sessions_expiry_order CHECK (idle_expires_at <= abs_expires_at),
+  CONSTRAINT app_auth_sessions_mfa_consistency CHECK (NOT (mfa_pending AND mfa_verified_at IS NOT NULL))
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.auth_challenges (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  purpose        text NOT NULL CHECK (
+                   purpose IN ('verify_email', 'reset_password', 'change_email', 'webauthn_register', 'webauthn_auth')
+                 ),
+  token_hash     text NOT NULL UNIQUE,
+  pending_email  text,
+  challenge_data jsonb,
+  expires_at     timestamptz NOT NULL,
+  consumed_at    timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.user_authenticators (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  kind              text NOT NULL CHECK (kind IN ('webauthn', 'totp')),
+  device_name       text NOT NULL DEFAULT 'Authenticator' CHECK (char_length(device_name) <= 100),
+  credential_id     text,
+  public_key        bytea,
+  sign_count        bigint NOT NULL DEFAULT 0 CHECK (sign_count >= 0),
+  transports        text[] NOT NULL DEFAULT ARRAY[]::text[],
+  secret_ciphertext bytea,
+  secret_iv         bytea,
+  secret_auth_tag   bytea,
+  key_version       smallint,
+  last_used_step    bigint,
+  verified_at       timestamptz,
+  last_used_at      timestamptz,
+  revoked_at        timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at        timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.recovery_codes (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  batch_id    uuid NOT NULL,
+  code_hash   text NOT NULL UNIQUE,
+  consumed_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS app_auth.auth_events (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid,
+  session_id uuid,
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 2 AND 80),
+  audience   text CHECK (audience IS NULL OR audience IN ('customer', 'admin')),
+  ip_address text CHECK (ip_address IS NULL OR char_length(ip_address) <= 100),
+  user_agent text CHECK (user_agent IS NULL OR char_length(user_agent) <= 500),
+  metadata   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE app_auth.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.identities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.auth_challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.user_authenticators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.recovery_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_auth.auth_events ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.admin_members (
+  user_id uuid PRIMARY KEY REFERENCES app_auth.users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('super_admin', 'moderator', 'support', 'analyst')),
+  granted_by uuid REFERENCES app_auth.users(id) ON DELETE SET NULL,
+  granted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  revoked_at timestamptz,
+  revoked_by uuid REFERENCES app_auth.users(id) ON DELETE SET NULL,
+  notes text CHECK (notes IS NULL OR char_length(notes) <= 500),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid REFERENCES app_auth.users(id) ON DELETE SET NULL,
+  actor_label text NOT NULL,
+  actor_role text NOT NULL,
+  action text NOT NULL,
+  target_type text NOT NULL,
+  target_id text,
+  before_state jsonb,
+  after_state jsonb,
+  reason text CHECK (reason IS NULL OR char_length(reason) <= 1000),
+  ip_address text,
+  user_agent text,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE public.admin_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.admin_members FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.admin_audit_logs FROM PUBLIC, anon, authenticated, service_role;
+GRANT ALL ON TABLE public.admin_members TO service_role;
+GRANT SELECT, INSERT ON TABLE public.admin_audit_logs TO service_role;
+
+CREATE OR REPLACE FUNCTION public.prevent_admin_audit_log_mutation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'ADMIN_AUDIT_LOGS_IMMUTABLE: % is not permitted on public.admin_audit_logs', TG_OP;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.prevent_admin_audit_log_mutation() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_admin_audit_logs_immutable ON public.admin_audit_logs;
+CREATE TRIGGER trg_admin_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON public.admin_audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_admin_audit_log_mutation();
+
+CREATE OR REPLACE FUNCTION app_auth.cleanup_expired_auth_state()
+ RETURNS TABLE(sessions_deleted integer, challenges_deleted integer)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_sessions integer := 0;
+  v_challenges integer := 0;
+BEGIN
+  DELETE FROM app_auth.user_sessions
+  WHERE abs_expires_at < now() - interval '30 days'
+     OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '30 days');
+  GET DIAGNOSTICS v_sessions = ROW_COUNT;
+
+  DELETE FROM app_auth.auth_challenges
+  WHERE expires_at < now() - interval '7 days'
+     OR (consumed_at IS NOT NULL AND consumed_at < now() - interval '7 days');
+  GET DIAGNOSTICS v_challenges = ROW_COUNT;
+
+  RETURN QUERY SELECT v_sessions, v_challenges;
+END;
+$function$;
+REVOKE ALL ON FUNCTION app_auth.cleanup_expired_auth_state() FROM PUBLIC, anon, authenticated;
