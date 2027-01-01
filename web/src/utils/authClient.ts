@@ -186,9 +186,17 @@ export const authClient = {
 
   async getSession() {
     try {
-      return await authFetch<{ user: CustomAuthUser; sessionId: string; idleExpiresAt: string; absExpiresAt: string }>(
-        "/api/auth/session",
-      );
+      const res = await authFetch<{
+        user: CustomAuthUser;
+        sessionId: string;
+        idleExpiresAt: string;
+        absExpiresAt: string;
+        csrfToken?: string;
+      }>("/api/auth/session");
+      if (res?.csrfToken) {
+        setCsrfToken(res.csrfToken);
+      }
+      return res;
     } catch (err) {
       if (err instanceof CustomerAuthError && err.status === 401) return null;
       throw err;

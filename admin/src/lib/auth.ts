@@ -39,10 +39,12 @@ export interface AdminSessionStatus {
   user: AdminAuthUser;
   role: string | null;
   mfaPending: boolean;
+  mfaEnrolled?: boolean;
   mfaVerifiedAt: string | null;
   sessionId: string;
   idleExpiresAt: string;
   absExpiresAt: string;
+  csrfToken?: string;
 }
 
 export class AdminAuthError extends Error {
@@ -121,7 +123,11 @@ export async function adminVerifyMfa(method: "totp" | "recovery_code", code: str
 
 export async function adminGetSession(): Promise<AdminSessionStatus | null> {
   try {
-    return await authRequest<AdminSessionStatus>("/api/admin/auth/session");
+    const res = await authRequest<AdminSessionStatus>("/api/admin/auth/session");
+    if (res?.csrfToken) {
+      setAdminCsrfToken(res.csrfToken);
+    }
+    return res;
   } catch (err) {
     if (err instanceof AdminAuthError && err.status === 401) return null;
     throw err;

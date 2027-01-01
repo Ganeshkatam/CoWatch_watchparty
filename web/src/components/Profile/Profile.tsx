@@ -49,7 +49,7 @@ const AppearanceSelector = () => {
       onChange={(value) => setAppearance(value as any)}
       data={[
         { label: "Light", value: "light" },
-        { label: "Mantine", value: "mantine" },
+        { label: "Dark", value: "mantine" },
         { label: "System", value: "system" },
       ]}
       color="violet"
@@ -161,7 +161,9 @@ export const Profile: React.FC = () => {
         if (isCustomAuthEnabled()) {
           await authClient.forgotPassword(context.user.email);
         } else {
-          await supabase.auth.resetPasswordForEmail(context.user.email);
+          await supabase.auth.resetPasswordForEmail(context.user.email, {
+            redirectTo: `${window.location.origin}/reset-password`,
+          });
         }
         setResetDisabled(true);
         setResetSuccessMessage(`Password reset link sent to ${context.user.email}. Please check your inbox.`);
@@ -285,23 +287,41 @@ export const Profile: React.FC = () => {
   };
 
   const updatePreference = async (key: string, value: boolean) => {
-    if (key === "pref_show_chat_column") setPrefShowChatColumn(value);
-    if (key === "pref_show_people_column") setPrefShowPeopleColumn(value);
-    if (key === "pref_disable_chat_sound") setPrefDisableChatSound(value);
-    if (key === "pref_camera_on") setPrefCameraOn(value);
-    if (key === "pref_mic_on") setPrefMicOn(value);
+    const applyLocal = (v: boolean) => {
+      if (key === "pref_show_chat_column") setPrefShowChatColumn(v);
+      if (key === "pref_show_people_column") setPrefShowPeopleColumn(v);
+      if (key === "pref_disable_chat_sound") setPrefDisableChatSound(v);
+      if (key === "pref_camera_on") setPrefCameraOn(v);
+      if (key === "pref_mic_on") setPrefMicOn(v);
+    };
+    const prevValue =
+      key === "pref_show_chat_column" ? prefShowChatColumn
+      : key === "pref_show_people_column" ? prefShowPeopleColumn
+      : key === "pref_disable_chat_sound" ? prefDisableChatSound
+      : key === "pref_camera_on" ? prefCameraOn
+      : prefMicOn;
+
+    applyLocal(value);
 
     if (!context.user) return;
 
     try {
-      await updateUserProfile({ [key]: value });
+      const updated = await updateUserProfile({ [key]: value });
+      context.setMetadata({ profile: updated });
+      try {
+        window.localStorage.setItem("cowatch-cached-profile", JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
     } catch (err) {
+      applyLocal(prevValue);
       console.warn("Failed to persist preference to backend:", err);
       notifications.show({
-        color: "yellow",
-        title: "Saved locally only",
-        message: "Could not sync this preference to your account right now.",
+        color: "red",
+        title: "Could not save preference",
+        message: "Failed to sync this preference to your account. Please try again.",
       });
+      return;
     }
 
     if (key === "pref_show_chat_column") {
@@ -674,13 +694,19 @@ export const Profile: React.FC = () => {
 
                     <div className={styles.settingAction}>
                       <span className={styles.settingValue}>{context.user?.email}</span>
-                      <Badge
-                        color="green"
-                        variant="light"
-                        leftSection={<IconCircleCheckFilled size={12} />}
-                      >
-                        Verified
-                      </Badge>
+                      {context.user?.email_confirmed_at || context.user?.user_metadata?.email_verified ? (
+                        <Badge
+                          color="green"
+                          variant="light"
+                          leftSection={<IconCircleCheckFilled size={12} />}
+                        >
+                          Verified
+                        </Badge>
+                      ) : (
+                        <Badge color="yellow" variant="light">
+                          Unverified
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 </div>
