@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { AuthAudience, PasswordAlgo } from "./crypto.ts";
+import { invalidateCustomSessionByHash, invalidateCustomSessionForUser } from "../utils/supabase.ts";
 
 export interface AppAuthUser {
   id: string;
@@ -255,6 +256,7 @@ export function createAuthRepository(pool: Pool) {
           [userId],
         );
         await client.query("COMMIT");
+        invalidateCustomSessionForUser(userId);
       } catch (err) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw err;
@@ -278,6 +280,7 @@ export function createAuthRepository(pool: Pool) {
           [userId],
         );
         await client.query("COMMIT");
+        invalidateCustomSessionForUser(userId);
       } catch (err) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw err;
@@ -438,6 +441,7 @@ export function createAuthRepository(pool: Pool) {
          WHERE token_hash = $1 AND revoked_at IS NULL`,
         [tokenHash, reason.slice(0, 120)],
       );
+      invalidateCustomSessionByHash(tokenHash);
     },
 
     async revokeSessionById(sessionId: string, userId: string, reason = "revoked_by_user"): Promise<boolean> {
@@ -447,6 +451,7 @@ export function createAuthRepository(pool: Pool) {
          WHERE id = $1::uuid AND user_id = $2::uuid AND revoked_at IS NULL`,
         [sessionId, userId, reason.slice(0, 120)],
       );
+      if ((res.rowCount ?? 0) > 0) invalidateCustomSessionForUser(userId);
       return (res.rowCount ?? 0) > 0;
     },
 
@@ -466,6 +471,7 @@ export function createAuthRepository(pool: Pool) {
           [userId, reason.slice(0, 120)],
         );
       }
+      invalidateCustomSessionForUser(userId);
     },
 
     // ── Single-Use Challenges ───────────────────────────────────────────────

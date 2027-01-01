@@ -184,16 +184,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       return;
     }
 
-    const platformSettings = await getPlatformSettings(postgres);
-    if (platformSettings.maintenance_mode) {
-      res.status(503).json({ error: "CoWatch is currently undergoing maintenance. Please try again soon." });
-      return;
-    }
-    if (!platformSettings.allow_room_creation) {
-      res.status(403).json({ error: "Room creation is temporarily paused." });
-      return;
-    }
-
     const roomTitle =
       typeof req.body.roomTitle === "string"
         ? req.body.roomTitle.trim()
@@ -233,10 +223,6 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     }
 
     if (accessPolicy === "open") {
-      if (!platformSettings.allow_public_rooms) {
-        res.status(403).json({ error: "Open rooms are currently disabled. Please set an 8-character passcode." });
-        return;
-      }
       if (rawPasscode !== undefined && rawPasscode !== null && rawPasscode !== "") {
         res.status(400).json({
           error: "Open rooms cannot be created with a passcode.",
@@ -256,11 +242,32 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       res.status(503).json({ error: "Database unavailable." });
       return;
     }
-    const entRow = await postgres.query(
-      `SELECT plan_id, has_overrides, max_participant_capacity, max_room_duration_hours
-       FROM public.resolve_account_entitlement($1)`,
-      [decoded.uid]
-    );
+
+    // Run independent platform settings, entitlement lookup, and passcode hashing concurrently
+    // instead of serializing remote DB RTT and CPU hashing.
+    const [platformSettings, entRow, precomputedPasscodeHash] = await Promise.all([
+      getPlatformSettings(postgres),
+      postgres.query(
+        `SELECT plan_id, has_overrides, max_participant_capacity, max_room_duration_hours
+         FROM public.resolve_account_entitlement($1)`,
+        [decoded.uid]
+      ),
+      accessPolicy === "passcode" ? hashRoomPasscode(rawPasscode) : Promise.resolve(null),
+    ]);
+
+    if (platformSettings.maintenance_mode) {
+      res.status(503).json({ error: "CoWatch is currently undergoing maintenance. Please try again soon." });
+      return;
+    }
+    if (!platformSettings.allow_room_creation) {
+      res.status(403).json({ error: "Room creation is temporarily paused." });
+      return;
+    }
+    if (accessPolicy === "open" && !platformSettings.allow_public_rooms) {
+      res.status(403).json({ error: "Open rooms are currently disabled. Please set an 8-character passcode." });
+      return;
+    }
+
     if (entRow.rows.length === 0) {
       res.status(403).json({
         error: {
@@ -324,7 +331,7 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
 
     if (postgres) {
       try {
-        const passcodeHash = accessPolicy === "passcode" ? await hashRoomPasscode(rawPasscode) : null;
+        const passcodeHash = precomputedPasscodeHash;
         const ownerPasscodeEncrypted = accessPolicy === "passcode" ? encryptPasscodeForOwner(rawPasscode) : null;
 
         const createResult = await postgres.query(

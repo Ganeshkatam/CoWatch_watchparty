@@ -371,37 +371,44 @@ export const Create = () => {
       }
 
       if (coverPhotoFile && user) {
-        const publicUrl = await uploadRoomCoverViaServer(
-          roomName,
-          coverPhotoFile,
-          coverPhotoFile.type,
-        );
-        if (publicUrl) {
-          const token = await getAccessToken();
-          await authAwareFetch(`${serverPath}/updateRoomCover`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              uid: user.id,
-              token,
-              roomId: roomName,
-              coverPhoto: publicUrl,
-            }),
-          }).catch((err) =>
-            console.error("Failed to update room cover", err)
-          );
-        } else {
-          console.error("Cover upload failed: missing publicUrl");
-        }
+        const fileToUpload = coverPhotoFile;
+        const userId = user.id;
+        // Upload & attach the cover asynchronously after SPA navigation so room entry is instant.
+        void (async () => {
+          try {
+            const publicUrl = await uploadRoomCoverViaServer(
+              roomName,
+              fileToUpload,
+              fileToUpload.type,
+            );
+            if (!publicUrl) {
+              console.error("Cover upload failed: missing publicUrl");
+              return;
+            }
+            const token = await getAccessToken();
+            await authAwareFetch(`${serverPath}/updateRoomCover`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                uid: userId,
+                token,
+                roomId: roomName,
+                coverPhoto: publicUrl,
+              }),
+            });
+          } catch (err) {
+            console.error("Failed to update room cover", err);
+          }
+        })();
       }
 
       const finalRoomId = roomName.startsWith("/")
         ? roomName.substring(1)
         : roomName;
-      window.location.assign(`/watch/${finalRoomId}`);
+      history.push(`/watch/${finalRoomId}`);
     } catch (err: any) {
       console.error("Room creation error:", err);
       let msg = "Failed to create room.";

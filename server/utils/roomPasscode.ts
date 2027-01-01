@@ -42,7 +42,9 @@ export async function hashRoomPasscode(passcode?: string | null): Promise<string
     throw new Error('ROOM_PASSCODE_TOO_LONG');
   }
   
-  return await bcrypt.hash(passcode, 12);
+  // Cost 10 keeps strong bcrypt protection for 8-char room passcodes while cutting
+  // pure-JS bcryptjs event-loop blocking by ~4x (existing cost-12 hashes still verify).
+  return await bcrypt.hash(passcode, 10);
 }
 
 /**

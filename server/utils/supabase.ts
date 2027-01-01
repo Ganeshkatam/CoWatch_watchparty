@@ -83,43 +83,95 @@ async function resolveVerifiedSupabaseUser(token: string): Promise<CachedUserRes
   return lookupPromise;
 }
 
+const CUSTOM_SESSION_CACHE_TTL_MS = 5_000;
+const CUSTOM_SESSION_CACHE_MAX_ENTRIES = 500;
+const customSessionCache = new Map<string, { user: NonNullable<CachedUserResult["user"]>; expiresAt: number }>();
+const pendingCustomSessions = new Map<string, Promise<CachedUserResult["user"]>>();
+
+export function invalidateCustomSessionByHash(tokenHash: string): void {
+  if (!tokenHash) return;
+  customSessionCache.delete(tokenHash);
+}
+
+export function invalidateCustomSessionForUser(userId: string): void {
+  if (!userId) return;
+  for (const [hash, entry] of customSessionCache.entries()) {
+    if (entry.user.id === userId) {
+      customSessionCache.delete(hash);
+    }
+  }
+}
+
 /**
- * Pure token validation extracting the verified user subject from Supabase Auth.
+ * Validated custom session lookup with a short bounded cache (invalidated immediately on logout,
+ * session revocation, password reset, or account disable) plus in-flight deduplication.
  */
 async function resolveCustomSessionUser(rawToken: string): Promise<CachedUserResult["user"]> {
   if (!postgres || !rawToken) return null;
-  try {
-    const res = await postgres.query<{
-      id: string;
-      email: string;
-      email_verified_at: string | null;
-      raw_user_meta_data: Record<string, unknown> | null;
-    }>(
-      `SELECT u.id, u.email, u.email_verified_at, u.raw_user_meta_data
-       FROM app_auth.user_sessions s
-       INNER JOIN app_auth.users u ON u.id = s.user_id
-       WHERE s.token_hash = $1
-         AND s.audience = 'customer'
-         AND s.revoked_at IS NULL
-         AND s.mfa_pending = false
-         AND s.idle_expires_at > clock_timestamp()
-         AND s.abs_expires_at > clock_timestamp()
-         AND u.disabled_at IS NULL
-       LIMIT 1`,
-      [sha256Hex(rawToken)],
-    );
-    const row = res.rows[0];
-    if (!row) return null;
-    return {
-      id: row.id,
-      email: row.email,
-      email_confirmed_at: row.email_verified_at,
-      user_metadata: row.raw_user_meta_data || {},
-    };
-  } catch (err) {
-    console.error("[CustomAuth] Session validation error:", err);
-    return null;
+  const tokenHash = sha256Hex(rawToken);
+  const now = Date.now();
+
+  const cached = customSessionCache.get(tokenHash);
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
   }
+
+  const inflight = pendingCustomSessions.get(tokenHash);
+  if (inflight) {
+    return inflight;
+  }
+
+  const lookupPromise = (async (): Promise<CachedUserResult["user"]> => {
+    try {
+      const res = await postgres.query<{
+        id: string;
+        email: string;
+        email_verified_at: string | null;
+        raw_user_meta_data: Record<string, unknown> | null;
+      }>(
+        `SELECT u.id, u.email, u.email_verified_at, u.raw_user_meta_data
+         FROM app_auth.user_sessions s
+         INNER JOIN app_auth.users u ON u.id = s.user_id
+         WHERE s.token_hash = $1
+           AND s.audience = 'customer'
+           AND s.revoked_at IS NULL
+           AND s.mfa_pending = false
+           AND s.idle_expires_at > clock_timestamp()
+           AND s.abs_expires_at > clock_timestamp()
+           AND u.disabled_at IS NULL
+         LIMIT 1`,
+        [tokenHash],
+      );
+      const row = res.rows[0];
+      if (!row) {
+        customSessionCache.delete(tokenHash);
+        return null;
+      }
+      const user = {
+        id: row.id,
+        email: row.email,
+        email_confirmed_at: row.email_verified_at,
+        user_metadata: row.raw_user_meta_data || {},
+      };
+      if (customSessionCache.size >= CUSTOM_SESSION_CACHE_MAX_ENTRIES) {
+        const oldestKey = customSessionCache.keys().next().value;
+        if (oldestKey) customSessionCache.delete(oldestKey);
+      }
+      customSessionCache.set(tokenHash, {
+        user,
+        expiresAt: Date.now() + CUSTOM_SESSION_CACHE_TTL_MS,
+      });
+      return user;
+    } catch (err) {
+      console.error("[CustomAuth] Session validation error:", err);
+      return null;
+    } finally {
+      pendingCustomSessions.delete(tokenHash);
+    }
+  })();
+
+  pendingCustomSessions.set(tokenHash, lookupPromise);
+  return lookupPromise;
 }
 
 export async function validateToken(token: string, requireConfirmation: boolean = true) {
