@@ -758,8 +758,8 @@ export class App extends React.Component<AppProps, AppState> {
     if (mountPicture) {
       this.updatePicture(mountPicture);
     }
-    document.onfullscreenchange = this.onFullScreenChange;
-    document.onkeydown = this.onKeydown;
+    document.addEventListener("fullscreenchange", this.onFullScreenChange);
+    document.addEventListener("keydown", this.onKeydown);
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
 
     this.syncDocumentMetadata();
@@ -862,6 +862,10 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.mediaSessionInterval) {
       window.clearInterval(this.mediaSessionInterval);
       this.mediaSessionInterval = undefined;
+    }
+    if (this.progressUpdater) {
+      window.clearInterval(this.progressUpdater);
+      this.progressUpdater = undefined;
     }
     this.stopWaitingPoll();
     this.teardownSocket();
@@ -3166,7 +3170,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   stopPublishingLocalStream = async () => {
     if (this.localStreamToPublish) {
-      this.socket.emit("CMD:leaveScreenShare");
+      this.socket?.emit("CMD:leaveScreenShare");
       // We don't actually need to unmute if it's a fileshare but this is fine
       this.localSetMute(false);
     }
@@ -3573,7 +3577,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (
       !container.requestFullscreen &&
       //@ts-expect-error
-      container.webkitEnterFullScreen
+      container.webkitEnterFullscreen
     ) {
       // e.g. iPhone doesn't allow requestFullscreen
       //@ts-expect-error
@@ -3782,6 +3786,10 @@ export class App extends React.Component<AppProps, AppState> {
       try {
         const result = await Promise.race([
           new Promise<any>((resolve) => {
+            if (!this.socket) {
+              resolve({ success: true });
+              return;
+            }
             this.socket.emit("CMD:leaveRoom", resolve);
           }),
           new Promise<any>((resolve) => setTimeout(() => resolve({ success: false, error: "Network timeout while leaving room" }), 2000)),

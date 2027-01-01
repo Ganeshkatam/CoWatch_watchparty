@@ -13,7 +13,7 @@ export class LocalMediaSource {
   private sourceBuffer: SourceBuffer | null = null;
   private objectUrl: string | null = null;
   private isAppending: boolean = false;
-  private appendQueue: Uint8Array[] = [];
+  private appendQueue: Array<{ index: number; data: Uint8Array }> = [];
   private appendedChunks: Set<number> = new Set();
   private isMseSupported: boolean = false;
   private onReadyCallback?: () => void;
@@ -91,7 +91,7 @@ export class LocalMediaSource {
       if (!this.appendedChunks.has(i)) {
         const chunk = this.cache.getChunk(i);
         if (chunk) {
-          this.appendQueue.push(chunk);
+          this.appendQueue.push({ index: i, data: chunk });
           this.appendedChunks.add(i);
         }
       }
@@ -110,10 +110,12 @@ export class LocalMediaSource {
 
     try {
       this.isAppending = true;
-      console.log("[LOCAL_MEDIA] appendBuffer chunk", { bytes: nextChunk.byteLength });
-      this.sourceBuffer.appendBuffer(nextChunk as unknown as BufferSource);
+      console.log("[LOCAL_MEDIA] appendBuffer chunk", { index: nextChunk.index, bytes: nextChunk.data.byteLength });
+      this.sourceBuffer.appendBuffer(nextChunk.data as unknown as BufferSource);
     } catch (err: any) {
       console.error("[LOCAL_MEDIA] Error appending buffer to SourceBuffer:", err);
+      // Roll back appendedChunks marker so the chunk can be retried on the next pump
+      this.appendedChunks.delete(nextChunk.index);
       this.isAppending = false;
     }
   }

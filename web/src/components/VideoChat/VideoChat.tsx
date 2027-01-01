@@ -586,19 +586,21 @@ export class VideoChat extends React.Component<VideoChatProps> {
           stream = await navigator?.mediaDevices?.getUserMedia(constraints);
         } catch (e) {
           console.warn("Failed initial getUserMedia with audio+video, falling back:", e);
-          try {
-            stream = await navigator?.mediaDevices?.getUserMedia({
-              audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-                channelCount: 1,
-                sampleRate: 48000,
-              },
-              video: false,
-            });
-          } catch (fallbackErr) {
-            console.warn("Audio-only fallback also failed or was denied:", fallbackErr);
+          if (prefMicOn) {
+            try {
+              stream = await navigator?.mediaDevices?.getUserMedia({
+                audio: {
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true,
+                  channelCount: 1,
+                  sampleRate: 48000,
+                },
+                video: false,
+              });
+            } catch (fallbackErr) {
+              console.warn("Audio-only fallback also failed or was denied:", fallbackErr);
+            }
           }
         }
       }

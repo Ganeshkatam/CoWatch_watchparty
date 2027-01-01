@@ -49,14 +49,12 @@ export const ThemeProvider = ({
     return resolveInitialScheme(appearance);
   });
 
-  // Sync with userAppearance prop from DB
+  // Sync when userAppearance prop changes from DB (never snap back on local toggle)
   useEffect(() => {
-    if (userAppearance && userAppearance !== appearance) {
-      if (userAppearance === "light" || userAppearance === "mantine" || userAppearance === "system") {
-        setAppearanceInternal(userAppearance);
-      }
+    if (userAppearance && (userAppearance === "light" || userAppearance === "mantine" || userAppearance === "system")) {
+      setAppearanceInternal(userAppearance);
     }
-  }, [userAppearance, appearance]);
+  }, [userAppearance]);
 
   // Resolve color scheme and update HTML data attribute
   useEffect(() => {

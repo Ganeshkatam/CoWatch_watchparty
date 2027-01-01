@@ -247,6 +247,7 @@ export class LocalMediaCoordinator {
   private lastError: string | null = null;
   private hasNotifiedFailure: boolean = false;
   private hostReconnectAttempts: number = 0;
+  private lastIceServers?: RTCIceServer[];
   private onStateChange?: (state: LocalMediaState) => void;
   private announceListener: ((data: { manifest: unknown }) => Promise<void>) | null = null;
   private signalListener: ((data: { fromPeerId: string; toPeerId: string; signal: any; epoch: number }) => Promise<void>) | null = null;
@@ -471,6 +472,10 @@ export class LocalMediaCoordinator {
     isInitiator: boolean,
     iceServers?: RTCIceServer[],
   ): LocalMediaPeer {
+    const resolvedIceServers = iceServers && iceServers.length > 0 ? iceServers : this.lastIceServers;
+    if (iceServers && iceServers.length > 0) {
+      this.lastIceServers = iceServers;
+    }
     const peer = new LocalMediaPeer(
       targetPeerId,
       isInitiator,
@@ -497,7 +502,7 @@ export class LocalMediaCoordinator {
         },
       },
       {
-        iceServers,
+        iceServers: resolvedIceServers,
       },
     );
 
@@ -524,7 +529,7 @@ export class LocalMediaCoordinator {
         console.log(
           `[LOCAL_MEDIA] Attempting recovery reconnect to host seed ${peerId} (attempt 1/1)`,
         );
-        const retryPeer = this.createPeer(peerId, true);
+        const retryPeer = this.createPeer(peerId, true, this.lastIceServers);
         retryPeer.startNegotiation().catch((err) => {
           console.warn("[LOCAL_MEDIA] Reconnect startNegotiation failed:", err);
         });

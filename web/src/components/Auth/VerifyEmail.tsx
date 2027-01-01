@@ -91,10 +91,22 @@ export const VerifyEmail = () => {
     try {
       if (isCustomAuthEnabled()) {
         const token = new URLSearchParams(window.location.search).get("token");
-        if (token) await authClient.verifyEmail(token);
+        if (token) {
+          await authClient.verifyEmail(token);
+        } else {
+          const session = await authClient.getSession();
+          if (!session?.user?.emailVerified) {
+            setError("Your email address is not verified yet. Please click the verification link in your inbox.");
+            return;
+          }
+        }
       } else {
-        const { error } = await supabase.auth.refreshSession();
+        const { data, error } = await supabase.auth.refreshSession();
         if (error) throw error;
+        if (!data.user?.email_confirmed_at) {
+          setError("Your email address is not verified yet. Please click the verification link in your inbox.");
+          return;
+        }
       }
       history.replace(getSafeRedirectUrl(next));
     } catch (err: any) {

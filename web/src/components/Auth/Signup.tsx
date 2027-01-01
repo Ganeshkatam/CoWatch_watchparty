@@ -339,6 +339,7 @@ export const Signup = () => {
           termsAgreed: true,
         });
         setSuccess("Account created! Please check your email inbox to verify your address.");
+        setResendCooldown(60);
         return;
       }
       const { data, error } = await supabase.auth.signUp({
@@ -462,6 +463,12 @@ export const Signup = () => {
     if (isDuplicate || resendCooldown > 0 || !email) return;
     setError(null);
     try {
+      if (isCustomAuthEnabled()) {
+        await authClient.resendVerification(email.trim());
+        setSuccess("Confirmation email resent. Please check your inbox.");
+        setResendCooldown(60);
+        return;
+      }
       const { error } = await supabase.auth.resend({
         type: "signup",
         email: email.trim(),
