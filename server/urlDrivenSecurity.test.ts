@@ -1067,11 +1067,19 @@ async function runTests() {
   const adminRouteMatches = [...allOperatorSources.matchAll(/(?:app|router)\.(?:get|post|put|patch|delete)\(\s*["'](\/api\/admin\/[^"']+)["']([\s\S]*?)(?=\r?\n\s*(?:app|router)\.|\r?\n\s*\/\/|$)/g)];
   assert(adminRouteMatches.length >= 3, `Expected at least 3 /api/admin routes, found ${adminRouteMatches.length}`);
 
+  // Static Firewall 8.7E: Every /api/admin/* route must invoke authenticateOperator (directly or via verified checkFeedbackAuth wrapper)
+  const checkFeedbackAuthDelegates =
+    /const\s+checkFeedbackAuth\s*=\s*[\s\S]*?defaultAuthenticateOperator\(/.test(operatorRouterSource);
+  assert(
+    checkFeedbackAuthDelegates,
+    '[Firewall 8.7E Failure] checkFeedbackAuth wrapper must delegate to defaultAuthenticateOperator!'
+  );
+
   for (const match of adminRouteMatches) {
     const routePath = match[1];
     const routeBody = match[2];
     assert(
-      routeBody.includes('authenticateOperator') || routeBody.includes('authenticate('),
+      routeBody.includes('authenticateOperator') || routeBody.includes('authenticate(') || routeBody.includes('checkFeedbackAuth('),
       `[Firewall 8.7E Failure] Admin route ${routePath} does not invoke centralized authenticateOperator!`
     );
   }
