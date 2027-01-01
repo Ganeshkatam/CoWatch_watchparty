@@ -10,9 +10,6 @@ function extractBearerToken(req: Request): string | undefined {
 export const MAX_STORAGE_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MiB
 
 const ALLOWED_IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/png": "png",
   "image/webp": "webp",
 };
 
@@ -39,12 +36,20 @@ function validateImageRequest(
   fileSize: unknown,
 ): { ok: true; ext: string; normalizedMime: string } | { ok: false; code: string; message: string } {
   if (typeof contentType !== "string") {
-    return { ok: false, code: "INVALID_MIME_TYPE", message: "Only JPG, PNG, and WebP images are allowed." };
+    return {
+      ok: false,
+      code: "INVALID_MIME_TYPE",
+      message: "Only WebP images are accepted for upload. Convert raster images to WebP before uploading.",
+    };
   }
   const normalizedMime = contentType.trim().toLowerCase().split(";")[0];
   const ext = ALLOWED_IMAGE_EXTENSIONS[normalizedMime];
   if (!ext) {
-    return { ok: false, code: "INVALID_MIME_TYPE", message: "Only JPG, PNG, and WebP images are allowed." };
+    return {
+      ok: false,
+      code: "INVALID_MIME_TYPE",
+      message: "Only WebP images are accepted for upload. Convert raster images to WebP before uploading.",
+    };
   }
   if (typeof fileSize !== "number" || !Number.isFinite(fileSize) || fileSize <= 0) {
     return { ok: false, code: "INVALID_FILE_SIZE", message: "Image file size must be a positive number." };

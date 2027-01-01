@@ -20,7 +20,17 @@ import { updateUserProfile } from "../../api/profile";
 import config from "../../config";
 import styles from "./AuthShell.module.css";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
-import { autoCreateUsername, openFileSelector, serverPath, uploadAvatarViaServer } from "../../utils/utils";
+import {
+  ALLOWED_SOURCE_IMAGE_ACCEPT,
+  MAX_SOURCE_IMAGE_BYTES,
+  MAX_STORAGE_IMAGE_BYTES,
+  autoCreateUsername,
+  convertImageToWebP,
+  isAllowedSourceImageType,
+  openFileSelector,
+  serverPath,
+  uploadAvatarViaServer,
+} from "../../utils/utils";
 import { getSafeRedirectUrl } from "../../utils/redirect";
 import { calculateAge } from "../../utils/age";
 import { PremiumDatePicker } from "./PremiumDatePicker";
@@ -132,25 +142,32 @@ export const Signup = () => {
 
   const handleUploadCustomPhoto = async () => {
     try {
-      const files = await openFileSelector("image/jpeg,image/png,image/webp");
+      const files = await openFileSelector(ALLOWED_SOURCE_IMAGE_ACCEPT);
       if (!files || files.length === 0) return;
       const file = files[0];
-      const allowed = ["image/jpeg", "image/png", "image/webp"];
-      if (!allowed.includes(file.type)) {
-        setAvatarError("Only JPG, PNG, and WebP images are allowed.");
+      if (!isAllowedSourceImageType(file.type, file.name)) {
+        setAvatarError("Only JPG, PNG, WebP, BMP, and TIFF images are allowed.");
         return;
       }
-      if (file.size > 1 * 1024 * 1024) {
-        setAvatarError("Image must be smaller than 1MB.");
+      if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+        setAvatarError("Image must be 10MB or smaller before conversion.");
         return;
       }
+      const webpBlob = await convertImageToWebP(file, {
+        contentType: file.type,
+        fileName: file.name,
+        maxDimension: 1024,
+        maxBytes: MAX_STORAGE_IMAGE_BYTES,
+      });
+      const baseName = file.name.replace(/\.[^/.]+$/, "") || "avatar";
+      const webpFile = new File([webpBlob], `${baseName}.webp`, { type: "image/webp" });
       setAvatarError(null);
-      setCustomAvatarFile(file);
-      const preview = URL.createObjectURL(file);
+      setCustomAvatarFile(webpFile);
+      const preview = URL.createObjectURL(webpFile);
       setCustomAvatarPreview(preview);
       setSelectedAvatarUrl(null);
     } catch (err) {
-      console.warn("File selection failed:", err);
+      setAvatarError(err instanceof Error ? err.message : "Failed to process image.");
     }
   };
 

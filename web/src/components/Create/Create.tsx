@@ -35,7 +35,13 @@ import {
 import { createRoom } from "../TopBar/TopBar";
 import { getAccessToken } from "../../utils/supabaseClient";
 import { authAwareFetch, isCustomAuthEnabled } from "../../utils/authClient";
-import { serverPath, uploadRoomCoverViaServer } from "../../utils/utils";
+import {
+  ALLOWED_SOURCE_IMAGE_ACCEPT,
+  MAX_SOURCE_IMAGE_BYTES,
+  isAllowedSourceImageType,
+  serverPath,
+  uploadRoomCoverViaServer,
+} from "../../utils/utils";
 import { MetadataContext } from "../../MetadataContext";
 import { useDocumentMetadata } from "../../utils/useDocumentMetadata";
 import styles from "./Create.module.css";
@@ -277,8 +283,12 @@ export const Create = () => {
       setCoverError("");
       return;
     }
-    if (file.size > 1 * 1024 * 1024) {
-      setCoverError("Room picture must be less than 1MB.");
+    if (!isAllowedSourceImageType(file.type, file.name)) {
+      setCoverError("Only JPG, PNG, WebP, BMP, and TIFF images are allowed.");
+      return;
+    }
+    if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+      setCoverError("Room picture must be 10MB or smaller before conversion.");
       return;
     }
     setCoverError("");
@@ -359,36 +369,30 @@ export const Create = () => {
       }
 
       if (coverPhotoFile && user) {
-        if (coverPhotoFile.size > 1 * 1024 * 1024) {
-          setError("Room picture must be less than 1MB.");
-          setLoading(false);
-          return;
-        } else {
-          const publicUrl = await uploadRoomCoverViaServer(
-            roomName,
-            coverPhotoFile,
-            coverPhotoFile.type,
+        const publicUrl = await uploadRoomCoverViaServer(
+          roomName,
+          coverPhotoFile,
+          coverPhotoFile.type,
+        );
+        if (publicUrl) {
+          const token = await getAccessToken();
+          await authAwareFetch(`${serverPath}/updateRoomCover`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              uid: user.id,
+              token,
+              roomId: roomName,
+              coverPhoto: publicUrl,
+            }),
+          }).catch((err) =>
+            console.error("Failed to update room cover", err)
           );
-          if (publicUrl) {
-            const token = await getAccessToken();
-            await authAwareFetch(`${serverPath}/updateRoomCover`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({
-                uid: user.id,
-                token,
-                roomId: roomName,
-                coverPhoto: publicUrl,
-              }),
-            }).catch((err) =>
-              console.error("Failed to update room cover", err)
-            );
-          } else {
-            console.error("Cover upload failed: missing publicUrl");
-          }
+        } else {
+          console.error("Cover upload failed: missing publicUrl");
         }
       }
 
@@ -1078,7 +1082,7 @@ export const Create = () => {
                           <div className={styles.coverButtonRow}>
                             <FileButton
                               onChange={handleCoverPhotoChange}
-                              accept="image/jpeg,image/png,image/webp"
+                              accept={ALLOWED_SOURCE_IMAGE_ACCEPT}
                             >
                               {(props) => (
                                 <Button

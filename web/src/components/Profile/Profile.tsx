@@ -15,7 +15,17 @@ import {
 import { supabase } from "../../utils/supabaseClient";
 import { authClient, isCustomAuthEnabled } from "../../utils/authClient";
 import { updateUserProfile } from "../../api/profile";
-import { serverPath, openFileSelector, apiFetch, uploadAvatarViaServer } from "../../utils/utils";
+import {
+  ALLOWED_SOURCE_IMAGE_ACCEPT,
+  MAX_SOURCE_IMAGE_BYTES,
+  MAX_STORAGE_IMAGE_BYTES,
+  convertImageToWebP,
+  isAllowedSourceImageType,
+  serverPath,
+  openFileSelector,
+  apiFetch,
+  uploadAvatarViaServer,
+} from "../../utils/utils";
 import { parseAccountParams } from "../../utils/routeParams";
 import { MetadataContext } from "../../MetadataContext";
 import { MODAL_SIZES } from "../../utils/designSystem";
@@ -181,30 +191,35 @@ export const Profile: React.FC = () => {
     setAvatarError(null);
 
     try {
-      const files = await openFileSelector("image/*");
+      const files = await openFileSelector(ALLOWED_SOURCE_IMAGE_ACCEPT);
       if (!files || files.length === 0) return;
       const file = files[0];
-      const fileExt = file.name.split(".").pop()?.toLowerCase();
-      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
-      if (!allowedTypes.includes(file.type)) {
-        setAvatarError("Only JPG, PNG, and WebP images are allowed.");
+      if (!isAllowedSourceImageType(file.type, file.name)) {
+        setAvatarError("Only JPG, PNG, WebP, BMP, and TIFF images are allowed.");
         return;
       }
-      if (file.size > 1 * 1024 * 1024) {
-        setAvatarError("Image must be smaller than 1MB.");
+      if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+        setAvatarError("Image must be 10MB or smaller before conversion.");
         return;
       }
 
       setIsUploadingAvatar(true);
 
-      // Optimistically update preview
+      const webpBlob = await convertImageToWebP(file, {
+        contentType: file.type,
+        fileName: file.name,
+        maxDimension: 1024,
+        maxBytes: MAX_STORAGE_IMAGE_BYTES,
+      });
+
+      // Optimistically update preview with the converted WebP image
       let previewUrl: string | null = null;
-      previewUrl = URL.createObjectURL(file);
+      previewUrl = URL.createObjectURL(webpBlob);
       context.setMetadata({ avatarUrl: previewUrl });
 
       try {
-        const { publicUrl, cleanupWarning } = await uploadAvatarViaServer(file, file.type, {
+        const { publicUrl, cleanupWarning } = await uploadAvatarViaServer(webpBlob, "image/webp", {
           cleanupPrevious: true,
         });
         if (cleanupWarning) {

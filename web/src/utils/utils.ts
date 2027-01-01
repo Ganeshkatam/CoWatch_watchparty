@@ -1249,6 +1249,156 @@ async function putSignedStorageUpload(
   }
 }
 
+export const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MiB pre-conversion cap
+export const MAX_STORAGE_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MiB post-conversion storage limit
+export const ALLOWED_SOURCE_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/bmp",
+  "image/tiff",
+] as const;
+export const ALLOWED_SOURCE_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/bmp,image/tiff";
+
+const ALLOWED_SOURCE_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|bmp|tiff?)$/i;
+
+export function isAllowedSourceImageType(mime: string | null | undefined, fileName?: string): boolean {
+  const normalized = typeof mime === "string" ? mime.trim().toLowerCase().split(";")[0] : "";
+  if (normalized) {
+    return (ALLOWED_SOURCE_IMAGE_TYPES as readonly string[]).includes(normalized);
+  }
+  return typeof fileName === "string" && ALLOWED_SOURCE_IMAGE_EXTENSIONS.test(fileName.trim());
+}
+
+function canvasToWebpBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error("Failed to encode image as WebP."));
+          return;
+        }
+        if (blob.type !== "image/webp") {
+          reject(new Error("Your browser does not support WebP image encoding."));
+          return;
+        }
+        resolve(blob);
+      },
+      "image/webp",
+      quality,
+    );
+  });
+}
+
+async function decodeImageForCanvas(
+  file: Blob,
+): Promise<{ width: number; height: number; draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; close: () => void }> {
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      draw: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+      close: () => bitmap.close(),
+    };
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not decode the selected image file."));
+      el.src = objectUrl;
+    });
+    return {
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      draw: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
+      close: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(objectUrl);
+    throw err;
+  }
+}
+
+/**
+ * Converts a raster image (PNG, JPG/JPEG, BMP, TIFF, or oversized WebP) to WebP
+ * in the browser while preserving alpha transparency and bounding output size.
+ */
+export async function convertImageToWebP(
+  file: Blob,
+  options?: {
+    contentType?: string;
+    fileName?: string;
+    quality?: number;
+    maxDimension?: number;
+    maxBytes?: number;
+  },
+): Promise<Blob> {
+  const mime = (options?.contentType || file.type || "").trim().toLowerCase().split(";")[0];
+  const fileName = options?.fileName || (file instanceof File ? file.name : undefined);
+  if (!isAllowedSourceImageType(mime, fileName)) {
+    throw new Error("Only JPG, PNG, WebP, BMP, and TIFF images are allowed.");
+  }
+  if (file.size <= 0) {
+    throw new Error("Image file is empty.");
+  }
+  if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+    throw new Error("Image must be 10MB or smaller before conversion.");
+  }
+
+  const maxBytes = options?.maxBytes ?? MAX_STORAGE_IMAGE_BYTES;
+  // Pass already-compliant WebP uploads through untouched to avoid lossy re-encoding.
+  if (mime === "image/webp" && file.size <= maxBytes) {
+    return file;
+  }
+
+  if (typeof document === "undefined") {
+    throw new Error("WebP image conversion requires a browser environment.");
+  }
+
+  const maxDimension = options?.maxDimension ?? 1920;
+  const decoded = await decodeImageForCanvas(file);
+  try {
+    if (!decoded.width || !decoded.height) {
+      throw new Error("Image dimensions are invalid.");
+    }
+    const scale = Math.min(1, maxDimension / Math.max(decoded.width, decoded.height));
+    const targetW = Math.max(1, Math.round(decoded.width * scale));
+    const targetH = Math.max(1, Math.round(decoded.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas 2D context is unavailable for WebP conversion.");
+    }
+    // Keep background cleared so PNG/WebP transparency is preserved.
+    ctx.clearRect(0, 0, targetW, targetH);
+    decoded.draw(ctx, targetW, targetH);
+
+    const initialQuality = options?.quality ?? 0.85;
+    const qualities = [initialQuality, 0.78, 0.68, 0.56].filter((q, i, arr) => i === 0 || q < arr[i - 1]);
+    let webpBlob: Blob | null = null;
+    for (const q of qualities) {
+      const candidate = await canvasToWebpBlob(canvas, q);
+      webpBlob = candidate;
+      if (candidate.size <= maxBytes) {
+        return candidate;
+      }
+    }
+    if (webpBlob && webpBlob.size > maxBytes) {
+      throw new Error("Image is still larger than 1MB after WebP conversion. Try a smaller image.");
+    }
+    return webpBlob!;
+  } finally {
+    decoded.close();
+  }
+}
+
 export async function uploadAvatarViaServer(
   file: Blob,
   contentType: string,
@@ -1259,6 +1409,11 @@ export async function uploadAvatarViaServer(
   if (!customAuth && !token) {
     throw new Error("Authentication required");
   }
+  const webpBlob = await convertImageToWebP(file, {
+    contentType,
+    maxDimension: 1024,
+    maxBytes: MAX_STORAGE_IMAGE_BYTES,
+  });
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
   const authRes = await apiFetch<{
     signedUrl: string;
@@ -1270,11 +1425,11 @@ export async function uploadAvatarViaServer(
     requireAuth: true,
     headers: authHeaders,
     body: {
-      contentType,
-      fileSize: file.size,
+      contentType: "image/webp",
+      fileSize: webpBlob.size,
     },
   });
-  await putSignedStorageUpload(authRes.signedUrl, file, authRes.contentType || contentType);
+  await putSignedStorageUpload(authRes.signedUrl, webpBlob, authRes.contentType || "image/webp");
 
   let cleanupWarning = false;
   if (options?.cleanupPrevious && authRes.path) {
@@ -1301,6 +1456,11 @@ export async function uploadRoomCoverViaServer(
   file: Blob,
   contentType: string,
 ): Promise<string> {
+  const webpBlob = await convertImageToWebP(file, {
+    contentType,
+    maxDimension: 1920,
+    maxBytes: MAX_STORAGE_IMAGE_BYTES,
+  });
   const authRes = await apiFetch<{
     signedUrl: string;
     publicUrl: string;
@@ -1310,11 +1470,11 @@ export async function uploadRoomCoverViaServer(
     requireAuth: true,
     body: {
       roomId,
-      contentType,
-      fileSize: file.size,
+      contentType: "image/webp",
+      fileSize: webpBlob.size,
     },
   });
-  await putSignedStorageUpload(authRes.signedUrl, file, authRes.contentType || contentType);
+  await putSignedStorageUpload(authRes.signedUrl, webpBlob, authRes.contentType || "image/webp");
   return authRes.publicUrl;
 }
 

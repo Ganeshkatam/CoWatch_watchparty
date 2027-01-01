@@ -99,19 +99,21 @@ test("storageRouter enforces auth, ownership, MIME, size, path safety, and clean
   });
   assert.equal(unverifiedRes.status, 403);
 
-  // 3. Invalid MIME rejected
-  const badMimeRes = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ contentType: "image/svg+xml", fileSize: 1024 }),
-  });
-  assert.equal(badMimeRes.status, 400);
+  // 3. Invalid MIME types (non-WebP) rejected
+  for (const rejectedMime of ["image/svg+xml", "image/png", "image/jpeg", "image/bmp", "image/tiff"]) {
+    const badMimeRes = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
+      body: JSON.stringify({ contentType: rejectedMime, fileSize: 1024 }),
+    });
+    assert.equal(badMimeRes.status, 400, `Expected ${rejectedMime} to be rejected`);
+  }
 
   // 4. Oversized file (> 1 MiB) rejected
   const bigRes = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ contentType: "image/png", fileSize: MAX_STORAGE_IMAGE_BYTES + 1 }),
+    body: JSON.stringify({ contentType: "image/webp", fileSize: MAX_STORAGE_IMAGE_BYTES + 1 }),
   });
   assert.equal(bigRes.status, 400);
 
@@ -127,26 +129,26 @@ test("storageRouter enforces auth, ownership, MIME, size, path safety, and clean
   const traversalRes = await fetch(`${baseUrl}/api/storage/room-cover/upload-url`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ roomId: "../other-user/room", contentType: "image/png", fileSize: 2048 }),
+    body: JSON.stringify({ roomId: "../other-user/room", contentType: "image/webp", fileSize: 2048 }),
   });
   assert.equal(traversalRes.status, 400);
 
-  // 7. Avatar upload-url does NOT delete existing avatars before upload succeeds
+  // 7. Avatar upload-url enforces WebP path and does NOT delete existing avatars before upload succeeds
   const avatarOk = await fetch(`${baseUrl}/api/storage/avatar/upload-url`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ contentType: "image/jpeg", fileSize: 5000 }),
+    body: JSON.stringify({ contentType: "image/webp", fileSize: 5000 }),
   });
   assert.equal(avatarOk.status, 200);
   const avatarJson = (await avatarOk.json()) as Record<string, unknown>;
-  assert.match(String(avatarJson.path), /^user-1\/profile_\d+\.jpg$/);
+  assert.match(String(avatarJson.path), /^user-1\/profile_\d+\.webp$/);
   assert.equal(storage.calls.some((c) => c.op === "remove"), false);
 
-  // 7b. Post-upload cleanup removes older avatars, skips traversal entries, and preserves keepPath
+  // 7b. Post-upload cleanup removes older legacy avatars, skips traversal entries, and preserves keepPath
   const cleanupCrossUser = await fetch(`${baseUrl}/api/storage/avatar/cleanup`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
-    body: JSON.stringify({ keepPath: "user-2/profile_1.jpg" }),
+    body: JSON.stringify({ keepPath: "user-2/profile_1.webp" }),
   });
   assert.equal(cleanupCrossUser.status, 400);
 
@@ -166,15 +168,22 @@ test("storageRouter enforces auth, ownership, MIME, size, path safety, and clean
   const removeCall = storage.calls.find((c) => c.op === "remove");
   assert.deepEqual(removeCall?.arg, ["user-1/old_avatar.png"]);
 
-  // 8. Owner room-cover upload succeeds with canonical path
-  const coverOk = await fetch(`${baseUrl}/api/storage/room-cover/upload-url`, {
+  // 8. Owner room-cover upload succeeds with canonical .webp path (and rejects non-WebP)
+  const coverNonWebp = await fetch(`${baseUrl}/api/storage/room-cover/upload-url`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
     body: JSON.stringify({ roomId: "room-owned", contentType: "image/png", fileSize: 4096 }),
   });
+  assert.equal(coverNonWebp.status, 400);
+
+  const coverOk = await fetch(`${baseUrl}/api/storage/room-cover/upload-url`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer valid-user-1" },
+    body: JSON.stringify({ roomId: "room-owned", contentType: "image/webp", fileSize: 4096 }),
+  });
   assert.equal(coverOk.status, 200);
   const coverJson = (await coverOk.json()) as Record<string, unknown>;
-  assert.equal(coverJson.path, "user-1/room-owned/cover.png");
+  assert.equal(coverJson.path, "user-1/room-owned/cover.webp");
 });
 
 test("storageRouter surfaces cleanupWarning without failing upload when avatar cleanup errors", async (t) => {

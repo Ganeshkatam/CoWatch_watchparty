@@ -50,7 +50,10 @@ import { InviteModal } from "../Modal/InviteModal";
 import { type RoomSummary } from "./MyRooms";
 import { type RoomDetailsData } from "./RoomDetails";
 import {
+  ALLOWED_SOURCE_IMAGE_ACCEPT,
+  MAX_SOURCE_IMAGE_BYTES,
   getRoomUrl,
+  isAllowedSourceImageType,
   serverPath,
   isTerminalRoom,
   apiFetch,
@@ -215,8 +218,12 @@ export const EditRoomModal = ({
 
   const handleFileChange = (payload: File | null) => {
     if (payload) {
-      if (payload.size >= 1 * 1024 * 1024) {
-        setError("Cover photo must be less than 1MB.");
+      if (!isAllowedSourceImageType(payload.type, payload.name)) {
+        setError("Only JPG, PNG, WebP, BMP, and TIFF images are allowed.");
+        return;
+      }
+      if (payload.size > MAX_SOURCE_IMAGE_BYTES) {
+        setError("Cover photo must be 10MB or smaller before conversion.");
         return;
       }
       setRemoveCover(false);
@@ -436,7 +443,7 @@ export const EditRoomModal = ({
                     </div>
                     <div className={editModalStyles.coverActions}>
                       <Group gap="xs">
-                        <FileButton onChange={handleFileChange} accept="image/png,image/jpeg,image/webp" disabled={isRoomActive || isSaving}>
+                        <FileButton onChange={handleFileChange} accept={ALLOWED_SOURCE_IMAGE_ACCEPT} disabled={isRoomActive || isSaving}>
                           {(props) => (
                             <Button variant="default" size="xs" disabled={isRoomActive || isSaving} {...props}>
                               Change cover
@@ -829,8 +836,14 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
     const file = event.target.files?.[0];
     if (!file || !onUpdateCover) return;
 
-    if (file.size >= 1 * 1024 * 1024) {
-      showUserMessage({ ...USER_MESSAGES.GENERIC_ACTION_FAILED, message: "Cover photo must be less than 1MB." });
+    if (!isAllowedSourceImageType(file.type, file.name)) {
+      showUserMessage({ ...USER_MESSAGES.GENERIC_ACTION_FAILED, message: "Only JPG, PNG, WebP, BMP, and TIFF images are allowed." });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+      showUserMessage({ ...USER_MESSAGES.GENERIC_ACTION_FAILED, message: "Cover photo must be 10MB or smaller before conversion." });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -1199,7 +1212,7 @@ const GridRoomCard = ({
               >
                 <IconPhotoPlus size={14} color="white" />
               </ActionIcon>
-              <input type="file" accept="image/*" ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
+              <input type="file" accept={ALLOWED_SOURCE_IMAGE_ACCEPT} ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
             </>
           )}
           <Menu shadow="md" width={220} position="bottom-end">
@@ -1372,7 +1385,7 @@ const StackRoomCard = ({
             >
               <IconPhotoPlus size={14} color="white" />
             </ActionIcon>
-            <input type="file" accept="image/*" ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
+            <input type="file" accept={ALLOWED_SOURCE_IMAGE_ACCEPT} ref={actions.fileInputRef} style={{ display: 'none' }} onChange={actions.handleFileUpload} />
           </>
         )}
       </div>
