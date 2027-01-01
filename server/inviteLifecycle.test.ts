@@ -1,7 +1,11 @@
 import assert from 'node:assert';
 import express from 'express';
 import type { Server as HttpServer } from 'node:http';
+import config from './config.ts';
 import { supabaseAdmin } from './utils/supabase.ts';
+
+// This test suite exercises Supabase Bearer token fixtures.
+(config as any).AUTH_ENGINE = 'supabase';
 import { setPostgresForTesting } from './utils/postgres.ts';
 import { notificationService } from './notifications/notificationService.ts';
 import {
@@ -485,28 +489,29 @@ async function runInviteLifecycleTests() {
     resetInviteRateLimitsForTesting();
     dispatchedNotifications.length = 0;
 
-    // Send first invitation with invitationId: 'idempotent-inv-123'
+    // Send first invitation with a canonical UUID invitationId
+    const invIdA = '11111111-1111-4111-8111-000000000123';
     const resA1 = await fetch(`${baseUrl}/api/notifications/invite`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer bearer-user-owner' },
       body: JSON.stringify({
         roomId: 'perm-active',
         targetUsername: 'target_invitee',
-        invitationId: 'idempotent-inv-123',
+        invitationId: invIdA,
       }),
     });
     assert.strictEqual(resA1.status, 200);
     assert.strictEqual(dispatchedNotifications.length, 1);
     const eventId1 = dispatchedNotifications[0].eventId;
 
-    // Send duplicate invitation with identical invitationId: 'idempotent-inv-123'
+    // Send duplicate invitation with identical invitationId
     const resA2 = await fetch(`${baseUrl}/api/notifications/invite`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer bearer-user-owner' },
       body: JSON.stringify({
         roomId: 'perm-active',
         targetUsername: 'target_invitee',
-        invitationId: 'idempotent-inv-123',
+        invitationId: invIdA,
       }),
     });
     assert.strictEqual(resA2.status, 200);
@@ -520,14 +525,15 @@ async function runInviteLifecycleTests() {
       'Identical invitationId must yield identical eventId for idempotency deduplication',
     );
 
-    // Send new invitation with distinct invitationId: 'idempotent-inv-124'
+    // Send new invitation with distinct canonical UUID invitationId
+    const invIdB = '11111111-1111-4111-8111-000000000124';
     const resB = await fetch(`${baseUrl}/api/notifications/invite`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer bearer-user-owner' },
       body: JSON.stringify({
         roomId: 'perm-active',
         targetUsername: 'target_invitee',
-        invitationId: 'idempotent-inv-124',
+        invitationId: invIdB,
       }),
     });
     assert.strictEqual(resB.status, 200);
@@ -554,7 +560,7 @@ async function runInviteLifecycleTests() {
         body: JSON.stringify({
           roomId: 'perm-active',
           targetUsername: 'target_invitee',
-          invitationId: `rate-test-${i}`,
+          invitationId: `22222222-2222-4222-8222-00000000000${i}`,
         }),
       });
       assert.strictEqual(rateCheckRes.status, 200, `Invite ${i + 1} within window should succeed`);
@@ -566,7 +572,7 @@ async function runInviteLifecycleTests() {
       body: JSON.stringify({
         roomId: 'perm-active',
         targetUsername: 'target_invitee',
-        invitationId: 'rate-test-exceeded',
+        invitationId: '22222222-2222-4222-8222-000000000099',
       }),
     });
     assert.strictEqual(rateExceededRes.status, 429, '11th invite from caller must be rejected with 429');
@@ -637,7 +643,9 @@ async function runInviteLifecycleTests() {
   }
 }
 
-runInviteLifecycleTests().catch((err) => {
-  console.error('Test execution failed:', err);
-  process.exit(1);
-});
+runInviteLifecycleTests()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error('Test execution failed:', err);
+    process.exit(1);
+  });

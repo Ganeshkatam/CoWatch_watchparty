@@ -16,7 +16,11 @@ import {
 } from '../../web/src/utils/notificationAction.ts';
 import { verifyAdmissionToken, issueRoomAdmissionToken } from '../utils/admissionToken.ts';
 import { isTerminalRoom } from '../lifecycle/types.ts';
+import config from '../config.ts';
 import { supabaseAdmin } from '../utils/supabase.ts';
+
+// This test suite exercises Supabase Bearer token fixtures.
+(config as any).AUTH_ENGINE = 'supabase';
 
 /**
  * INVITE-002 Unified CoWatch Invitation System End-to-End Test Suite

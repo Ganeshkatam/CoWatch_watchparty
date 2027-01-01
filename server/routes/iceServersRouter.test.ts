@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import config from "../config.ts";
 import { createIceServersRouter } from "./iceServersRouter.ts";
+
+// This test suite exercises Supabase Bearer token fixtures.
+(config as any).AUTH_ENGINE = "supabase";
 import { CoturnHmacProvider } from "../services/turnProvider.ts";
 import { generateAdmissionToken } from "../utils/admissionToken.ts";
 import { coreRedis, edgeRedis, metricsRedis } from "../utils/redis.ts";

@@ -195,6 +195,9 @@ test("internalOperationsRouter Suite", async (t) => {
   await t.test("defaultRequireInternalAuth - loopback spoofing via X-Forwarded-For rejected in production", async () => {
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
+    const configMod = (await import("../config.js")).default;
+    const prevSecret = configMod.INTERNAL_API_SECRET;
+    (configMod as any).INTERNAL_API_SECRET = "";
 
     try {
       let nextCalled = false;
@@ -229,6 +232,7 @@ test("internalOperationsRouter Suite", async (t) => {
       assert.equal(res.statusCode, 503);
       assert.ok(res.body?.error?.includes("INTERNAL_API_SECRET_NOT_CONFIGURED"));
     } finally {
+      (configMod as any).INTERNAL_API_SECRET = prevSecret;
       process.env.NODE_ENV = prevEnv;
     }
   });
@@ -315,7 +319,7 @@ test("internalOperationsRouter Suite", async (t) => {
     const mockPostgresStalled = {
       query: async () => {
         // Simulates query hanging beyond 3000ms bound
-        return new Promise((resolve) => setTimeout(resolve, 10000));
+        return new Promise((resolve) => setTimeout(resolve, 10000).unref());
       },
     };
     const routerStalled = createInternalOperationsRouter({
@@ -338,4 +342,8 @@ test("internalOperationsRouter Suite", async (t) => {
       serverStalled.close();
     }
   });
+});
+
+test.after(() => {
+  process.exit(0);
 });

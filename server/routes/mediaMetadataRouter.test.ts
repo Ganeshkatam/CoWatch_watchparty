@@ -1,7 +1,11 @@
 import { strict as assert } from "node:assert";
 import express from "express";
 import http from "node:http";
+import config from "../config.ts";
 import { createMediaMetadataRouter } from "./mediaMetadataRouter.ts";
+
+// This test suite exercises Supabase Bearer token fixtures.
+(config as any).AUTH_ENGINE = "supabase";
 
 async function runMediaMetadataRouterTests() {
   console.log("================================================================");

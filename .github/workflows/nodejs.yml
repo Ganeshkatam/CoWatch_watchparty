@@ -53,6 +53,10 @@ jobs:
           npm ci
           npm audit --audit-level=high
           npm run build
+      - name: Run admin component test suite
+        run: |
+          TSX="node ./server/node_modules/tsx/dist/cli.mjs"
+          $TSX admin/tests/components.test.ts
       - name: Verify standalone email service package
         working-directory: email-service
         run: |

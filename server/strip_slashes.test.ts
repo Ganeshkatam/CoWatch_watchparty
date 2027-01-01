@@ -51,6 +51,9 @@ async function runTests() {
   const mockClient: any = {
     query: async (sql: string) => {
       executedQueries.push(sql.trim());
+      if (sql.includes("information_schema.columns")) {
+        return { rows: [{ exists: 1 }], rowCount: 1 };
+      }
       if (sql.includes("UPDATE rooms")) {
         return { rowCount: 2 };
       }
@@ -83,6 +86,9 @@ async function runTests() {
       if (sql.trim() === "ROLLBACK") {
         rollbackExecuted = true;
         return {};
+      }
+      if (sql.includes("information_schema.columns")) {
+        return { rows: [{ exists: 1 }], rowCount: 1 };
       }
       if (sql.includes("UPDATE rooms")) {
         throw new Error("Simulated database failure");

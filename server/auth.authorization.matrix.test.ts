@@ -12,8 +12,12 @@
 
 import express from 'express';
 import type { Server } from 'http';
+import config from './config.ts';
 import { supabaseAdmin } from './utils/supabase.ts';
 import { createNotificationRouter } from './notifications/notificationRouter.ts';
+
+// This test suite exercises Supabase Bearer token fixtures.
+(config as any).AUTH_ENGINE = 'supabase';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {

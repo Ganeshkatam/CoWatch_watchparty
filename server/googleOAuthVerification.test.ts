@@ -77,9 +77,11 @@ async function runTests() {
     !supabaseUtilsSource.includes('google_signup_verifications'),
     'Test 6 Failed: server/utils/supabase.ts still references google_signup_verifications'
   );
+  // Custom backend-owned sessions in app_auth.user_sessions use opaque session token_hash;
+  // ensure no legacy custom Google confirmation token table/query exists.
   assert(
-    !supabaseUtilsSource.includes('token_hash'),
-    'Test 6b Failed: server/utils/supabase.ts still references token_hash'
+    !supabaseUtilsSource.includes('confirm-google-signup') && !supabaseUtilsSource.includes('signup_verification'),
+    'Test 6b Failed: server/utils/supabase.ts still references legacy Google confirmation token logic'
   );
 
   // Test 7: ConfirmGoogleSignup.tsx converted to redirect (not deleted per rule)

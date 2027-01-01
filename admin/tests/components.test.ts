@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import React from "react";
+
+const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 
@@ -39,7 +42,7 @@ test("resolveTheme handles light, dark, and system preferences", () => {
 });
 
 test("tokens.css defines identical semantic token names for Light and Dark themes with zero violet/purple", () => {
-  const css = fs.readFileSync(path.resolve("admin/src/theme/tokens.css"), "utf8");
+  const css = fs.readFileSync(path.join(ADMIN_ROOT, "src/theme/tokens.css"), "utf8");
   const lightMatch = css.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
   const darkMatch = css.match(/\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/);
   assert.ok(lightMatch && darkMatch, "Both [data-theme='light'] and [data-theme='dark'] blocks must exist");
@@ -64,25 +67,25 @@ test("tokens.css defines identical semantic token names for Light and Dark theme
 });
 
 test("components.css and all new component TS/TSX files have zero hardcoded HEX colours, zero Supabase imports, zero customer imports, zero native dialogs", () => {
-  const componentsCss = fs.readFileSync(path.resolve("admin/src/theme/components.css"), "utf8");
+  const componentsCss = fs.readFileSync(path.join(ADMIN_ROOT, "src/theme/components.css"), "utf8");
   assert.doesNotMatch(componentsCss, /#[0-9a-f]{3,8}\b/i, "components.css must consume semantic tokens only");
 
   const dirs = [
-    "admin/src/theme",
-    "admin/src/layouts",
-    "admin/src/components/ui",
-    "admin/src/components/navigation",
-    "admin/src/components/data-display",
-    "admin/src/components/forms",
-    "admin/src/components/feedback",
-    "admin/src/components/operational",
+    "src/theme",
+    "src/layouts",
+    "src/components/ui",
+    "src/components/navigation",
+    "src/components/data-display",
+    "src/components/forms",
+    "src/components/feedback",
+    "src/components/operational",
   ];
   let scanned = 0;
   for (const dir of dirs) {
-    for (const file of fs.readdirSync(path.resolve(dir))) {
+    for (const file of fs.readdirSync(path.join(ADMIN_ROOT, dir))) {
       if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
       scanned++;
-      const src = fs.readFileSync(path.resolve(dir, file), "utf8");
+      const src = fs.readFileSync(path.join(ADMIN_ROOT, dir, file), "utf8");
       assert.doesNotMatch(src, /#[0-9a-f]{3,8}\b/i, `${dir}/${file} must not hardcode HEX colours`);
       assert.doesNotMatch(src, /@supabase\/supabase-js|lib\/supabase/i, `${dir}/${file} must not access Supabase directly`);
       assert.doesNotMatch(src, /from\s+["']\.\.\/\.\.\/\.\.\/src/i, `${dir}/${file} must not import customer app code`);
@@ -517,7 +520,7 @@ test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted
 });
 
 test("legacy styles.css contains zero violet/purple hardcoded colours", () => {
-  const legacyCss = fs.readFileSync(path.resolve("admin/src/styles.css"), "utf8");
+  const legacyCss = fs.readFileSync(path.join(ADMIN_ROOT, "src/styles.css"), "utf8");
   assert.doesNotMatch(legacyCss, /#6c63ff|#7c6cff|#7d75ff|#5a4be7|rgba\(108,\s*99,\s*255/i);
 });
 

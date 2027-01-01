@@ -61,7 +61,7 @@ export async function stripSlashesFromDatabase(
     let roomsUpdated = 0;
     let lifecycleEventsUpdated = 0;
 
-    if (hasRoomIdCol.rows.length > 0) {
+    if (Array.isArray(hasRoomIdCol?.rows) && hasRoomIdCol.rows.length > 0) {
       const res1 = await client.query(`
         UPDATE rooms 
         SET "roomId" = REGEXP_REPLACE("roomId", '^/+', '') 
