@@ -1,7 +1,21 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { BarChart3, Download, RefreshCw, TrendingUp } from "lucide-react";
-import { adminFetch } from "../lib/api";
+import {
+  Activity,
+  ArrowRight,
+  BarChart3,
+  Download,
+  Flag,
+  Layers,
+  MessageSquare,
+  Monitor,
+  RefreshCw,
+  Shield,
+  TrendingUp,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl, Tabs } from "../components/ui/index";
@@ -28,6 +42,13 @@ interface TopHostRow {
   activeCount: number;
 }
 
+interface RecentActivityRow {
+  id: string;
+  kind: string;
+  title: string;
+  created_at: string;
+}
+
 interface AnalyticsPayload {
   generatedAt: string;
   windowDays: number;
@@ -40,6 +61,11 @@ interface AnalyticsPayload {
     permanentRooms: number;
     totalMessages: number;
     totalBans: number;
+    openReports?: number;
+    totalReports?: number;
+    activeUsersWindow?: number;
+    activeUsers24h?: number;
+    liveSessions?: number;
   };
   series: {
     signups: DailyPoint[];
@@ -50,6 +76,7 @@ interface AnalyticsPayload {
     signups: { current: number; previous: number; changePct: number | null };
     roomsCreated: { current: number; previous: number; changePct: number | null };
     messagesSent?: { current: number; previous: number; changePct: number | null };
+    reports?: { current: number; previous: number; changePct: number | null };
     emailDeliveryRate: { current: number | null; previous: number | null; changePts: number | null };
     feedbackAvgRating: { current: number | null; previous: number | null; changePct: number | null };
   };
@@ -57,10 +84,12 @@ interface AnalyticsPayload {
     roomsByStatus: Array<{ status: string; count: number }>;
     roomsByPolicy: Array<{ policy: string; count: number }>;
     reportsByStatus: Array<{ status: string; count: number }>;
+    reportsByCategory?: Array<{ category: string; count: number }>;
     emailsByStatus: Array<{ status: string; count: number }>;
     plans: Array<{ plan_id: string; count: number }>;
     topHosts?: TopHostRow[];
   };
+  recentActivity?: RecentActivityRow[];
   feedback: {
     total: number;
     avgRating: number | null;
@@ -72,11 +101,11 @@ interface AnalyticsPayload {
 
 type WindowKey = "7" | "30" | "90" | "365";
 type ChartMode = "area" | "bar";
-type AnalyticsTab = "overview" | "growth" | "operations";
+type AnalyticsTab = "overview" | "users" | "rooms" | "engagement" | "safety" | "system";
 
 const VALID_WINDOWS = new Set<WindowKey>(["7", "30", "90", "365"]);
 const VALID_CHARTS = new Set<ChartMode>(["area", "bar"]);
-const VALID_TABS = new Set<AnalyticsTab>(["overview", "growth", "operations"]);
+const VALID_TABS = new Set<AnalyticsTab>(["overview", "users", "rooms", "engagement", "safety", "system"]);
 
 function formatShortDate(isoDay: string): string {
   const parts = isoDay.split("-");
@@ -84,6 +113,53 @@ function formatShortDate(isoDay: string): string {
   const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
   if (Number.isNaN(d.getTime())) return isoDay;
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+}
+
+function formatCategoryLabel(raw: string): string {
+  switch (raw) {
+    case "inappropriate_content":
+      return "Inappropriate Content";
+    case "hate_speech":
+      return "Hate Speech";
+    case "harassment":
+      return "Harassment";
+    case "spam":
+      return "Spam";
+    case "copyright":
+      return "Copyright";
+    case "other":
+      return "Other";
+    default:
+      return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+}
+
+function formatPolicyLabel(raw: string): string {
+  switch (raw) {
+    case "open":
+    case "public":
+      return "Open Rooms";
+    case "passcode":
+    case "protected":
+      return "Passcode Protected";
+    case "invite":
+    case "invite_only":
+      return "Invite Only";
+    case "private":
+      return "Private";
+    default:
+      return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+}
+
+function formatActivityTitle(item: RecentActivityRow): string {
+  if (item.kind === "user") return `New member joined · ${item.title}`;
+  if (item.kind === "room") return `Room created · ${item.title}`;
+  const humanAction = item.title
+    .replace(/\./g, " ")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return humanAction;
 }
 
 function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
@@ -107,6 +183,23 @@ function toCumulative(points: DailyPoint[]): DailyPoint[] {
   });
 }
 
+function bucketPoints(points: DailyPoint[], targetBuckets = 5): Array<{ label: string; count: number }> {
+  if (points.length === 0) return [];
+  const count = Math.min(targetBuckets, points.length);
+  const size = Math.ceil(points.length / count);
+  const out: Array<{ label: string; count: number }> = [];
+  for (let i = 0; i < points.length; i += size) {
+    const slice = points.slice(i, i + size);
+    const start = formatShortDate(slice[0].day);
+    const end = formatShortDate(slice[slice.length - 1].day);
+    out.push({
+      label: slice.length === 1 ? start : `${start} – ${end}`,
+      count: slice.reduce((s, p) => s + p.count, 0),
+    });
+  }
+  return out;
+}
+
 function csvCell(value: string | number): string {
   const raw = String(value);
   return /[",\n\r]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
@@ -122,15 +215,12 @@ const InteractiveSeriesChart: React.FC<{
   const gradId = useId().replace(/:/g, "");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const series = useMemo(
-    () => (cumulative ? toCumulative(points) : points),
-    [points, cumulative],
-  );
+  const series = useMemo(() => (cumulative ? toCumulative(points) : points), [points, cumulative]);
   const cumulativeTotals = useMemo(() => toCumulative(points), [points]);
   const rawTotal = useMemo(() => points.reduce((s, p) => s + p.count, 0), [points]);
 
   if (series.length === 0) {
-    return <EmptyState title={`No ${label} data`} description="Data will appear once activity is recorded." />;
+    return <EmptyState title={`No ${label} data`} description="Activity will appear once recorded." />;
   }
 
   const maxVal = Math.max(1, ...series.map((p) => p.count));
@@ -210,13 +300,7 @@ const InteractiveSeriesChart: React.FC<{
                 strokeWidth="1"
                 strokeDasharray={val === 0 ? undefined : "3 4"}
               />
-              <text
-                x={padL - 8}
-                y={y + 4}
-                textAnchor="end"
-                fontSize="10"
-                fill="var(--text-muted)"
-              >
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)">
                 {val}
               </text>
             </g>
@@ -244,14 +328,7 @@ const InteractiveSeriesChart: React.FC<{
         ) : (
           <>
             <path d={areaPath} fill={`url(#${gradId})`} />
-            <path
-              d={linePath}
-              fill="none"
-              stroke={colorVar}
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <path d={linePath} fill="none" stroke={colorVar} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             {coords.length <= 31 &&
               coords.map(({ x, y, pt }, idx) =>
                 pt.count > 0 || hoverIdx === idx ? (
@@ -293,6 +370,48 @@ const InteractiveSeriesChart: React.FC<{
   );
 };
 
+const BucketedBarChart: React.FC<{ buckets: Array<{ label: string; count: number }>; unit: string }> = ({ buckets, unit }) => {
+  const maxVal = Math.max(1, ...buckets.map((b) => b.count));
+  const total = buckets.reduce((s, b) => s + b.count, 0);
+  if (buckets.length === 0 || total === 0) {
+    return <EmptyState title={`No ${unit} in this period`} description="Try switching to a wider date range." />;
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 10, alignItems: "end", height: 140, paddingTop: 12 }}>
+        {buckets.map((b, idx) => {
+          const pct = b.count > 0 ? Math.max(10, Math.round((b.count / maxVal) * 100)) : 4;
+          const isLast = idx === buckets.length - 1;
+          return (
+            <div key={b.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
+              <span className="cw-tabular" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontWeight: "var(--weight-semibold)" }}>
+                {b.count}
+              </span>
+              <div
+                style={{
+                  width: "100%",
+                  maxWidth: 48,
+                  height: `${pct}%`,
+                  borderRadius: "var(--radius-sm) var(--radius-sm) 2px 2px",
+                  background: b.count === 0 ? "var(--bg-elevated)" : isLast ? "var(--brand-primary)" : "var(--brand-primary-soft)",
+                  border: b.count > 0 && !isLast ? "1px solid var(--brand-primary)" : "none",
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 8 }}>
+        {buckets.map((b) => (
+          <span key={b.label} style={{ fontSize: "10px", color: "var(--text-muted)", textAlign: "center", lineHeight: 1.2 }}>
+            {b.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const BreakdownBars: React.FC<{
   rows: Array<{ label: string; count: number; colorVar?: string }>;
   emptyTitle: string;
@@ -311,7 +430,7 @@ const BreakdownBars: React.FC<{
               <span className="cw-analytics-bar-label">{r.label}</span>
               <span className="cw-analytics-bar-val cw-tabular">
                 {r.count.toLocaleString()}
-                <span className="cw-analytics-bar-pct">{pct.toFixed(1)}%</span>
+                <span className="cw-analytics-bar-pct">{pct.toFixed(0)}%</span>
               </span>
             </div>
             <div className="cw-analytics-bar-track">
@@ -332,16 +451,16 @@ const PolicyDonut: React.FC<{
 }> = ({ rows }) => {
   const total = rows.reduce((s, r) => s + r.count, 0);
   if (rows.length === 0 || total === 0) {
-    return <EmptyState title="No rooms" description="No access policy data yet." />;
+    return <EmptyState title="No rooms" description="No room access data yet." />;
   }
-  const palette = ["var(--brand-primary)", "var(--viz-teal)", "var(--viz-amber)", "var(--viz-pink)"];
+  const palette = ["var(--brand-primary)", "var(--viz-amber)", "var(--viz-teal)", "var(--viz-pink)"];
   const r = 46;
   const circumference = 2 * Math.PI * r;
   let offset = 0;
 
   return (
     <div className="cw-analytics-donut-wrap">
-      <svg width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={`Room access policies: ${total} total`}>
+      <svg width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={`Room access: ${total} total`}>
         <circle cx="62" cy="62" r={r} fill="none" stroke="var(--bg-elevated)" strokeWidth="14" />
         {rows.map((item, idx) => {
           const frac = item.count / total;
@@ -371,17 +490,17 @@ const PolicyDonut: React.FC<{
         </text>
       </svg>
 
-      <div style={{ flex: 1, minWidth: 150, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+      <div style={{ flex: 1, minWidth: 140, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
         {rows.map((item, idx) => {
           const pct = computeSharePct(item.count, total) ?? 0;
           return (
             <div key={item.policy} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", fontSize: "var(--text-sm)" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, textTransform: "capitalize", color: "var(--text-primary)" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--text-primary)" }}>
                 <span style={{ width: 9, height: 9, borderRadius: "var(--radius-pill)", background: palette[idx % palette.length] }} />
-                {item.policy}
+                {formatPolicyLabel(item.policy)}
               </span>
               <span className="cw-tabular" style={{ color: "var(--text-heading)", fontWeight: "var(--weight-semibold)" }}>
-                {item.count} <span style={{ color: "var(--text-muted)", fontWeight: "var(--weight-regular)" }}>({pct.toFixed(1)}%)</span>
+                {pct.toFixed(1)}%
               </span>
             </div>
           );
@@ -394,6 +513,7 @@ const PolicyDonut: React.FC<{
 export const AnalyticsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canReadUsers = hasPermission("users:read");
+  const canReadAudit = hasPermission("audit:read");
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -437,9 +557,9 @@ export const AnalyticsPage: React.FC = () => {
   }, [load]);
 
   const signupsTotal = data?.series.signups.reduce((s, p) => s + p.count, 0) ?? 0;
-  const roomsTotal = data?.series.roomsCreated.reduce((s, p) => s + p.count, 0) ?? 0;
   const messagesTotal = data?.series.messagesSent?.reduce((s, p) => s + p.count, 0) ?? 0;
   const windowLabel = days === "365" ? "1y" : `${days}d`;
+  const signupBuckets = useMemo(() => bucketPoints(data?.series.signups ?? [], 5), [data?.series.signups]);
 
   const exportCsv = () => {
     if (!data) return;
@@ -460,16 +580,17 @@ export const AnalyticsPage: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    toast.success(`Exported cowatch-analytics-${windowLabel}.csv`, { title: "CSV exported" });
+    toast.success(`Exported cowatch-analytics-${windowLabel}.csv`, { title: "Export complete" });
   };
 
-  const totalHostRooms = data?.summary?.totalRooms ?? data?.breakdowns.roomsByStatus.reduce((s, r) => s + r.count, 0) ?? 0;
+  const totalHostRooms =
+    data?.summary?.totalRooms ?? data?.breakdowns.roomsByStatus.reduce((s, r) => s + r.count, 0) ?? 0;
 
   return (
     <div>
       <PageHeader
         title="Analytics"
-        subtitle="Live insights for growth, engagement, rooms, and email delivery"
+        subtitle="Platform performance, usage, and community insights."
         breadcrumbs={<Breadcrumbs items={[{ label: "Analytics" }]} />}
         actions={
           <>
@@ -494,7 +615,7 @@ export const AnalyticsPage: React.FC = () => {
               ]}
             />
             <Button size="sm" leftIcon={<Download size={14} />} onClick={exportCsv} disabled={!data || loading}>
-              Export CSV
+              Export
             </Button>
             <Button size="sm" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
               Refresh
@@ -507,92 +628,94 @@ export const AnalyticsPage: React.FC = () => {
 
       {!error && (
         <div ref={gridRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
-          {/* Primary KPI Row */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
+          <Tabs<AnalyticsTab>
+            ariaLabel="Analytics sections"
+            value={tab}
+            onChange={(next) => updateParam("tab", next, "overview", false)}
+            options={[
+              { value: "overview", label: "Overview", icon: <Layers size={14} /> },
+              { value: "users", label: "Users", icon: <Users size={14} /> },
+              { value: "rooms", label: "Rooms", icon: <Monitor size={14} /> },
+              { value: "engagement", label: "Engagement", icon: <Activity size={14} /> },
+              { value: "safety", label: "Reports & Safety", icon: <Shield size={14} /> },
+              { value: "system", label: "System", icon: <MessageSquare size={14} /> },
+            ]}
+          />
+
+          <div className="cw-kpi-strip-5">
             <MetricCard
-              label={`New Users (${windowLabel})`}
-              value={signupsTotal}
-              meta={`${data?.summary?.totalUsers ?? signupsTotal} total accounts`}
+              label="Total Users"
+              value={data?.summary?.totalUsers ?? 0}
+              meta={`${signupsTotal} joined (${windowLabel})`}
               loading={loading}
               trend={
                 data?.trends
                   ? {
                       pct: data.trends.signups.changePct,
                       label: `vs. prev ${windowLabel}`,
-                      fallbackText: data.trends.signups.current ? `+${data.trends.signups.current} new` : "—",
+                      fallbackText: data.trends.signups.current ? `+${data.trends.signups.current}` : "—",
                     }
                   : undefined
               }
             />
             <MetricCard
-              label={`Rooms Created (${windowLabel})`}
-              value={roomsTotal}
-              meta={`${data?.summary?.totalRooms ?? roomsTotal} total · ${data?.summary?.activeRooms ?? 0} active`}
+              label="Total Rooms"
+              value={data?.summary?.totalRooms ?? 0}
+              meta={`${data?.summary?.activeRooms ?? 0} active now`}
               loading={loading}
               trend={
                 data?.trends
                   ? {
                       pct: data.trends.roomsCreated.changePct,
                       label: `vs. prev ${windowLabel}`,
-                      fallbackText: data.trends.roomsCreated.current ? `+${data.trends.roomsCreated.current} new` : "—",
+                      fallbackText: data.trends.roomsCreated.current ? `+${data.trends.roomsCreated.current}` : "—",
                     }
                   : undefined
               }
             />
             <MetricCard
-              label={`Messages (${windowLabel})`}
+              label={`Active Users (${windowLabel})`}
+              value={data?.summary?.activeUsersWindow ?? 0}
+              meta={`${data?.summary?.liveSessions ?? 0} live sessions`}
+              loading={loading}
+            />
+            <MetricCard
+              label={`Chat Messages (${windowLabel})`}
               value={messagesTotal}
-              meta={`${data?.summary?.totalMessages ?? messagesTotal} total chat messages`}
+              meta={`${data?.summary?.totalMessages ?? 0} all time`}
               loading={loading}
               trend={
                 data?.trends?.messagesSent
                   ? {
                       pct: data.trends.messagesSent.changePct,
                       label: `vs. prev ${windowLabel}`,
-                      fallbackText: data.trends.messagesSent.current ? `+${data.trends.messagesSent.current} new` : "—",
+                      fallbackText: data.trends.messagesSent.current ? `+${data.trends.messagesSent.current}` : "—",
                     }
                   : undefined
               }
             />
             <MetricCard
-              label="Verification Rate"
-              value={
-                data?.summary?.verificationRate !== null && data?.summary?.verificationRate !== undefined
-                  ? `${data.summary.verificationRate}%`
-                  : "N/A"
-              }
-              meta={
-                data?.summary
-                  ? `${data.summary.verifiedUsers} of ${data.summary.totalUsers} verified`
-                  : "Verified accounts"
-              }
+              label="Open Reports"
+              value={data?.summary?.openReports ?? 0}
+              meta={`${data?.summary?.totalReports ?? 0} total filed`}
               loading={loading}
               trend={
-                data?.trends
+                data?.trends?.reports
                   ? {
-                      pct: data.trends.emailDeliveryRate.changePts,
-                      label: "email rate delta",
+                      pct: data.trends.reports.changePct,
+                      label: `vs. prev ${windowLabel}`,
+                      invert: true,
+                      fallbackText: data.trends.reports.current ? `+${data.trends.reports.current}` : "0 new",
                     }
                   : undefined
               }
             />
           </div>
 
-          <Tabs<AnalyticsTab>
-            ariaLabel="Analytics sections"
-            value={tab}
-            onChange={(next) => updateParam("tab", next, "overview", false)}
-            options={[
-              { value: "overview", label: "Overview" },
-              { value: "growth", label: "Growth Curves" },
-              { value: "operations", label: "Operations & Quality" },
-            ]}
-          />
-
           {tab === "overview" && (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "var(--space-4)" }}>
-                <ChartContainer title="User Signups" subtitle={`Daily signups over the last ${windowLabel}`}>
+              <div className="cw-grid-1-5-1">
+                <ChartContainer title="User Signups" subtitle={`Daily new accounts over the last ${windowLabel}`}>
                   {loading ? (
                     <Skeleton height={210} />
                   ) : (
@@ -604,48 +727,36 @@ export const AnalyticsPage: React.FC = () => {
                     />
                   )}
                 </ChartContainer>
-                <ChartContainer title="Rooms Created" subtitle={`Daily rooms created over the last ${windowLabel}`}>
+
+                <ChartContainer title="Room Activity" subtitle="Access settings across all rooms">
+                  {loading ? <Skeleton height={160} /> : <PolicyDonut rows={data?.breakdowns.roomsByPolicy ?? []} />}
+                </ChartContainer>
+
+                <ChartContainer title="Reports by Type" subtitle="Safety reports grouped by category">
                   {loading ? (
-                    <Skeleton height={210} />
+                    <Skeleton height={160} />
                   ) : (
-                    <InteractiveSeriesChart
-                      points={data?.series.roomsCreated ?? []}
-                      colorVar="var(--viz-teal)"
-                      label="rooms"
-                      mode={chartMode}
+                    <BreakdownBars
+                      emptyTitle="No reports filed"
+                      rows={(data?.breakdowns.reportsByCategory ?? []).map((r, idx) => ({
+                        label: formatCategoryLabel(r.category),
+                        count: r.count,
+                        colorVar:
+                          idx === 0
+                            ? "var(--brand-primary)"
+                            : idx === 1
+                              ? "var(--viz-amber)"
+                              : "var(--viz-teal)",
+                      }))}
                     />
                   )}
                 </ChartContainer>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
-                <ChartContainer title="Access Policy" subtitle="Open vs. passcode protected rooms">
-                  {loading ? <Skeleton height={130} /> : <PolicyDonut rows={data?.breakdowns.roomsByPolicy ?? []} />}
-                </ChartContainer>
-
-                <ChartContainer title="Rooms by Status" subtitle="Lifecycle distribution across all rooms">
+              <div className="cw-grid-3">
+                <ChartContainer title="Top Room Hosts" subtitle="Members with the most watch rooms">
                   {loading ? (
-                    <Skeleton height={130} />
-                  ) : (
-                    <BreakdownBars
-                      emptyTitle="No rooms"
-                      rows={(data?.breakdowns.roomsByStatus ?? []).map((r) => ({
-                        label: r.status,
-                        count: r.count,
-                        colorVar:
-                          r.status === "active"
-                            ? "var(--status-success-fg)"
-                            : r.status === "expired" || r.status === "ended"
-                              ? "var(--text-muted)"
-                              : "var(--brand-primary)",
-                      }))}
-                    />
-                  )}
-                </ChartContainer>
-
-                <ChartContainer title="Top Room Hosts" subtitle="Accounts with the most created rooms">
-                  {loading ? (
-                    <Skeleton height={130} />
+                    <Skeleton height={160} />
                   ) : (data?.breakdowns.topHosts?.length ?? 0) === 0 ? (
                     <EmptyState title="No hosts yet" description="Hosts will appear once rooms are created." />
                   ) : (
@@ -679,13 +790,59 @@ export const AnalyticsPage: React.FC = () => {
                     </div>
                   )}
                 </ChartContainer>
+
+                <ChartContainer title="User Growth" subtitle={`Grouped across the last ${windowLabel}`}>
+                  {loading ? <Skeleton height={160} /> : <BucketedBarChart buckets={signupBuckets} unit="signups" />}
+                </ChartContainer>
+
+                <ChartContainer
+                  title="Recent Activity"
+                  subtitle="Latest updates across members and rooms"
+                  actions={
+                    canReadAudit ? (
+                      <Button size="sm" variant="ghost" rightIcon={<ArrowRight size={13} />} onClick={() => navigate("/audit-logs")}>
+                        View All
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {loading ? (
+                    <Skeleton height={160} />
+                  ) : (data?.recentActivity?.length ?? 0) === 0 ? (
+                    <EmptyState title="No recent activity" description="New member and room events will appear here." />
+                  ) : (
+                    <div className="cw-activity-list">
+                      {(data?.recentActivity ?? []).slice(0, 5).map((item) => (
+                        <div key={`${item.kind}-${item.id}`} className="cw-activity-row">
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                            <span className="cw-activity-icon" aria-hidden="true">
+                              {item.kind === "user" ? (
+                                <UserPlus size={14} />
+                              ) : item.kind === "room" ? (
+                                <Monitor size={14} />
+                              ) : (
+                                <Flag size={14} />
+                              )}
+                            </span>
+                            <span style={{ color: "var(--text-heading)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {formatActivityTitle(item)}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", flexShrink: 0 }}>
+                            {formatDate(item.created_at)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </ChartContainer>
               </div>
             </>
           )}
 
-          {tab === "growth" && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "var(--space-4)" }}>
-              <ChartContainer title="Cumulative Signups" subtitle={`Running total inside the ${windowLabel} window`}>
+          {tab === "users" && (
+            <div className="cw-grid-2-1">
+              <ChartContainer title="Cumulative User Growth" subtitle={`Running total inside the ${windowLabel} window`}>
                 {loading ? (
                   <Skeleton height={220} />
                 ) : (
@@ -698,9 +855,71 @@ export const AnalyticsPage: React.FC = () => {
                   />
                 )}
               </ChartContainer>
-              <ChartContainer title="Cumulative Rooms Created" subtitle={`Running total inside the ${windowLabel} window`}>
+              <ChartContainer title="Plan Distribution" subtitle="Accounts assigned to each plan">
+                {loading ? (
+                  <Skeleton height={180} />
+                ) : (
+                  <BreakdownBars
+                    emptyTitle="No plans assigned"
+                    rows={(data?.breakdowns.plans ?? []).map((p) => ({
+                      label: p.plan_id.replace(/\b\w/g, (c) => c.toUpperCase()),
+                      count: p.count,
+                      colorVar: "var(--brand-primary)",
+                    }))}
+                  />
+                )}
+              </ChartContainer>
+              <MetricCard
+                label="Verified Accounts"
+                value={data?.summary?.verificationRate !== null && data?.summary?.verificationRate !== undefined ? `${data.summary.verificationRate}%` : "—"}
+                meta={`${data?.summary?.verifiedUsers ?? 0} of ${data?.summary?.totalUsers ?? 0} verified`}
+                loading={loading}
+              />
+              <MetricCard
+                label="Active in Last 24h"
+                value={data?.summary?.activeUsers24h ?? 0}
+                meta={`${data?.summary?.liveSessions ?? 0} open sessions right now`}
+                loading={loading}
+              />
+            </div>
+          )}
+
+          {tab === "rooms" && (
+            <div className="cw-grid-2-1">
+              <ChartContainer title="Rooms Created" subtitle={`Daily watch rooms over the last ${windowLabel}`}>
                 {loading ? (
                   <Skeleton height={220} />
+                ) : (
+                  <InteractiveSeriesChart
+                    points={data?.series.roomsCreated ?? []}
+                    colorVar="var(--viz-teal)"
+                    label="rooms"
+                    mode={chartMode}
+                  />
+                )}
+              </ChartContainer>
+              <ChartContainer title="Rooms by Status" subtitle="Distribution across room states">
+                {loading ? (
+                  <Skeleton height={180} />
+                ) : (
+                  <BreakdownBars
+                    emptyTitle="No rooms"
+                    rows={(data?.breakdowns.roomsByStatus ?? []).map((r) => ({
+                      label: r.status.replace(/\b\w/g, (c) => c.toUpperCase()),
+                      count: r.count,
+                      colorVar:
+                        r.status === "active"
+                          ? "var(--status-success-fg)"
+                          : r.status === "expired" || r.status === "ended"
+                            ? "var(--text-muted)"
+                            : "var(--brand-primary)",
+                    }))}
+                  />
+                )}
+              </ChartContainer>
+              <ChartContainer title="Cumulative Rooms" subtitle={`Running total inside the ${windowLabel} window`}>
+                {loading ? (
+                  <Skeleton height={200} />
                 ) : (
                   <InteractiveSeriesChart
                     points={data?.series.roomsCreated ?? []}
@@ -711,7 +930,15 @@ export const AnalyticsPage: React.FC = () => {
                   />
                 )}
               </ChartContainer>
-              <ChartContainer title="Chat Messages Activity" subtitle={`Daily messages sent over the last ${windowLabel}`}>
+              <ChartContainer title="Access Settings" subtitle="Open vs. protected rooms">
+                {loading ? <Skeleton height={160} /> : <PolicyDonut rows={data?.breakdowns.roomsByPolicy ?? []} />}
+              </ChartContainer>
+            </div>
+          )}
+
+          {tab === "engagement" && (
+            <div className="cw-grid-2-1">
+              <ChartContainer title="Chat Messages" subtitle={`Daily messages sent over the last ${windowLabel}`}>
                 {loading ? (
                   <Skeleton height={220} />
                 ) : (
@@ -723,124 +950,137 @@ export const AnalyticsPage: React.FC = () => {
                   />
                 )}
               </ChartContainer>
-              <ChartContainer title="Subscription Plan Distribution" subtitle="Accounts assigned to each plan">
+              <ChartContainer title="Feedback Pipeline" subtitle="Member feedback status breakdown">
+                {loading ? (
+                  <Skeleton height={180} />
+                ) : (
+                  <BreakdownBars
+                    emptyTitle="No feedback submitted"
+                    rows={[
+                      { label: "New", count: data?.feedback.newCount ?? 0, colorVar: "var(--viz-amber)" },
+                      { label: "Actioned", count: data?.feedback.actionedCount ?? 0, colorVar: "var(--status-success-fg)" },
+                      {
+                        label: "Reviewed",
+                        count: Math.max(0, (data?.feedback.total ?? 0) - (data?.feedback.newCount ?? 0) - (data?.feedback.actionedCount ?? 0)),
+                        colorVar: "var(--text-muted)",
+                      },
+                    ]}
+                  />
+                )}
+              </ChartContainer>
+              <MetricCard
+                label="Average Feedback Rating"
+                value={data?.feedback.avgRating !== null && data?.feedback.avgRating !== undefined ? `${data.feedback.avgRating} / 5` : "—"}
+                meta={`${data?.feedback.total ?? 0} total submissions`}
+                loading={loading}
+              />
+              <MetricCard
+                label="Permanent Rooms"
+                value={data?.summary?.permanentRooms ?? 0}
+                meta="Saved recurring rooms"
+                loading={loading}
+                trend={
+                  data?.summary
+                    ? {
+                        pct: computeSharePct(data.summary.permanentRooms, data.summary.totalRooms),
+                        label: "of rooms",
+                        isShare: true,
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
+          {tab === "safety" && (
+            <div className="cw-grid-3">
+              <ChartContainer title="Reports by Status" subtitle="Open, in review, and resolved">
                 {loading ? (
                   <Skeleton height={160} />
                 ) : (
                   <BreakdownBars
-                    emptyTitle="No plans assigned"
-                    rows={(data?.breakdowns.plans ?? []).map((p) => ({
-                      label: p.plan_id,
-                      count: p.count,
+                    emptyTitle="No safety reports"
+                    rows={(data?.breakdowns.reportsByStatus ?? []).map((r) => ({
+                      label: r.status.replace(/\b\w/g, (c) => c.toUpperCase()),
+                      count: r.count,
+                      colorVar:
+                        r.status === "resolved"
+                          ? "var(--status-success-fg)"
+                          : r.status === "pending"
+                            ? "var(--status-warning-fg)"
+                            : "var(--brand-primary)",
+                    }))}
+                  />
+                )}
+              </ChartContainer>
+              <ChartContainer title="Reports by Type" subtitle="Breakdown by report category">
+                {loading ? (
+                  <Skeleton height={160} />
+                ) : (
+                  <BreakdownBars
+                    emptyTitle="No safety reports"
+                    rows={(data?.breakdowns.reportsByCategory ?? []).map((r) => ({
+                      label: formatCategoryLabel(r.category),
+                      count: r.count,
                       colorVar: "var(--brand-primary)",
                     }))}
                   />
                 )}
               </ChartContainer>
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+                <MetricCard
+                  label="Open Reports"
+                  value={data?.summary?.openReports ?? 0}
+                  meta="Awaiting review or action"
+                  loading={loading}
+                />
+                <MetricCard
+                  label="Active Room Restrictions"
+                  value={data?.summary?.totalBans ?? 0}
+                  meta="Recorded bans across rooms"
+                  loading={loading}
+                />
+              </div>
             </div>
           )}
 
-          {tab === "operations" && (
-            <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
+          {tab === "system" && (
+            <div className="cw-grid-2-1">
+              <ChartContainer title="Email Delivery Breakdown" subtitle="Delivery outcome across queued messages">
+                {loading ? (
+                  <Skeleton height={180} />
+                ) : (
+                  <BreakdownBars
+                    emptyTitle="No emails sent yet"
+                    rows={(data?.breakdowns.emailsByStatus ?? []).map((e) => ({
+                      label: e.status.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()),
+                      count: e.count,
+                      colorVar:
+                        e.status === "SENT"
+                          ? "var(--status-success-fg)"
+                          : e.status === "FAILED"
+                            ? "var(--status-danger-fg)"
+                            : "var(--viz-amber)",
+                    }))}
+                  />
+                )}
+              </ChartContainer>
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
                 <MetricCard
                   label="Email Delivery Rate"
-                  value={data?.emailDeliveryRate !== null && data?.emailDeliveryRate !== undefined ? `${data.emailDeliveryRate}%` : "N/A"}
-                  meta="Sent / (Sent + Failed)"
+                  value={data?.emailDeliveryRate !== null && data?.emailDeliveryRate !== undefined ? `${data.emailDeliveryRate}%` : "—"}
+                  meta="Successfully delivered emails"
                   loading={loading}
                   trend={data?.trends ? { pct: data.trends.emailDeliveryRate.changePts, label: `vs. prev ${windowLabel}` } : undefined}
                 />
                 <MetricCard
-                  label="Avg Feedback Rating"
-                  value={data?.feedback.avgRating !== null && data?.feedback.avgRating !== undefined ? `${data.feedback.avgRating} / 5` : "N/A"}
-                  meta={`${data?.feedback.total ?? 0} total submissions`}
-                  loading={loading}
-                  trend={data?.trends ? { pct: data.trends.feedbackAvgRating.changePct, label: `vs. prev ${windowLabel}` } : undefined}
-                />
-                <MetricCard
-                  label="Permanent Rooms"
-                  value={data?.summary?.permanentRooms ?? 0}
-                  meta="Saved long-lived rooms"
-                  loading={loading}
-                  trend={
-                    data?.summary
-                      ? {
-                          pct: computeSharePct(data.summary.permanentRooms, data.summary.totalRooms),
-                          label: "of rooms",
-                          isShare: true,
-                        }
-                      : undefined
-                  }
-                />
-                <MetricCard
-                  label="Active Room Bans"
-                  value={data?.summary?.totalBans ?? 0}
-                  meta="Recorded across all rooms"
+                  label="Live Sessions"
+                  value={data?.summary?.liveSessions ?? 0}
+                  meta={`${data?.summary?.activeUsers24h ?? 0} active in past 24h`}
                   loading={loading}
                 />
               </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
-                <ChartContainer title="Email Delivery Breakdown">
-                  {loading ? (
-                    <Skeleton height={130} />
-                  ) : (
-                    <BreakdownBars
-                      emptyTitle="No queued emails"
-                      rows={(data?.breakdowns.emailsByStatus ?? []).map((e) => ({
-                        label: e.status.toLowerCase(),
-                        count: e.count,
-                        colorVar:
-                          e.status === "SENT"
-                            ? "var(--status-success-fg)"
-                            : e.status === "FAILED"
-                              ? "var(--status-danger-fg)"
-                              : "var(--viz-amber)",
-                      }))}
-                    />
-                  )}
-                </ChartContainer>
-
-                <ChartContainer title="Moderation Reports">
-                  {loading ? (
-                    <Skeleton height={130} />
-                  ) : (
-                    <BreakdownBars
-                      emptyTitle="No abuse reports"
-                      rows={(data?.breakdowns.reportsByStatus ?? []).map((r) => ({
-                        label: r.status,
-                        count: r.count,
-                        colorVar:
-                          r.status === "resolved"
-                            ? "var(--status-success-fg)"
-                            : r.status === "pending"
-                              ? "var(--status-warning-fg)"
-                              : "var(--brand-primary)",
-                      }))}
-                    />
-                  )}
-                </ChartContainer>
-
-                <ChartContainer title="Feedback Pipeline">
-                  {loading ? (
-                    <Skeleton height={130} />
-                  ) : (
-                    <BreakdownBars
-                      emptyTitle="No feedback submissions"
-                      rows={[
-                        { label: "New", count: data?.feedback.newCount ?? 0, colorVar: "var(--viz-amber)" },
-                        { label: "Actioned", count: data?.feedback.actionedCount ?? 0, colorVar: "var(--status-success-fg)" },
-                        {
-                          label: "Other / Reviewed",
-                          count: Math.max(0, (data?.feedback.total ?? 0) - (data?.feedback.newCount ?? 0) - (data?.feedback.actionedCount ?? 0)),
-                          colorVar: "var(--text-muted)",
-                        },
-                      ]}
-                    />
-                  )}
-                </ChartContainer>
-              </div>
-            </>
+            </div>
           )}
         </div>
       )}

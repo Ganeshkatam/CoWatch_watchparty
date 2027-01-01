@@ -29,7 +29,7 @@ import { profileRouter } from "./routes/profile.ts";
 import { createStorageRouter } from "./routes/storageRouter.ts";
 import { createFeedbackRouter } from "./routes/feedbackRouter.ts";
 import { createOperatorRouter } from "./routes/operatorRouter.ts";
-import { createAdminRouter } from "./routes/adminRouter.ts";
+import { apiMetricsMiddleware, createAdminRouter } from "./routes/adminRouter.ts";
 import { createMediaMetadataRouter } from "./routes/mediaMetadataRouter.ts";
 import { createRoomLifecycleRouter } from "./routes/roomLifecycleRouter.ts";
 import { createRoomConfigRouter } from "./routes/roomConfigRouter.ts";
@@ -469,6 +469,7 @@ dynamicRoomNsp.use(async (socket, next) => {
   app.use(createInternalOperationsRouter({ postgres }));
 
   app.use(compression());
+  app.use(apiMetricsMiddleware);
   app.use(createOperatorRouter({ postgres }));
   app.use(createAdminRouter({ postgres, rooms, io, unregisterRoomNamespace }));
   app.use(createMediaMetadataRouter({ postgres }));

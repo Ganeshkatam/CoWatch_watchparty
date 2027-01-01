@@ -249,14 +249,96 @@ export interface EmailOutboxRow {
   user_id: string | null;
   template_key: string;
   delivery_profile: string | null;
+  category?: string;
+  recipient_hint?: string | null;
   status: string;
   attempt_count: number;
   last_error_code: string | null;
   provider: string | null;
   provider_message_id: string | null;
   provider_delivery_status: string | null;
+  dispatch_started_at?: string | null;
+  last_attempt_at?: string | null;
   sent_at: string | null;
+  delivered_at?: string | null;
+  bounced_at?: string | null;
+  complained_at?: string | null;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface EmailSummaryData {
+  windowDays: number;
+  byStatus: Array<{ status: string; count: number }>;
+  byProfile: Array<{ profile: string; status: string; count: number }>;
+  suppressionsCount: number;
+  metrics: {
+    total: number;
+    sent: number;
+    delivered: number;
+    bounced: number;
+    complaints: number;
+    failed: number;
+    pending: number;
+    processing: number;
+    sent_today: number;
+  };
+  dailyTrend: Array<{ day: string; sent: number; delivered: number; failed: number }>;
+  byCategory: Array<{ category: string; count: number }>;
+  templates: Array<{
+    templateKey: string;
+    category: string;
+    count: number;
+    sentCount: number;
+    failedCount: number;
+  }>;
+  notificationTypes: Array<{
+    type: string;
+    description: string | null;
+    category: string | null;
+    email_eligible: boolean;
+    in_app_eligible: boolean;
+  }>;
+  serviceHealth: {
+    status: string;
+    latencyMs: number | null;
+    checkedAt: string;
+  };
+}
+
+export interface SubscriptionsSummaryData {
+  windowDays: number;
+  plans: { total: number; active: number; inactive: number };
+  accounts: {
+    total: number;
+    enabled: number;
+    disabled: number;
+    withOverrides: number;
+    roomsUsed: number;
+    permanentRoomsUsed: number;
+  };
+  distribution: Array<{
+    planId: string;
+    displayName: string;
+    isActive: boolean;
+    isDefault: boolean;
+    accountCount: number;
+    enabledCount: number;
+    roomsUsed: number;
+    permanentUsed: number;
+  }>;
+  recentAssignments: Array<{
+    account_id: string;
+    email: string | null;
+    username: string | null;
+    display_name: string | null;
+    plan_id: string;
+    plan_display_name: string | null;
+    enabled: boolean;
+    updated_at: string;
+    usage_total_rooms: number;
+  }>;
+  dailySignups: Array<{ day: string; count: number }>;
 }
 
 export interface EmailSuppressionRow {
@@ -298,6 +380,38 @@ export interface SystemHealthData {
   checkedAt: string;
   api: { status: string; uptimeSeconds: number; nodeVersion: string };
   memory: { rss: number; heapUsed: number; heapTotal: number };
+  system?: {
+    cpuCount: number;
+    loadAvg1m: number;
+    loadAvg5m: number;
+    totalMemBytes: number;
+    freeMemBytes: number;
+    usedMemPct: number;
+  };
+  realtime?: {
+    liveRooms: number;
+    liveParticipants: number;
+    screenShares: number;
+    activeSessions: number;
+    activeUsers24h: number;
+  };
+  apiMetrics?: {
+    totalRequests: number;
+    totalErrors: number;
+    requests24h: number;
+    errors24h: number;
+    errorRatePct: number;
+    p95Ms: number | null;
+    series: Array<{ hourKey: string; label: string; requests: number; errors: number; p95Ms: number | null }>;
+  };
+  recentEvents?: Array<{
+    id: string;
+    source: string;
+    event: string;
+    detail: string | null;
+    status: string;
+    created_at: string;
+  }>;
   turn: { status: string; configured: boolean };
   roomsInMemory: number;
   database: {
@@ -306,6 +420,7 @@ export interface SystemHealthData {
     version?: string;
     sizeBytes?: number;
     connections?: number;
+    tableCount?: number;
     cronJobs?: Array<{ jobid: number; jobname: string; schedule: string; active: boolean }>;
     error?: string;
   };

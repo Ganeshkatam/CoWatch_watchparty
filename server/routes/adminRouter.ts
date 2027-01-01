@@ -36,7 +36,8 @@
  *                           DELETE /api/admin/access/members/:userId
  */
 
-import express, { type Request, type Response, Router } from "express";
+import express, { type NextFunction, type Request, type Response, Router } from "express";
+import os from "node:os";
 import type { Pool } from "pg";
 import type { Server } from "socket.io";
 import type { Room } from "../room.ts";
@@ -63,6 +64,132 @@ const EMAIL_HASH_RE = /^[0-9a-f]{64}$/i;
 const SAFE_KEY_RE = /^[a-z0-9._-]+$/i;
 const MAX_PAGINATION_PAGE = 10000;
 const REPORT_STATUSES = ["pending", "investigating", "resolved", "dismissed"] as const;
+
+interface HourlyApiBucket {
+  hourKey: string;
+  label: string;
+  requests: number;
+  errors: number;
+  latencies: number[];
+}
+
+const API_METRICS_MAX_HOURS = 24;
+const API_METRICS_MAX_SAMPLES_PER_HOUR = 200;
+const API_METRICS_GLOBAL_SAMPLES = 500;
+const apiHourlyBuckets = new Map<string, HourlyApiBucket>();
+const apiGlobalLatencies: number[] = [];
+let apiTotalRequests = 0;
+let apiTotalErrors = 0;
+
+function formatHourKey(date: Date): { key: string; label: string } {
+  const iso = date.toISOString().slice(0, 13);
+  const hour = date.getUTCHours();
+  const ampm = hour >= 12 ? "PM" : "AM";
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return { key: iso, label: `${h12} ${ampm}` };
+}
+
+function computeP95(samples: number[]): number | null {
+  if (samples.length === 0) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.95) - 1));
+  return Math.round(sorted[idx]);
+}
+
+function recordApiRequest(durationMs: number, statusCode: number): void {
+  const now = new Date();
+  const { key, label } = formatHourKey(now);
+  let bucket = apiHourlyBuckets.get(key);
+  if (!bucket) {
+    bucket = { hourKey: key, label, requests: 0, errors: 0, latencies: [] };
+    apiHourlyBuckets.set(key, bucket);
+    if (apiHourlyBuckets.size > API_METRICS_MAX_HOURS + 2) {
+      const oldestKey = apiHourlyBuckets.keys().next().value;
+      if (oldestKey) apiHourlyBuckets.delete(oldestKey);
+    }
+  }
+  const safeMs = Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0;
+  apiTotalRequests += 1;
+  bucket.requests += 1;
+  if (statusCode >= 500) {
+    apiTotalErrors += 1;
+    bucket.errors += 1;
+  }
+  if (bucket.latencies.length >= API_METRICS_MAX_SAMPLES_PER_HOUR) {
+    bucket.latencies.shift();
+  }
+  bucket.latencies.push(safeMs);
+  if (apiGlobalLatencies.length >= API_METRICS_GLOBAL_SAMPLES) {
+    apiGlobalLatencies.shift();
+  }
+  apiGlobalLatencies.push(safeMs);
+}
+
+export function apiMetricsMiddleware(req: Request, res: Response, next: NextFunction): void {
+  if (!req.path.startsWith("/api/")) {
+    next();
+    return;
+  }
+  const startedAt = performance.now();
+  res.on("finish", () => {
+    recordApiRequest(performance.now() - startedAt, res.statusCode);
+  });
+  next();
+}
+
+function getApiMetricsSnapshot() {
+  const now = new Date();
+  const series: Array<{ hourKey: string; label: string; requests: number; errors: number; p95Ms: number | null }> = [];
+  for (let i = API_METRICS_MAX_HOURS - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 3600_000);
+    const { key, label } = formatHourKey(d);
+    const bucket = apiHourlyBuckets.get(key);
+    series.push({
+      hourKey: key,
+      label,
+      requests: bucket?.requests ?? 0,
+      errors: bucket?.errors ?? 0,
+      p95Ms: bucket ? computeP95(bucket.latencies) : null,
+    });
+  }
+  const requests24h = series.reduce((sum, b) => sum + b.requests, 0);
+  const errors24h = series.reduce((sum, b) => sum + b.errors, 0);
+  return {
+    totalRequests: apiTotalRequests,
+    totalErrors: apiTotalErrors,
+    requests24h,
+    errors24h,
+    errorRatePct: requests24h > 0 ? Math.round((errors24h / requests24h) * 10000) / 100 : 0,
+    p95Ms: computeP95(apiGlobalLatencies),
+    series,
+  };
+}
+
+function maskEmailAddress(email: string | null | undefined): string | null {
+  if (!email || typeof email !== "string") return null;
+  const trimmed = email.trim();
+  const at = trimmed.indexOf("@");
+  if (at <= 0 || at === trimmed.length - 1) return null;
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  const visible = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+function classifyEmailCategory(templateKey: string | null | undefined, deliveryProfile: string | null | undefined): string {
+  const key = (templateKey || "").toLowerCase();
+  const profile = (deliveryProfile || "").toLowerCase();
+  if (key.includes("verify") || key.includes("reset") || key.includes("magic") || key.includes("otp") || key.includes("mfa") || key.includes("login") || key.includes("password") || profile === "auth") {
+    return "Account & Sign-in";
+  }
+  if (key.includes("room") || key.includes("invite") || key.includes("party") || key.includes("join")) {
+    return "Rooms & Invites";
+  }
+  if (key.includes("mod") || key.includes("report") || key.includes("ban") || key.includes("warn") || key.includes("suspend")) {
+    return "Safety & Moderation";
+  }
+  return "System & Updates";
+}
 
 function rejectUnexpectedBodyKeys(req: Request, res: Response, allowedKeys: readonly string[]): boolean {
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
@@ -378,6 +505,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         summaryRes,
         topHostsRes,
         prevWindowRes,
+        reportsByCategoryRes,
+        activeUsersRes,
+        recentActivityRes,
       ] = await Promise.all([
         pool.query<{ day: string; count: number }>(
           `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(u.id)::int AS count
@@ -431,6 +561,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           permanent_rooms: number;
           total_messages: number;
           total_bans: number;
+          open_reports: number;
+          total_reports: number;
         }>(
           `SELECT
              (SELECT COUNT(*)::int FROM ${getAuthSql().table}) AS total_users,
@@ -439,7 +571,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
              (SELECT COUNT(*)::int FROM public.rooms WHERE status = 'active') AS active_rooms,
              (SELECT COUNT(*)::int FROM public.rooms WHERE "isPermanent" = true) AS permanent_rooms,
              (SELECT COUNT(*)::int FROM public.room_messages) AS total_messages,
-             (SELECT COUNT(*)::int FROM public.room_bans) AS total_bans`,
+             (SELECT COUNT(*)::int FROM public.room_bans) AS total_bans,
+             (SELECT COUNT(*)::int FROM public.abuse_reports WHERE status IN ('pending', 'investigating')) AS open_reports,
+             (SELECT COUNT(*)::int FROM public.abuse_reports) AS total_reports`,
         ),
         pool.query<{ owner_id: string; label: string; room_count: number; active_count: number }>(
           `SELECT
@@ -461,6 +595,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           rooms_prev: number;
           messages_curr: number;
           messages_prev: number;
+          reports_curr: number;
+          reports_prev: number;
           email_sent_curr: number;
           email_failed_curr: number;
           email_sent_prev: number;
@@ -475,6 +611,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
              (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime"::date >= current_date - ($1::int * 2 - 1) AND "creationTime"::date < current_date - ($1::int - 1)) AS rooms_prev,
              (SELECT COUNT(*)::int FROM public.room_messages WHERE created_at::date >= current_date - ($1::int - 1)) AS messages_curr,
              (SELECT COUNT(*)::int FROM public.room_messages WHERE created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS messages_prev,
+             (SELECT COUNT(*)::int FROM public.abuse_reports WHERE created_at::date >= current_date - ($1::int - 1)) AS reports_curr,
+             (SELECT COUNT(*)::int FROM public.abuse_reports WHERE created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS reports_prev,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int - 1)) AS email_sent_curr,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at::date >= current_date - ($1::int - 1)) AS email_failed_curr,
              (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS email_sent_prev,
@@ -482,6 +620,28 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
              (SELECT ROUND(AVG(rating)::numeric, 2)::text FROM public.feedback WHERE rating IS NOT NULL AND created_at::date >= current_date - ($1::int - 1)) AS rating_curr,
              (SELECT ROUND(AVG(rating)::numeric, 2)::text FROM public.feedback WHERE rating IS NOT NULL AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS rating_prev`,
           [days],
+        ),
+        pool.query<{ category: string; count: number }>(
+          `SELECT category, COUNT(*)::int AS count FROM public.abuse_reports GROUP BY category ORDER BY count DESC`,
+        ),
+        pool.query<{ active_users_window: number; live_sessions: number; active_users_24h: number }>(
+          `SELECT
+             (SELECT COUNT(*)::int FROM public.active_user WHERE "lastActiveTime" >= clock_timestamp() - make_interval(days => $1::int)) AS active_users_window,
+             (SELECT COUNT(*)::int FROM public.active_user WHERE "lastActiveTime" >= clock_timestamp() - interval '24 hours') AS active_users_24h,
+             ${getAuthSql().isCustom ? `(SELECT COUNT(*)::int FROM app_auth.user_sessions WHERE revoked_at IS NULL AND idle_expires_at > clock_timestamp())` : `0`} AS live_sessions`,
+          [days],
+        ),
+        pool.query<{ id: string; kind: string; title: string; created_at: string }>(
+          `(SELECT id::text, 'audit' AS kind, action AS title, created_at::text
+            FROM public.admin_audit_logs ORDER BY created_at DESC LIMIT 4)
+           UNION ALL
+           (SELECT "roomId"::text AS id, 'room' AS kind, COALESCE(NULLIF("roomTitle", ''), 'Watch Room') AS title, "creationTime"::text AS created_at
+            FROM public.rooms ORDER BY "creationTime" DESC LIMIT 4)
+           UNION ALL
+           (SELECT p.id::text, 'user' AS kind, COALESCE(NULLIF(p.display_name, ''), NULLIF(p.username, ''), 'New member') AS title, u.created_at::text
+            FROM ${getAuthSql().table} u LEFT JOIN public.profiles p ON p.id = u.id
+            ORDER BY u.created_at DESC LIMIT 4)
+           ORDER BY created_at DESC LIMIT 8`,
         ),
       ]);
 
@@ -497,7 +657,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         permanent_rooms: 0,
         total_messages: 0,
         total_bans: 0,
+        open_reports: 0,
+        total_reports: 0,
       };
+      const act = activeUsersRes.rows[0] ?? { active_users_window: 0, live_sessions: 0, active_users_24h: 0 };
       const verificationRate = sum.total_users > 0
         ? Math.round((sum.verified_users / sum.total_users) * 1000) / 10
         : null;
@@ -526,6 +689,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           permanentRooms: sum.permanent_rooms,
           totalMessages: sum.total_messages,
           totalBans: sum.total_bans,
+          openReports: sum.open_reports,
+          totalReports: sum.total_reports,
+          activeUsersWindow: act.active_users_window,
+          activeUsers24h: act.active_users_24h,
+          liveSessions: act.live_sessions,
         },
         series: {
           signups: signupsSeriesRes.rows,
@@ -548,6 +716,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
             previous: pw?.messages_prev ?? 0,
             changePct: pw ? computePctChange(pw.messages_curr, pw.messages_prev) : null,
           },
+          reports: {
+            current: pw?.reports_curr ?? 0,
+            previous: pw?.reports_prev ?? 0,
+            changePct: pw ? computePctChange(pw.reports_curr, pw.reports_prev) : null,
+          },
           emailDeliveryRate: {
             current: currEmailRate,
             previous: prevEmailRate,
@@ -565,6 +738,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           roomsByStatus: roomsByStatusRes.rows,
           roomsByPolicy: roomsByPolicyRes.rows,
           reportsByStatus: reportsByStatusRes.rows,
+          reportsByCategory: reportsByCategoryRes.rows,
           emailsByStatus: emailsByStatusRes.rows,
           plans: plansDistRes.rows,
           topHosts: topHostsRes.rows.map((h) => ({
@@ -574,6 +748,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
             activeCount: h.active_count,
           })),
         },
+        recentActivity: recentActivityRes.rows,
         feedback: {
           total: feedbackSummaryRes.rows[0]?.total ?? 0,
           avgRating: feedbackSummaryRes.rows[0]?.avg_rating ? Number(feedbackSummaryRes.rows[0].avg_rating) : null,
@@ -1679,6 +1854,141 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // ============================================================================
   // 6. SUBSCRIPTIONS & ENTITLEMENTS (NO BILLING/STRIPE — DB ENTITLEMENTS ONLY)
   // ============================================================================
+  router.get("/api/admin/subscriptions/summary", requirePerm("subscriptions:read"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const rawDays = Number(req.query.days);
+    const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(7, Math.floor(rawDays))) : 30;
+
+    try {
+      const [plansSummaryRes, accountsSummaryRes, distRes, recentRes, seriesRes] = await Promise.all([
+        pool.query<{ total_plans: number; active_plans: number; inactive_plans: number }>(`
+          SELECT
+            COUNT(*)::int AS total_plans,
+            COUNT(*) FILTER (WHERE is_active = true)::int AS active_plans,
+            COUNT(*) FILTER (WHERE is_active = false)::int AS inactive_plans
+          FROM public.subscription_plans
+        `),
+        pool.query<{
+          total_accounts: number;
+          enabled_accounts: number;
+          disabled_accounts: number;
+          override_accounts: number;
+          total_rooms_used: number;
+          permanent_rooms_used: number;
+        }>(`
+          SELECT
+            COUNT(*)::int AS total_accounts,
+            COUNT(*) FILTER (WHERE arl.enabled = true)::int AS enabled_accounts,
+            COUNT(*) FILTER (WHERE arl.enabled = false)::int AS disabled_accounts,
+            COUNT(*) FILTER (WHERE
+              arl.override_total_rooms IS NOT NULL
+              OR arl.override_watch_rooms IS NOT NULL
+              OR arl.override_permanent_rooms IS NOT NULL
+              OR arl.override_participant_capacity IS NOT NULL
+              OR arl.override_room_duration_hours IS NOT NULL
+            )::int AS override_accounts,
+            COALESCE(SUM(COALESCE(aru.total_rooms, 0)), 0)::int AS total_rooms_used,
+            COALESCE(SUM(COALESCE(aru.permanent_rooms, 0)), 0)::int AS permanent_rooms_used
+          FROM public.account_room_limits arl
+          LEFT JOIN public.account_room_usage aru ON aru.account_id = arl.account_id
+        `),
+        pool.query<{
+          plan_id: string;
+          display_name: string;
+          is_active: boolean;
+          is_default: boolean;
+          account_count: number;
+          enabled_count: number;
+          rooms_used: number;
+          permanent_used: number;
+        }>(`
+          SELECT
+            sp.id AS plan_id,
+            sp.display_name,
+            sp.is_active,
+            sp.is_default,
+            COUNT(arl.account_id)::int AS account_count,
+            COUNT(arl.account_id) FILTER (WHERE arl.enabled = true)::int AS enabled_count,
+            COALESCE(SUM(COALESCE(aru.total_rooms, 0)), 0)::int AS rooms_used,
+            COALESCE(SUM(COALESCE(aru.permanent_rooms, 0)), 0)::int AS permanent_used
+          FROM public.subscription_plans sp
+          LEFT JOIN public.account_room_limits arl ON arl.plan_id = sp.id
+          LEFT JOIN public.account_room_usage aru ON aru.account_id = arl.account_id
+          GROUP BY sp.id, sp.display_name, sp.is_active, sp.is_default, sp.max_total_rooms
+          ORDER BY sp.is_default DESC, sp.max_total_rooms ASC
+        `),
+        pool.query(`
+          SELECT
+            arl.account_id,
+            u.email,
+            p.username,
+            p.display_name,
+            arl.plan_id,
+            sp.display_name AS plan_display_name,
+            arl.enabled,
+            arl.updated_at,
+            COALESCE(aru.total_rooms, 0) AS usage_total_rooms
+          FROM public.account_room_limits arl
+          LEFT JOIN public.subscription_plans sp ON sp.id = arl.plan_id
+          LEFT JOIN public.account_room_usage aru ON aru.account_id = arl.account_id
+          LEFT JOIN public.profiles p ON p.id = arl.account_id
+          LEFT JOIN ${getAuthSql().table} u ON u.id = arl.account_id
+          ORDER BY arl.updated_at DESC
+          LIMIT 6
+        `),
+        pool.query<{ day: string; count: number }>(
+          `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(arl.account_id)::int AS count
+           FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
+           LEFT JOIN public.account_room_limits arl ON arl.created_at::date = d.day::date
+           GROUP BY d.day ORDER BY d.day ASC`,
+          [days],
+        ),
+      ]);
+
+      const ps = plansSummaryRes.rows[0] ?? { total_plans: 0, active_plans: 0, inactive_plans: 0 };
+      const acc = accountsSummaryRes.rows[0] ?? {
+        total_accounts: 0,
+        enabled_accounts: 0,
+        disabled_accounts: 0,
+        override_accounts: 0,
+        total_rooms_used: 0,
+        permanent_rooms_used: 0,
+      };
+      res.json({
+        windowDays: days,
+        plans: {
+          total: ps.total_plans,
+          active: ps.active_plans,
+          inactive: ps.inactive_plans,
+        },
+        accounts: {
+          total: acc.total_accounts,
+          enabled: acc.enabled_accounts,
+          disabled: acc.disabled_accounts,
+          withOverrides: acc.override_accounts,
+          roomsUsed: acc.total_rooms_used,
+          permanentRoomsUsed: acc.permanent_rooms_used,
+        },
+        distribution: distRes.rows.map((r) => ({
+          planId: r.plan_id,
+          displayName: r.display_name,
+          isActive: r.is_active,
+          isDefault: r.is_default,
+          accountCount: r.account_count,
+          enabledCount: r.enabled_count,
+          roomsUsed: r.rooms_used,
+          permanentUsed: r.permanent_used,
+        })),
+        recentAssignments: recentRes.rows,
+        dailySignups: seriesRes.rows,
+      });
+    } catch (err) {
+      console.error("[Admin] Subscriptions summary error:", err);
+      res.status(500).json({ error: "Failed to load subscriptions summary" });
+    }
+  });
+
   router.get("/api/admin/subscriptions/plans", requirePerm("subscriptions:read"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
@@ -1697,17 +2007,215 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     }
   });
 
+  router.post("/api/admin/subscriptions/plans", requirePerm("subscriptions:write"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, [
+      "id",
+      "display_name",
+      "description",
+      "max_total_rooms",
+      "max_watch_rooms",
+      "max_permanent_rooms",
+      "max_participant_capacity",
+      "max_room_duration_hours",
+      "is_active",
+    ])) {
+      return;
+    }
+    const body = req.body || {};
+    const rawId = typeof body.id === "string" ? body.id.trim().toLowerCase() : "";
+    const displayName = typeof body.display_name === "string" ? body.display_name.trim().slice(0, 80) : "";
+    const description = typeof body.description === "string" ? body.description.trim().slice(0, 280) : null;
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(rawId)) {
+      res.status(400).json({ error: "Plan code must be 2–40 lowercase letters, numbers, hyphens, or underscores" });
+      return;
+    }
+    if (displayName.length < 2) {
+      res.status(400).json({ error: "Plan name must be at least 2 characters" });
+      return;
+    }
+    let maxTotal: number | null | undefined;
+    let maxWatch: number | null | undefined;
+    let maxPerm: number | null | undefined;
+    let maxCap: number | null | undefined;
+    let maxDur: number | null | undefined;
+    try {
+      maxTotal = parseOptionalBoundedInt(body.max_total_rooms, 0, 500);
+      maxWatch = parseOptionalBoundedInt(body.max_watch_rooms, 0, 500);
+      maxPerm = parseOptionalBoundedInt(body.max_permanent_rooms, 0, 500);
+      maxCap = parseOptionalBoundedInt(body.max_participant_capacity, 2, 100);
+      maxDur = parseOptionalBoundedInt(body.max_room_duration_hours, 1, 168);
+    } catch {
+      res.status(400).json({ error: "One or more plan limits are out of range" });
+      return;
+    }
+    if (maxTotal == null || maxWatch == null || maxPerm == null || maxCap == null || maxDur == null) {
+      res.status(400).json({ error: "All plan limits are required" });
+      return;
+    }
+    const isActive = body.is_active === undefined ? true : Boolean(body.is_active);
+
+    try {
+      const exists = await pool.query(`SELECT id FROM public.subscription_plans WHERE id = $1 LIMIT 1`, [rawId]);
+      if (exists.rows.length > 0) {
+        res.status(409).json({ error: "A plan with this code already exists" });
+        return;
+      }
+      const inserted = await pool.query(
+        `INSERT INTO public.subscription_plans
+           (id, display_name, description, is_default, is_active,
+            max_total_rooms, max_watch_rooms, max_permanent_rooms,
+            max_participant_capacity, max_room_duration_hours)
+         VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8, $9)
+         RETURNING *`,
+        [rawId, displayName, description, isActive, maxTotal, maxWatch, maxPerm, maxCap, maxDur],
+      );
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "subscription_plan.created",
+        targetType: "subscription_plan",
+        targetId: rawId,
+        afterState: inserted.rows[0],
+        req,
+      });
+      res.status(201).json({ success: true, plan: inserted.rows[0] });
+    } catch (err) {
+      console.error("[Admin] Plan create error:", err);
+      res.status(500).json({ error: "Failed to create plan" });
+    }
+  });
+
+  router.patch("/api/admin/subscriptions/plans/:id", requirePerm("subscriptions:write"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const { id } = req.params;
+    if (!SAFE_KEY_RE.test(id)) {
+      res.status(400).json({ error: "Invalid plan code" });
+      return;
+    }
+    if (rejectUnexpectedBodyKeys(req, res, [
+      "display_name",
+      "description",
+      "max_total_rooms",
+      "max_watch_rooms",
+      "max_permanent_rooms",
+      "max_participant_capacity",
+      "max_room_duration_hours",
+      "is_active",
+    ])) {
+      return;
+    }
+    const body = req.body || {};
+    let maxTotal: number | null | undefined;
+    let maxWatch: number | null | undefined;
+    let maxPerm: number | null | undefined;
+    let maxCap: number | null | undefined;
+    let maxDur: number | null | undefined;
+    try {
+      maxTotal = parseOptionalBoundedInt(body.max_total_rooms, 0, 500);
+      maxWatch = parseOptionalBoundedInt(body.max_watch_rooms, 0, 500);
+      maxPerm = parseOptionalBoundedInt(body.max_permanent_rooms, 0, 500);
+      maxCap = parseOptionalBoundedInt(body.max_participant_capacity, 2, 100);
+      maxDur = parseOptionalBoundedInt(body.max_room_duration_hours, 1, 168);
+    } catch {
+      res.status(400).json({ error: "One or more plan limits are out of range" });
+      return;
+    }
+
+    try {
+      const beforeRes = await pool.query(`SELECT * FROM public.subscription_plans WHERE id = $1 LIMIT 1`, [id]);
+      if (beforeRes.rows.length === 0) {
+        res.status(404).json({ error: "Plan not found" });
+        return;
+      }
+      const existing = beforeRes.rows[0];
+      const nextActive = typeof body.is_active === "boolean" ? body.is_active : existing.is_active;
+      if (existing.is_default && !nextActive) {
+        res.status(409).json({ error: "The default plan cannot be deactivated" });
+        return;
+      }
+      const nextName = typeof body.display_name === "string" && body.display_name.trim().length >= 2
+        ? body.display_name.trim().slice(0, 80)
+        : existing.display_name;
+      const nextDesc = body.description === undefined
+        ? existing.description
+        : (typeof body.description === "string" ? body.description.trim().slice(0, 280) || null : null);
+
+      const updated = await pool.query(
+        `UPDATE public.subscription_plans
+         SET display_name = $1,
+             description = $2,
+             is_active = $3,
+             max_total_rooms = COALESCE($4::int, max_total_rooms),
+             max_watch_rooms = COALESCE($5::int, max_watch_rooms),
+             max_permanent_rooms = COALESCE($6::int, max_permanent_rooms),
+             max_participant_capacity = COALESCE($7::int, max_participant_capacity),
+             max_room_duration_hours = COALESCE($8::int, max_room_duration_hours),
+             updated_at = clock_timestamp()
+         WHERE id = $9
+         RETURNING *`,
+        [
+          nextName,
+          nextDesc,
+          nextActive,
+          maxTotal ?? null,
+          maxWatch ?? null,
+          maxPerm ?? null,
+          maxCap ?? null,
+          maxDur ?? null,
+          id,
+        ],
+      );
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "subscription_plan.updated",
+        targetType: "subscription_plan",
+        targetId: id,
+        beforeState: existing,
+        afterState: updated.rows[0],
+        req,
+      });
+      res.json({ success: true, plan: updated.rows[0] });
+    } catch (err) {
+      console.error("[Admin] Plan update error:", err);
+      res.status(500).json({ error: "Failed to update plan" });
+    }
+  });
+
   router.get("/api/admin/subscriptions/accounts", requirePerm("subscriptions:read"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
     const { page, limit, offset } = parsePagination(req.query);
     const rawPlanId = typeof req.query.planId === "string" ? req.query.planId.trim().slice(0, 64) : "";
     const planId = rawPlanId && SAFE_KEY_RE.test(rawPlanId) ? rawPlanId : null;
+    const overridesOnly = req.query.overrides === "true";
+    const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120) : "";
+    const likePattern = search ? `%${search}%` : null;
+
+    const whereSql = `
+      ($1::text IS NULL OR arl.plan_id = $1)
+      AND ($2::boolean = false OR (
+        arl.override_total_rooms IS NOT NULL
+        OR arl.override_watch_rooms IS NOT NULL
+        OR arl.override_permanent_rooms IS NOT NULL
+        OR arl.override_participant_capacity IS NOT NULL
+        OR arl.override_room_duration_hours IS NOT NULL
+      ))
+      AND ($3::text IS NULL
+           OR COALESCE(u.email, '') ILIKE $3
+           OR COALESCE(p.username, '') ILIKE $3
+           OR COALESCE(p.display_name, '') ILIKE $3)
+    `;
 
     try {
       const countRes = await pool.query<{ total: number }>(
-        `SELECT COUNT(*)::int AS total FROM public.account_room_limits WHERE ($1::text IS NULL OR plan_id = $1)`,
-        [planId],
+        `SELECT COUNT(*)::int AS total
+         FROM public.account_room_limits arl
+         LEFT JOIN public.profiles p ON p.id = arl.account_id
+         LEFT JOIN ${getAuthSql().table} u ON u.id = arl.account_id
+         WHERE ${whereSql}`,
+        [planId, overridesOnly, likePattern],
       );
       const total = Number(countRes.rows[0]?.total) || 0;
 
@@ -1726,10 +2234,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
          LEFT JOIN public.account_room_usage aru ON aru.account_id = arl.account_id
          LEFT JOIN public.profiles p ON p.id = arl.account_id
          LEFT JOIN ${getAuthSql().table} u ON u.id = arl.account_id
-         WHERE ($1::text IS NULL OR arl.plan_id = $1)
+         WHERE ${whereSql}
          ORDER BY arl.updated_at DESC
-         LIMIT $2 OFFSET $3`,
-        [planId, limit, offset],
+         LIMIT $4 OFFSET $5`,
+        [planId, overridesOnly, likePattern, limit, offset],
       );
 
       res.json({
@@ -2146,20 +2654,134 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // ============================================================================
   // 8. EMAIL OPERATIONS
   // ============================================================================
-  router.get("/api/admin/emails/summary", requirePerm("emails:read"), async (_req: AuthedRequest, res: Response) => {
+  router.get("/api/admin/emails/summary", requirePerm("emails:read"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    const rawDays = Number(req.query.days);
+    const days = Number.isFinite(rawDays) ? Math.min(90, Math.max(7, Math.floor(rawDays))) : 30;
 
     try {
-      const [statusRes, profileRes, suppressionsRes] = await Promise.all([
+      const [statusRes, profileRes, suppressionsRes, metricsRes, dailyTrendRes, templateCountsRes, registryRes] = await Promise.all([
         pool.query(`SELECT status, COUNT(*)::int AS count FROM public.email_outbox GROUP BY status`),
         pool.query(`SELECT COALESCE(delivery_profile, 'default') AS profile, status, COUNT(*)::int AS count FROM public.email_outbox GROUP BY 1, 2 ORDER BY 1, 2`),
         pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM public.email_delivery_suppressions`),
+        pool.query<{
+          total: number;
+          sent: number;
+          delivered: number;
+          bounced: number;
+          complaints: number;
+          failed: number;
+          pending: number;
+          processing: number;
+          sent_today: number;
+        }>(`
+          SELECT
+            COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'SENT')::int AS sent,
+            COUNT(*) FILTER (WHERE delivered_at IS NOT NULL OR LOWER(COALESCE(provider_delivery_status, '')) = 'delivered')::int AS delivered,
+            COUNT(*) FILTER (WHERE bounced_at IS NOT NULL OR LOWER(COALESCE(provider_delivery_status, '')) = 'bounced')::int AS bounced,
+            COUNT(*) FILTER (WHERE complained_at IS NOT NULL OR LOWER(COALESCE(provider_delivery_status, '')) = 'complained')::int AS complaints,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'FAILED')::int AS failed,
+            COUNT(*) FILTER (WHERE UPPER(status) IN ('PENDING', 'RETRY'))::int AS pending,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'PROCESSING')::int AS processing,
+            COUNT(*) FILTER (WHERE sent_at::date = current_date)::int AS sent_today
+          FROM public.email_outbox
+        `),
+        pool.query<{ day: string; sent: number; delivered: number; failed: number }>(
+          `SELECT
+             to_char(d.day, 'YYYY-MM-DD') AS day,
+             COUNT(eo.id) FILTER (WHERE UPPER(eo.status) = 'SENT')::int AS sent,
+             COUNT(eo.id) FILTER (WHERE eo.delivered_at IS NOT NULL OR LOWER(COALESCE(eo.provider_delivery_status, '')) = 'delivered')::int AS delivered,
+             COUNT(eo.id) FILTER (WHERE UPPER(eo.status) = 'FAILED')::int AS failed
+           FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
+           LEFT JOIN public.email_outbox eo ON eo.created_at::date = d.day::date
+           GROUP BY d.day ORDER BY d.day ASC`,
+          [days],
+        ),
+        pool.query<{ template_key: string; delivery_profile: string | null; count: number; sent_count: number; failed_count: number }>(`
+          SELECT
+            template_key,
+            delivery_profile,
+            COUNT(*)::int AS count,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'SENT')::int AS sent_count,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'FAILED')::int AS failed_count
+          FROM public.email_outbox
+          GROUP BY template_key, delivery_profile
+          ORDER BY count DESC
+        `),
+        pool.query<{ type: string; description: string | null; category: string | null; email_eligible: boolean; in_app_eligible: boolean }>(`
+          SELECT type, description, category, email_eligible, in_app_eligible
+          FROM public.notification_type_registry
+          ORDER BY category ASC, type ASC
+        `).catch(() => ({ rows: [] as Array<{ type: string; description: string | null; category: string | null; email_eligible: boolean; in_app_eligible: boolean }> })),
       ]);
+
+      const categoryTotals = new Map<string, number>();
+      for (const row of templateCountsRes.rows) {
+        const cat = classifyEmailCategory(row.template_key, row.delivery_profile);
+        categoryTotals.set(cat, (categoryTotals.get(cat) ?? 0) + row.count);
+      }
+      const byCategory = Array.from(categoryTotals.entries())
+        .map(([category, count]) => ({ category, count }))
+        .sort((a, b) => b.count - a.count);
+
+      let serviceHealth: { status: string; latencyMs: number | null; checkedAt: string } = {
+        status: config.EMAIL_SERVICE_URL ? "unknown" : "unconfigured",
+        latencyMs: null,
+        checkedAt: new Date().toISOString(),
+      };
+      if (config.EMAIL_SERVICE_URL) {
+        const healthUrl = `${config.EMAIL_SERVICE_URL.replace(/\/+$/, "")}/healthz`;
+        const start = Date.now();
+        try {
+          const fetcher = options.emailServiceHealthFetcher ?? (async (url: string) => {
+            const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
+            const body = await resp.json().catch(() => ({}));
+            return { ok: resp.ok, status: resp.status, body };
+          });
+          const r = await fetcher(healthUrl);
+          serviceHealth = {
+            status: r.ok ? "healthy" : "degraded",
+            latencyMs: Date.now() - start,
+            checkedAt: new Date().toISOString(),
+          };
+        } catch {
+          serviceHealth = {
+            status: "unreachable",
+            latencyMs: Date.now() - start,
+            checkedAt: new Date().toISOString(),
+          };
+        }
+      }
+
       res.json({
+        windowDays: days,
         byStatus: statusRes.rows,
         byProfile: profileRes.rows,
         suppressionsCount: Number(suppressionsRes.rows[0]?.total) || 0,
+        metrics: metricsRes.rows[0] ?? {
+          total: 0,
+          sent: 0,
+          delivered: 0,
+          bounced: 0,
+          complaints: 0,
+          failed: 0,
+          pending: 0,
+          processing: 0,
+          sent_today: 0,
+        },
+        dailyTrend: dailyTrendRes.rows,
+        byCategory,
+        templates: templateCountsRes.rows.map((t) => ({
+          templateKey: t.template_key,
+          category: classifyEmailCategory(t.template_key, t.delivery_profile),
+          count: t.count,
+          sentCount: t.sent_count,
+          failedCount: t.failed_count,
+        })),
+        notificationTypes: registryRes.rows,
+        serviceHealth,
       });
     } catch (err) {
       console.error("[Admin] Email summary error:", err);
@@ -2175,30 +2797,134 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const status = ["PENDING", "RETRY", "PROCESSING", "SENT", "FAILED"].includes(rawStatus)
       ? rawStatus
       : null;
+    const template = typeof req.query.template === "string" && SAFE_KEY_RE.test(req.query.template.trim())
+      ? req.query.template.trim().slice(0, 80)
+      : null;
+    const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120) : "";
+    const likePattern = search ? `%${search}%` : null;
+
+    const whereSql = `
+      ($1::text IS NULL OR UPPER(status) = $1)
+      AND ($2::text IS NULL OR template_key = $2)
+      AND ($3::text IS NULL
+           OR id::text ILIKE $3
+           OR template_key ILIKE $3
+           OR COALESCE(last_error_code, '') ILIKE $3
+           OR COALESCE(provider_message_id, '') ILIKE $3)
+    `;
 
     try {
       const countRes = await pool.query<{ total: number }>(
-        `SELECT COUNT(*)::int AS total FROM public.email_outbox WHERE ($1::text IS NULL OR UPPER(status) = $1)`,
-        [status],
+        `SELECT COUNT(*)::int AS total FROM public.email_outbox WHERE ${whereSql}`,
+        [status, template, likePattern],
       );
       const total = Number(countRes.rows[0]?.total) || 0;
       const itemsRes = await pool.query(
-        `SELECT id, notification_id, user_id, template_key, delivery_profile, status,
+        `SELECT id, notification_id, user_id, template_key, delivery_profile, recipient_email, status,
                 attempt_count, last_error_code, provider, provider_message_id,
-                provider_delivery_status, sent_at, created_at, updated_at
+                provider_delivery_status, dispatch_started_at, last_attempt_at,
+                sent_at, delivered_at, bounced_at, complained_at, created_at, updated_at
          FROM public.email_outbox
-         WHERE ($1::text IS NULL OR UPPER(status) = $1)
+         WHERE ${whereSql}
          ORDER BY created_at DESC
-         LIMIT $2 OFFSET $3`,
-        [status, limit, offset],
+         LIMIT $4 OFFSET $5`,
+        [status, template, likePattern, limit, offset],
       );
       res.json({
-        items: itemsRes.rows,
+        items: itemsRes.rows.map((row) => {
+          const { recipient_email, ...rest } = row;
+          return {
+            ...rest,
+            category: classifyEmailCategory(row.template_key, row.delivery_profile),
+            recipient_hint: maskEmailAddress(recipient_email),
+          };
+        }),
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
       });
     } catch (err) {
       console.error("[Admin] Email outbox list error:", err);
       res.status(500).json({ error: "Failed to load email outbox" });
+    }
+  });
+
+  router.get("/api/admin/emails/outbox/:id", requirePerm("emails:read"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) {
+      res.status(400).json({ error: "Invalid message ID" });
+      return;
+    }
+    try {
+      const rowRes = await pool.query(
+        `SELECT id, notification_id, user_id, template_key, delivery_profile, recipient_email, status,
+                attempt_count, last_error_code, provider_message_id,
+                provider_delivery_status, dispatch_started_at, last_attempt_at,
+                sent_at, delivered_at, bounced_at, complained_at, created_at, updated_at
+         FROM public.email_outbox
+         WHERE id = $1::uuid
+         LIMIT 1`,
+        [id],
+      );
+      if (rowRes.rows.length === 0) {
+        res.status(404).json({ error: "Email message not found" });
+        return;
+      }
+      const { recipient_email, ...rest } = rowRes.rows[0];
+      res.json({
+        message: {
+          ...rest,
+          category: classifyEmailCategory(rest.template_key, rest.delivery_profile),
+          recipient_hint: maskEmailAddress(recipient_email),
+        },
+      });
+    } catch (err) {
+      console.error("[Admin] Email detail error:", err);
+      res.status(500).json({ error: "Failed to load email details" });
+    }
+  });
+
+  router.post("/api/admin/emails/outbox/bulk-retry", requirePerm("emails:write"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, ["ids"])) {
+      return;
+    }
+    const { ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50) {
+      res.status(400).json({ error: "Select between 1 and 50 failed emails" });
+      return;
+    }
+    const validIds = Array.from(new Set(ids.filter((item): item is string => typeof item === "string" && UUID_RE.test(item))));
+    if (validIds.length === 0) {
+      res.status(400).json({ error: "No valid email IDs provided" });
+      return;
+    }
+    try {
+      const updated = await pool.query<{ id: string }>(
+        `UPDATE public.email_outbox
+         SET status = 'PENDING',
+             available_at = clock_timestamp(),
+             locked_at = NULL,
+             locked_by = NULL,
+             last_error_code = NULL,
+             updated_at = clock_timestamp()
+         WHERE id = ANY($1::uuid[]) AND UPPER(status) = 'FAILED'
+         RETURNING id`,
+        [validIds],
+      );
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "email_outbox.bulk_retried",
+        targetType: "email_outbox",
+        targetId: validIds[0],
+        afterState: { count: updated.rows.length, ids: updated.rows.map((r) => r.id) },
+        req,
+      });
+      res.json({ success: true, retriedCount: updated.rows.length });
+    } catch (err) {
+      console.error("[Admin] Bulk email retry error:", err);
+      res.status(500).json({ error: "Failed to retry selected emails" });
     }
   });
 
@@ -2306,25 +3032,61 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // 9. SYSTEM OPERATIONS & HEALTH
   // ============================================================================
   router.get("/api/admin/system/health", requirePerm("system:read"), async (_req: AuthedRequest, res: Response) => {
+    const uniqueRooms = Array.from(new Set(rooms.values()));
+    let liveParticipants = 0;
+    let screenShares = 0;
+    for (const room of uniqueRooms) {
+      if (Array.isArray(room.roster)) {
+        for (const p of room.roster) {
+          if (p.isScreenShare) screenShares += 1;
+          else liveParticipants += 1;
+        }
+      }
+    }
+
+    const totalMemBytes = os.totalmem();
+    const freeMemBytes = os.freemem();
+    const loadAvg = os.loadavg();
+
     const checks: Record<string, unknown> = {
       checkedAt: new Date().toISOString(),
       api: { status: "healthy", uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version },
       memory: process.memoryUsage(),
+      system: {
+        cpuCount: os.cpus().length || 1,
+        loadAvg1m: Math.round((loadAvg[0] ?? 0) * 100) / 100,
+        loadAvg5m: Math.round((loadAvg[1] ?? 0) * 100) / 100,
+        totalMemBytes,
+        freeMemBytes,
+        usedMemPct: totalMemBytes > 0 ? Math.round(((totalMemBytes - freeMemBytes) / totalMemBytes) * 1000) / 10 : 0,
+      },
+      realtime: {
+        liveRooms: uniqueRooms.length,
+        liveParticipants,
+        screenShares,
+        activeSessions: 0,
+        activeUsers24h: 0,
+      },
+      apiMetrics: getApiMetricsSnapshot(),
       turn: {
         status: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         configured: Boolean(config.TURN_HOST && config.TURN_SHARED_SECRET),
       },
-      roomsInMemory: new Set(rooms.values()).size,
+      roomsInMemory: uniqueRooms.length,
+      recentEvents: [],
     };
 
-    // PostgreSQL check
+    // Database check + live activity counts + recent events
     if (db) {
       const dbStart = Date.now();
       try {
         const dbRes = await db.query(
           `SELECT current_setting('server_version') AS version,
                   pg_database_size(current_database()) AS db_bytes,
-                  (SELECT COUNT(*)::int FROM pg_stat_activity WHERE datname = current_database()) AS connections`,
+                  (SELECT COUNT(*)::int FROM pg_stat_activity WHERE datname = current_database()) AS connections,
+                  (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_schema IN ('public', 'app_auth')) AS table_count,
+                  (SELECT COUNT(*)::int FROM public.active_user WHERE "lastActiveTime" >= clock_timestamp() - interval '24 hours') AS active_users_24h,
+                  ${getAuthSql().isCustom ? `(SELECT COUNT(*)::int FROM app_auth.user_sessions WHERE revoked_at IS NULL AND idle_expires_at > clock_timestamp())` : `0`} AS active_sessions`,
         );
         let cronJobs: unknown[] = [];
         try {
@@ -2333,22 +3095,45 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         } catch {
           cronJobs = [];
         }
+        let recentEvents: unknown[] = [];
+        try {
+          const evRes = await db.query(`
+            (SELECT id::text, 'admin' AS source, action AS event, actor_label AS detail, 'success' AS status, created_at::text
+             FROM public.admin_audit_logs ORDER BY created_at DESC LIMIT 8)
+            UNION ALL
+            (SELECT id::text, 'rooms' AS source, event, COALESCE(reason, "newStatus", 'Room update') AS detail, 'info' AS status, "timestamp"::text AS created_at
+             FROM public.room_lifecycle_events ORDER BY "timestamp" DESC LIMIT 6)
+            ORDER BY created_at DESC LIMIT 10
+          `);
+          recentEvents = evRes.rows;
+        } catch {
+          recentEvents = [];
+        }
         checks.database = {
           status: "healthy",
           latencyMs: Date.now() - dbStart,
           version: dbRes.rows[0]?.version,
           sizeBytes: Number(dbRes.rows[0]?.db_bytes) || 0,
           connections: Number(dbRes.rows[0]?.connections) || 0,
+          tableCount: Number(dbRes.rows[0]?.table_count) || 0,
           cronJobs,
         };
+        checks.realtime = {
+          liveRooms: uniqueRooms.length,
+          liveParticipants,
+          screenShares,
+          activeSessions: Number(dbRes.rows[0]?.active_sessions) || 0,
+          activeUsers24h: Number(dbRes.rows[0]?.active_users_24h) || 0,
+        };
+        checks.recentEvents = recentEvents;
       } catch (err) {
-        checks.database = { status: "degraded", error: err instanceof Error ? err.message : "DB check failed" };
+        checks.database = { status: "degraded", error: err instanceof Error ? err.message : "Check failed" };
       }
     } else {
       checks.database = { status: "unconfigured" };
     }
 
-    // Redis check
+    // Cache services check
     checks.redis = {
       core: coreRedis.client?.status || "disconnected",
       edge: edgeRedis.client?.status || "disconnected",
@@ -2356,7 +3141,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       snapshot: RedisMetrics.getSnapshot(),
     };
 
-    // Remote email-service /healthz check
+    // Remote email service /healthz check
     if (config.EMAIL_SERVICE_URL) {
       const healthUrl = `${config.EMAIL_SERVICE_URL.replace(/\/+$/, "")}/healthz`;
       const start = Date.now();

@@ -228,6 +228,28 @@ async function runAdminRouterTests() {
       (await req("POST", `/api/admin/moderation/reports/${REGULAR}/warn`, MOD, { message: "Please follow guidelines.", user_id: SUPER })).status === 400,
     );
 
+    // 6b. Subscriptions & Email Operations auth and allowlist checks
+    const unauthSubSum = await req("GET", "/api/admin/subscriptions/summary", "");
+    check("Unauthenticated subscriptions summary -> 401", unauthSubSum.status === 401);
+
+    const badPlanCreate = await req("POST", "/api/admin/subscriptions/plans", SUPER, {
+      id: "plus",
+      display_name: "Plus",
+      max_total_rooms: 15,
+      max_watch_rooms: 10,
+      max_permanent_rooms: 5,
+      max_participant_capacity: 10,
+      max_room_duration_hours: 12,
+      is_default: true,
+    });
+    check("Server-managed field rejected on plan create -> 400", badPlanCreate.status === 400);
+
+    const analystEmailRetry = await req("POST", "/api/admin/emails/outbox/bulk-retry", ANALYST, { ids: ["00000000-0000-4000-8000-000000000099"] });
+    check("Analyst cannot bulk-retry emails -> 403", analystEmailRetry.status === 403);
+
+    const badEmailRetry = await req("POST", "/api/admin/emails/outbox/bulk-retry", SUPER, { ids: ["00000000-0000-4000-8000-000000000099"], actor_id: SUPER });
+    check("Server-managed field rejected on bulk email retry -> 400", badEmailRetry.status === 400);
+
     // 7. Production Origin defense-in-depth check
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
