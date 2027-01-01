@@ -39,6 +39,7 @@ const PROTECTED_FIELDS = new Set<string>([
   "updated_at",
   "terms_agreed_at",
   "age_verified_at",
+  "date_of_birth",
   "email",
   "role",
 ]);

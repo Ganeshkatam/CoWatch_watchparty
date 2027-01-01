@@ -28,6 +28,7 @@ import type {
 import {
   AuthServiceError,
   createAuthService,
+  toPublicUser,
   type AuthEmailEvent,
   type AuthServiceRepo,
 } from "./service.ts";
@@ -80,6 +81,7 @@ function createFakeRepo() {
         email: input.email.trim().toLowerCase(),
         email_verified_at: input.emailVerified ? now : null,
         raw_user_meta_data: input.metadata,
+        date_of_birth: input.dateOfBirth ?? null,
         disabled_at: null,
         disabled_reason: null,
         last_sign_in_at: null,
@@ -720,7 +722,7 @@ await test("Router enforces CSRF on customer/admin logout and passkey verify wit
   }
 });
 
-await test("test_register_enforces_server_side_18_plus_dob_without_persisting", async () => {
+await test("test_register_enforces_server_side_18_plus_dob_and_stores_internally", async () => {
   const { repo, events } = createFakeRepo();
   const emails: AuthEmailEvent[] = [];
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
@@ -741,13 +743,16 @@ await test("test_register_enforces_server_side_18_plus_dob_without_persisting", 
   assert.equal(await repo.findUserByEmail("minor@gmail.com"), null);
   assert.equal(emails.length, 0);
 
-  // Valid adult DOB creates account with ZERO DOB stored in metadata or auth events
+  // Valid adult DOB stored on app_auth.users.date_of_birth ONLY — never in metadata, public user, or auth events
   await svc.register({ email: "adult@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" });
   const user = await repo.findUserByEmail("adult@gmail.com");
   assert.ok(user);
+  assert.equal(user.date_of_birth, "1998-05-15");
   const metaJson = JSON.stringify(user.raw_user_meta_data);
+  const publicJson = JSON.stringify(toPublicUser(user));
   const eventsJson = JSON.stringify(events);
   assert.ok(!metaJson.includes("1998-05-15") && !metaJson.includes("dateOfBirth") && !metaJson.includes("date_of_birth"));
+  assert.ok(!publicJson.includes("1998-05-15") && !publicJson.includes("dateOfBirth") && !publicJson.includes("date_of_birth"));
   assert.ok(!eventsJson.includes("1998-05-15"));
 });
 

@@ -205,6 +205,12 @@ async function runAgePolicyTests() {
            relativePath.includes("validation/profileSchemas.ts"))) {
         continue;
       }
+      if (token === "date_of_birth" &&
+          (relativePath.endsWith("auth/repository.ts") ||
+           relativePath.endsWith("validation/profileSchemas.ts"))) {
+        // Strictly internal app_auth.users write and protected-field rejection in profile PATCH
+        continue;
+      }
       if (token === "MINIMUM_SIGNUP_AGE" && relativePath.endsWith("auth/service.ts")) {
         continue;
       }
@@ -224,7 +230,7 @@ async function runAgePolicyTests() {
   assert.throws(() => assertMinimumSignupAge("2008-02-29", new Date(Date.UTC(2026, 1, 28))), /18 years of age/i);
   assert.doesNotThrow(() => assertMinimumSignupAge("2008-09-13", utcRef));
   assert.doesNotThrow(() => assertMinimumSignupAge("2008-02-29", new Date(Date.UTC(2026, 2, 1))));
-  console.log("  [PASS] Checkpoint 8: Server enforces ephemeral 18+ DOB in custom auth with zero DB persistence.");
+  console.log("  [PASS] Checkpoint 8: Server enforces 18+ DOB in custom auth with internal app_auth storage only.");
 
   // Checkpoint 9: Core routes and rooms have zero age dependencies
   const serverPath = path.join(rootDir, "server", "server.ts");

@@ -6,6 +6,7 @@ export interface AppAuthUser {
   email: string;
   email_verified_at: string | null;
   raw_user_meta_data: Record<string, unknown>;
+  date_of_birth?: string | null;
   disabled_at: string | null;
   disabled_reason: string | null;
   last_sign_in_at: string | null;
@@ -155,6 +156,7 @@ export function createAuthRepository(pool: Pool) {
       paramsVersion?: number;
       emailVerified: boolean;
       metadata: Record<string, unknown>;
+      dateOfBirth?: string | null;
       provider: "email" | "google";
       providerUserId: string;
     }): Promise<AppAuthUser> {
@@ -163,10 +165,15 @@ export function createAuthRepository(pool: Pool) {
         await client.query("BEGIN");
         const normalizedEmail = input.email.trim().toLowerCase();
         const userRes = await client.query<AppAuthUser>(
-          `INSERT INTO app_auth.users (email, email_verified_at, raw_user_meta_data)
-           VALUES ($1, $2, $3::jsonb)
+          `INSERT INTO app_auth.users (email, email_verified_at, raw_user_meta_data, date_of_birth)
+           VALUES ($1, $2, $3::jsonb, $4::date)
            RETURNING ${USER_COLS}`,
-          [normalizedEmail, input.emailVerified ? new Date().toISOString() : null, JSON.stringify(input.metadata || {})],
+          [
+            normalizedEmail,
+            input.emailVerified ? new Date().toISOString() : null,
+            JSON.stringify(input.metadata || {}),
+            input.dateOfBirth ?? null,
+          ],
         );
         const user = userRes.rows[0];
         if (input.passwordHash && input.passwordAlgo) {

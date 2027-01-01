@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS app_auth.users (
   email              text NOT NULL,
   email_verified_at  timestamptz,
   raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  date_of_birth      date CHECK (date_of_birth IS NULL OR (date_of_birth >= DATE '1900-01-01' AND date_of_birth <= CURRENT_DATE)),
   disabled_at        timestamptz,
   disabled_reason    text CHECK (disabled_reason IS NULL OR char_length(disabled_reason) <= 500),
   last_sign_in_at    timestamptz,

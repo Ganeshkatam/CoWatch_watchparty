@@ -160,11 +160,12 @@ function buildActionUrl(baseUrl: string, path: string, token: string): string {
 export const MINIMUM_SIGNUP_AGE = 18;
 
 /**
- * Validates an ephemeral YYYY-MM-DD date of birth for 18+ signup eligibility.
+ * Validates a YYYY-MM-DD date of birth for 18+ signup eligibility and returns
+ * the normalized string for storage strictly inside non-exposed app_auth.users.
  * Uses calendar-date math in UTC so server timezone never shifts the boundary.
- * Never persist or log the returned/input date of birth.
+ * Never expose DOB in public profiles, session responses, metadata, or logs.
  */
-export function assertMinimumSignupAge(dateOfBirth: string | null | undefined, referenceDate: Date = new Date()): void {
+export function assertMinimumSignupAge(dateOfBirth: string | null | undefined, referenceDate: Date = new Date()): string {
   if (!dateOfBirth || typeof dateOfBirth !== "string") {
     throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Please enter your date of birth.");
   }
@@ -209,6 +210,7 @@ export function assertMinimumSignupAge(dateOfBirth: string | null | undefined, r
       `You must be at least ${MINIMUM_SIGNUP_AGE} years of age to create an account.`,
     );
   }
+  return trimmed;
 }
 
 export function createAuthService(deps: AuthServiceDeps) {
@@ -437,8 +439,8 @@ export function createAuthService(deps: AuthServiceDeps) {
       ipAddress?: string | null;
       userAgent?: string | null;
     }): Promise<{ status: "verification_sent" }> {
-      // Enforce 18+ eligibility server-side without persisting or logging DOB.
-      assertMinimumSignupAge(input.dateOfBirth);
+      // Enforce 18+ eligibility server-side and store DOB strictly in non-exposed app_auth.users.
+      const validatedDob = assertMinimumSignupAge(input.dateOfBirth);
       const email = normalizeEmail(input.email || "");
       if (!email || !isAllowedEmailDomain(email)) {
         throw new AuthServiceError(400, "UNSUPPORTED_EMAIL_DOMAIN", "Email provider is not supported.");
@@ -472,6 +474,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           terms_agreed: Boolean(input.termsAgreed),
           terms_agreed_at: new Date().toISOString(),
         },
+        dateOfBirth: validatedDob,
         provider: "email",
         providerUserId: email,
       });
