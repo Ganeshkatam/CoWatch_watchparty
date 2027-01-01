@@ -125,7 +125,7 @@
     "@types/youtube": "^0.1.2",
     "can-autoplay": "^3.0.2",
     "dashjs": "^5.1.0",
-    "eventemitter3": "^4.0.7",
+    "eventemitter3": "^5.0.4",
     "hls.js": "^1.7.4",
     "mediasoup-client": "^3.18.1",
     "node-ssh": "^13.2.1",
