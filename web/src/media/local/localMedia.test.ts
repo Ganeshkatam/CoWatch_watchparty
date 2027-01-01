@@ -503,8 +503,37 @@ async function runLocalMediaClientTests() {
   assert([...mockSocket.listeners.values()].every((handlers) => handlers.size === 0), "Test 19: destroy removes all owned socket listeners");
   console.log("  PASS [Test 19: Coordinator listener teardown is deterministic]");
 
+  // Test 20: Binary chunk frame checksum validation drops corrupted payloads
+  const receivedChunks: Array<{ idx: number; bytes: number }> = [];
+  let sentBuffer: ArrayBuffer | null = null;
+  const senderDc: any = { readyState: "open", bufferedAmount: 0, send: (buf: ArrayBuffer) => { sentBuffer = buf; } };
+  const fakePcForChecksum: any = {
+    createDataChannel: () => senderDc,
+    addEventListener: () => {},
+    close: () => {},
+  };
+  const peerSender = new LocalMediaPeer(
+    "checksum_peer",
+    true,
+    () => {},
+    { onChunkReceived: (idx, data) => receivedChunks.push({ idx, bytes: data.byteLength }) },
+    { pc: fakePcForChecksum },
+  );
+  const payload = new Uint8Array([10, 20, 30, 40, 50]);
+  assert(peerSender.sendChunk(7, payload) === true && sentBuffer !== null, "Test 20: sendChunk emits CWM1 framed buffer");
+  const captured = sentBuffer!;
+  const validBuf = captured.slice(0);
+  (peerSender as any).handleIncomingMessage(validBuf);
+  assert(receivedChunks.length === 1 && receivedChunks[0].idx === 7 && receivedChunks[0].bytes === 5, "Test 20: valid checksummed chunk accepted");
+  const corruptBuf = captured.slice(0);
+  new Uint8Array(corruptBuf)[14] ^= 0xff; // Flip a byte in payload
+  (peerSender as any).handleIncomingMessage(corruptBuf);
+  assert(receivedChunks.length === 1, "Test 20: corrupted chunk dropped on checksum mismatch");
+  peerSender.close();
+  console.log("  PASS [Test 20: Chunk checksum framing verifies valid payloads and drops corrupted frames]");
+
   console.log("----------------------------------------------------------------");
-  console.log("ALL 19 LOCAL-MEDIA-001 CLIENT TESTS PASSED SUCCESSFULLY!");
+  console.log("ALL 20 LOCAL-MEDIA-001 CLIENT TESTS PASSED SUCCESSFULLY!");
   console.log("----------------------------------------------------------------");
 }
 

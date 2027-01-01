@@ -4,6 +4,10 @@
  */
 
 import { iceServers } from "../../utils/utils";
+import { computeChunkChecksum } from "./LocalMediaChunker";
+
+// Binary frame header: [4B magic 'CWM1'][4B chunkIndex][4B FNV-1a checksum][payload]
+const CHUNK_FRAME_MAGIC = 0x43574d31;
 
 export interface DataChannelMessage {
   type: "REQUEST_CHUNKS" | "HAVE_CHUNKS" | "CHUNK" | "UNAVAILABLE";
@@ -256,11 +260,14 @@ export class LocalMediaPeer {
     }
 
     try {
-      // Frame structure: [4 bytes chunkIndex (Int32)] + [Binary payload]
-      const frame = new Uint8Array(4 + data.byteLength);
+      // Frame structure: [4B magic 'CWM1'][4B chunkIndex (Int32)][4B FNV-1a checksum (Uint32)][Binary payload]
+      const checksum = computeChunkChecksum(data);
+      const frame = new Uint8Array(12 + data.byteLength);
       const view = new DataView(frame.buffer);
-      view.setInt32(0, chunkIndex, false);
-      frame.set(data, 4);
+      view.setUint32(0, CHUNK_FRAME_MAGIC, false);
+      view.setInt32(4, chunkIndex, false);
+      view.setUint32(8, checksum, false);
+      frame.set(data, 12);
 
       this.dc.send(frame.buffer);
       return true;
@@ -320,9 +327,22 @@ export class LocalMediaPeer {
     } else if (data instanceof ArrayBuffer) {
       if (data.byteLength < 4) return;
       const view = new DataView(data);
+      if (data.byteLength >= 12 && view.getUint32(0, false) === CHUNK_FRAME_MAGIC) {
+        const chunkIndex = view.getInt32(4, false);
+        const expectedChecksum = view.getUint32(8, false);
+        const chunkData = new Uint8Array(data, 12);
+        const actualChecksum = computeChunkChecksum(chunkData);
+        if (actualChecksum !== expectedChecksum) {
+          console.warn(
+            `[LOCAL_MEDIA] Dropping corrupted chunk ${chunkIndex} from peer ${this.peerId}: checksum mismatch (expected=${expectedChecksum}, actual=${actualChecksum})`,
+          );
+          return;
+        }
+        this.onChunkReceived?.(chunkIndex, chunkData);
+        return;
+      }
       const chunkIndex = view.getInt32(0, false);
       const chunkData = new Uint8Array(data, 4);
-
       this.onChunkReceived?.(chunkIndex, chunkData);
     }
   }

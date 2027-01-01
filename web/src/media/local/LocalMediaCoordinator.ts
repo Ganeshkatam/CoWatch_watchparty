@@ -243,6 +243,8 @@ export class LocalMediaCoordinator {
   private objectUrl: string | null = null;
   private scheduleTimer: any = null;
   private heartbeatTimer: any = null;
+  private availabilityTimer: any = null;
+  private availabilityDirty: boolean = false;
   private lastKnownTime: number = 0;
   private lastError: string | null = null;
   private hasNotifiedFailure: boolean = false;
@@ -577,7 +579,37 @@ export class LocalMediaCoordinator {
       available: this.cache.getAvailableChunks().length,
     });
 
-    // Broadcast our updated availability to all connected peers for mesh relay
+    // Throttle availability broadcasts (max once per 500ms) to avoid O(N^2) per-chunk storms;
+    // flush immediately once all chunks are buffered so peers observe completion promptly.
+    const availableCount = this.cache.getAvailableChunks().length;
+    if (this.manifest.totalChunks > 0 && availableCount >= this.manifest.totalChunks) {
+      this.flushAvailabilityBroadcast();
+    } else {
+      this.scheduleAvailabilityBroadcast();
+    }
+
+    this.notifyState();
+  }
+
+  private scheduleAvailabilityBroadcast(): void {
+    this.availabilityDirty = true;
+    if (this.availabilityTimer) return;
+    this.availabilityTimer = setTimeout(() => {
+      this.availabilityTimer = null;
+      if (this.availabilityDirty) {
+        this.flushAvailabilityBroadcast();
+      }
+    }, 500);
+  }
+
+  private flushAvailabilityBroadcast(): void {
+    if (this.availabilityTimer) {
+      clearTimeout(this.availabilityTimer);
+      this.availabilityTimer = null;
+    }
+    this.availabilityDirty = false;
+    if (!this.cache || !this.manifest) return;
+
     const available = this.cache.getAvailableChunks();
     for (const peer of this.peers.values()) {
       peer.broadcastAvailability(
@@ -595,8 +627,6 @@ export class LocalMediaCoordinator {
       availableChunksCount: available.length,
       contiguousThrough: contiguous - 1,
     });
-
-    this.notifyState();
   }
 
   private async handleChunkRequested(
@@ -714,6 +744,11 @@ export class LocalMediaCoordinator {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    if (this.availabilityTimer) {
+      clearTimeout(this.availabilityTimer);
+      this.availabilityTimer = null;
+    }
+    this.availabilityDirty = false;
 
     for (const peer of this.peers.values()) {
       peer.close();
