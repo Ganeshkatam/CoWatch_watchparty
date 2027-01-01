@@ -1,5 +1,4 @@
-# This workflow will do a clean install of node dependencies, build the source code and run tests across different versions of node
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-nodejs-with-github-actions
+# This workflow installs, audits, builds, and tests each standalone service without any root package.json
 
 name: Node.js CI
 
@@ -24,16 +23,30 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24.22.3
-      - name: Install and audit standalone web package dependencies
+      - name: Verify standalone web package
         working-directory: web
+        env:
+          CI: true
+          NODE_ENV: production
         run: |
           npm ci
           npm audit --audit-level=high
-      - name: Install and audit standalone server package dependencies
+          npm run build
+          npm run test:state-matrix
+          npm run test:action-contract
+          npm run test:navigation
+          npm run test:update-policy
+          npm run test:zero-client-db
+          npm run test:frontend-phase5
+      - name: Verify standalone server package
         working-directory: server
+        env:
+          CI: true
+          NODE_ENV: production
         run: |
           npm ci
           npm audit --audit-level=high
+          npm run build
       - name: Verify standalone admin package
         working-directory: admin
         run: |
@@ -47,66 +60,60 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm test
-      - run: npm run build --if-present
-        env:
-          CI: true
-          NODE_ENV: production
       - name: Verify CoWatch remote email integration
+        env:
+          NODE_ENV: test
         run: |
-          npm run test:email-service-api
-          npm run test:email-service-gateway
-          npm run test:duplicate-signup-security
+          TSX="node ./server/node_modules/tsx/dist/cli.mjs"
+          $TSX server/routes/emailServiceRouter.test.ts
+          $TSX server/notifications/emailServiceGateway.test.ts
+          $TSX server/duplicateSignupSecurity.test.ts
       - name: Run deterministic server and contract test matrix
         env:
           NODE_ENV: test
         run: |
-          npm run test:config
-          npm run test:playback-coordinator
-          npm run test:state-matrix
-          npm run test:notifications
-          npm run test:worker-adversarial
-          npm run test:provider-leakage
-          npm run test:provider-webhooks
-          npm run test:action-contract
-          npm run test:reports
-          npm run test:feedback-router
-          npm run test:operator-router
-          npm run test:media-metadata-router
-          npm run test:room-lifecycle-router
-          npm run test:room-config-router
-          npm run test:room-admission-router
-          npm run test:room-discovery-router
-          npm run test:room-owner-inspection-router
-          npm run test:public-utility-router
-          npm run test:internal-operations-router
-          npm run test:media-proxy-router
-          npm run test:auth-account-router
-          npm run test:account-teardown-router
-          npm run test:background-maintenance
-          npm run test:navigation
-          npm run test:update-policy
-          npm run test:delivery-profiles
-          npm run test:durable-rate-limit
-          npm run test:auth-matrix
-          npm run test:failure-injection
-          npm run test:age-policy
-          npm run test:production-surfaces
-          npm run test:gate1-auth
-          npm run test:gate3-quota
-          npm run test:google-verification
-          npm run test:host-privileges
-          npm run test:url-security
-          npm run test:room-data-boundaries
-          npm run test:profile-contract
-          npm run test:storage-router
-          npm run test:zero-client-db
-          npm run test:chat-persistence
-          npm run test:room-termination
-          npm run test:identity-migration
-          npm run test:room-identifier
-          npm run test:rpc-phase2
-          npm run test:boundary-phase3
-          npm run test:realtime-phase4
-          npm run test:frontend-phase5
-          npm run test:cutover-phase6
-          npm run test:cutover-phase7
+          TSX="node ./server/node_modules/tsx/dist/cli.mjs"
+          $TSX server/config.test.ts
+          $TSX server/room/roomPlaybackCoordinator.test.ts
+          $TSX server/notifications/notificationConsistency.test.ts
+          $TSX server/notifications/emailWorker.adversarial.test.ts
+          $TSX server/notifications/providerLeakage.test.ts
+          $TSX server/notifications/webhooks/providerWebhooks.test.ts
+          $TSX server/reports.adversarial.test.ts
+          $TSX server/routes/feedbackRouter.test.ts
+          $TSX server/routes/operatorRouter.test.ts
+          $TSX server/routes/mediaMetadataRouter.test.ts
+          $TSX server/routes/roomLifecycleRouter.test.ts
+          $TSX server/routes/roomConfigRouter.test.ts
+          $TSX server/routes/roomAdmissionRouter.test.ts
+          $TSX server/routes/roomDiscoveryRouter.test.ts
+          $TSX server/routes/roomOwnerInspectionRouter.test.ts
+          $TSX server/routes/publicUtilityRouter.test.ts
+          $TSX server/routes/internalOperationsRouter.test.ts
+          $TSX server/routes/mediaProxyRouter.test.ts
+          $TSX server/routes/authAccountRouter.test.ts
+          $TSX server/routes/accountTeardownRouter.test.ts
+          $TSX server/lifecycle/backgroundMaintenance.test.ts
+          $TSX server/deliveryProfiles.test.ts
+          $TSX server/durableRateLimit.test.ts
+          $TSX server/auth.authorization.matrix.test.ts
+          $TSX server/resilience.failure-injection.test.ts
+          $TSX server/agePolicy.test.ts
+          $TSX server/productionSurfaces.test.ts
+          $TSX server/gate1AuthBoundaries.test.ts
+          $TSX server/gate3ConcurrencyQuota.test.ts
+          $TSX server/googleOAuthVerification.test.ts
+          $TSX server/hostPrivilegeSecurity.test.ts
+          $TSX server/urlDrivenSecurity.test.ts
+          $TSX server/roomDataBoundaries.test.ts
+          $TSX server/profile.contract.test.ts
+          $TSX server/routes/storageRouter.test.ts
+          $TSX server/chat/chatPersistenceFailure.test.ts
+          $TSX server/roomTermination.test.ts
+          $TSX server/roomIdentityMigration.test.ts
+          $TSX server/utils/roomIdentifier.test.ts
+          $TSX server/roomRpcPhase2.test.ts
+          $TSX server/roomBoundaryPhase3.test.ts
+          $TSX server/roomRealtimePhase4.test.ts
+          $TSX server/roomCutoverPhase6.test.ts
+          $TSX server/roomCutoverPhase7.test.ts

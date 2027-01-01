@@ -26,8 +26,11 @@ jobs:
         with:
           node-version: 24.22.3
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci
+      - working-directory: web
+        run: npm run build
         env:
           CI: true
           NODE_ENV: production
@@ -36,8 +39,8 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B release
-          sed -i '/^\/build$/d' .gitignore
+          sed -i '/^web\/build\/$/d' .gitignore
           git add .gitignore
-          git add -f build
+          git add -f web/build
           git commit --quiet -m "Built from ${GITHUB_SHA}" || echo "No changes to commit"
           git push origin release -f
