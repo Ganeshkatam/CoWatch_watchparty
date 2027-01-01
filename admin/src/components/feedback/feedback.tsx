@@ -1,7 +1,215 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useOverlayAnimation } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
+
+/* ── Overlay Stack, Background Inert Isolation & Focus Trap ──────────────── */
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+interface OverlayStackEntry {
+  container: HTMLElement;
+  onClose: () => void;
+  prevInert: boolean;
+  prevAriaHidden: string | null;
+}
+
+const OVERLAY_STACK: OverlayStackEntry[] = [];
+let savedRootState: { el: HTMLElement; prevInert: boolean; prevAriaHidden: string | null } | null = null;
+
+function setElementInert(el: HTMLElement, inert: boolean): void {
+  if (inert) {
+    el.setAttribute("inert", "");
+    el.setAttribute("aria-hidden", "true");
+    (el as HTMLElement & { inert?: boolean }).inert = true;
+  } else {
+    el.removeAttribute("inert");
+    el.removeAttribute("aria-hidden");
+    (el as HTMLElement & { inert?: boolean }).inert = false;
+  }
+}
+
+function restoreElementState(el: HTMLElement, prevInert: boolean, prevAriaHidden: string | null): void {
+  if (prevInert) {
+    el.setAttribute("inert", "");
+    (el as HTMLElement & { inert?: boolean }).inert = true;
+  } else {
+    el.removeAttribute("inert");
+    (el as HTMLElement & { inert?: boolean }).inert = false;
+  }
+  if (prevAriaHidden === null) el.removeAttribute("aria-hidden");
+  else el.setAttribute("aria-hidden", prevAriaHidden);
+}
+
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute("inert") && el.offsetParent !== null,
+  );
+}
+
+function getOverlayRoot(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.getElementById("root");
+}
+
+function useOverlayIsolation(
+  open: boolean,
+  containerRef: React.RefObject<HTMLElement | null>,
+  backdropRef: React.RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+): {
+  onBackdropPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onBackdropPointerUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+} {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const pressedOnBackdropRef = useRef(false);
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    // Make #root completely inert when the first overlay opens.
+    if (OVERLAY_STACK.length === 0) {
+      const rootEl = getOverlayRoot();
+      if (rootEl && !rootEl.contains(container)) {
+        savedRootState = {
+          el: rootEl,
+          prevInert: rootEl.hasAttribute("inert"),
+          prevAriaHidden: rootEl.getAttribute("aria-hidden"),
+        };
+        setElementInert(rootEl, true);
+      }
+    } else {
+      // Nested overlay: make the overlay directly underneath inert while this one is active.
+      const parentEntry = OVERLAY_STACK[OVERLAY_STACK.length - 1];
+      parentEntry.prevInert = parentEntry.container.hasAttribute("inert");
+      parentEntry.prevAriaHidden = parentEntry.container.getAttribute("aria-hidden");
+      setElementInert(parentEntry.container, true);
+    }
+
+    const entry: OverlayStackEntry = {
+      container,
+      onClose: () => onCloseRef.current(),
+      prevInert: false,
+      prevAriaHidden: null,
+    };
+    OVERLAY_STACK.push(entry);
+
+    // Move focus into the dialog (prefer autofocus element, else dialog container).
+    const autoFocusEl = container.querySelector<HTMLElement>("[autofocus]");
+    (autoFocusEl ?? container).focus({ preventScroll: true });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (OVERLAY_STACK[OVERLAY_STACK.length - 1] !== entry) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        entry.onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+
+      const active = document.activeElement as HTMLElement | null;
+      // Allow focus to move naturally inside a portaled CustomDropdown menu opened from this overlay.
+      if (active?.closest(".cw-dropdown-menu")) return;
+
+      const focusable = getFocusableElements(container);
+      if (focusable.length === 0) {
+        e.preventDefault();
+        container.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey) {
+        if (!active || active === container || active === first || !container.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !container.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    // Guard focus: if anything outside the topmost overlay gains focus (excluding dropdown portals/toasts), pull it back.
+    const onFocusIn = (e: FocusEvent) => {
+      if (OVERLAY_STACK[OVERLAY_STACK.length - 1] !== entry) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (container.contains(target)) return;
+      if (target.closest(".cw-dropdown-menu") || target.closest(".cw-toast-stack")) return;
+      container.focus({ preventScroll: true });
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("focusin", onFocusIn);
+
+    // Progressive enhancement: block wheel/touch scrolling directly on the backdrop
+    // (for browsers that do not enforce overscroll-behavior on non-scrollable containers).
+    const backdrop = backdropRef.current;
+    const blockBackdropScroll = (e: Event) => {
+      if (e.target === backdrop) {
+        e.preventDefault();
+      }
+    };
+    backdrop?.addEventListener("wheel", blockBackdropScroll, { passive: false });
+    backdrop?.addEventListener("touchmove", blockBackdropScroll, { passive: false });
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("focusin", onFocusIn);
+      backdrop?.removeEventListener("wheel", blockBackdropScroll);
+      backdrop?.removeEventListener("touchmove", blockBackdropScroll);
+
+      const idx = OVERLAY_STACK.indexOf(entry);
+      if (idx !== -1) OVERLAY_STACK.splice(idx, 1);
+
+      if (OVERLAY_STACK.length === 0) {
+        if (savedRootState) {
+          restoreElementState(savedRootState.el, savedRootState.prevInert, savedRootState.prevAriaHidden);
+          savedRootState = null;
+        }
+      } else {
+        const nextTop = OVERLAY_STACK[OVERLAY_STACK.length - 1];
+        restoreElementState(nextTop.container, nextTop.prevInert, nextTop.prevAriaHidden);
+      }
+
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, [open, containerRef, backdropRef]);
+
+  const onBackdropPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    pressedOnBackdropRef.current = e.target === e.currentTarget;
+  }, []);
+
+  const onBackdropPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const shouldClose = pressedOnBackdropRef.current && e.target === e.currentTarget;
+    pressedOnBackdropRef.current = false;
+    if (shouldClose) onCloseRef.current();
+  }, []);
+
+  return { onBackdropPointerDown, onBackdropPointerUp };
+}
+
+function renderInPortal(node: React.ReactNode): React.ReactNode {
+  if (typeof document === "undefined") return node;
+  return createPortal(node, document.body);
+}
 
 /* ── Modal ───────────────────────────────────────────────────────────────── */
 export interface ModalProps {
@@ -22,21 +230,24 @@ export const Modal: React.FC<ModalProps> = ({
   children,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useOverlayAnimation(modalRef, open, "modal");
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    modalRef.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const { onBackdropPointerDown, onBackdropPointerUp } = useOverlayIsolation(
+    open,
+    modalRef,
+    backdropRef,
+    onClose,
+  );
 
   if (!open) return null;
-  return (
-    <div className="cw-backdrop" onClick={onClose}>
+  return renderInPortal(
+    <div
+      ref={backdropRef}
+      className="cw-backdrop"
+      data-cw-overlay=""
+      onPointerDown={onBackdropPointerDown}
+      onPointerUp={onBackdropPointerUp}
+    >
       <div
         ref={modalRef}
         tabIndex={-1}
@@ -56,7 +267,7 @@ export const Modal: React.FC<ModalProps> = ({
         <div className="cw-modal-body">{children}</div>
         {footer && <div className="cw-modal-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
   );
 };
 
@@ -79,21 +290,24 @@ export const Drawer: React.FC<DrawerProps> = ({
   children,
 }) => {
   const drawerRef = useRef<HTMLElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useOverlayAnimation(drawerRef, open, "drawer");
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    drawerRef.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const { onBackdropPointerDown, onBackdropPointerUp } = useOverlayIsolation(
+    open,
+    drawerRef,
+    backdropRef,
+    onClose,
+  );
 
   if (!open) return null;
-  return (
-    <div className="cw-drawer-backdrop" onClick={onClose}>
+  return renderInPortal(
+    <div
+      ref={backdropRef}
+      className="cw-drawer-backdrop"
+      data-cw-overlay=""
+      onPointerDown={onBackdropPointerDown}
+      onPointerUp={onBackdropPointerUp}
+    >
       <aside
         ref={drawerRef}
         tabIndex={-1}
@@ -119,7 +333,98 @@ export const Drawer: React.FC<DrawerProps> = ({
         <div className="cw-drawer-body">{children}</div>
         {footer && <div className="cw-drawer-footer">{footer}</div>}
       </aside>
-    </div>
+    </div>,
+  );
+};
+
+/* ── ResponsiveDetailPanel (docked side pane on tablet/desktop, modal sheet on phone) ── */
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(max-width: 767px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
+
+export interface ResponsiveDetailPanelProps {
+  open: boolean;
+  ariaLabel: string;
+  onClose: () => void;
+  panelRef?: React.RefObject<HTMLElement | null>;
+  className?: string;
+  children: React.ReactNode;
+}
+
+export const ResponsiveDetailPanel: React.FC<ResponsiveDetailPanelProps> = ({
+  open,
+  ariaLabel,
+  onClose,
+  panelRef,
+  className = "cw-users-detail",
+  children,
+}) => {
+  const internalRef = useRef<HTMLElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobileViewport();
+  const isModalSheet = open && isMobile;
+
+  const setNodeRef = useCallback(
+    (node: HTMLElement | null) => {
+      internalRef.current = node;
+      if (panelRef) {
+        (panelRef as React.MutableRefObject<HTMLElement | null>).current = node;
+      }
+    },
+    [panelRef],
+  );
+
+  const { onBackdropPointerDown, onBackdropPointerUp } = useOverlayIsolation(
+    isModalSheet,
+    internalRef,
+    backdropRef,
+    onClose,
+  );
+
+  if (!open) return null;
+
+  if (isModalSheet) {
+    return renderInPortal(
+      <div
+        ref={backdropRef}
+        className="cw-drawer-backdrop"
+        data-cw-overlay=""
+        onPointerDown={onBackdropPointerDown}
+        onPointerUp={onBackdropPointerUp}
+      >
+        <aside
+          ref={setNodeRef}
+          tabIndex={-1}
+          className={className}
+          role="dialog"
+          aria-modal="true"
+          aria-label={ariaLabel}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </aside>
+      </div>,
+    );
+  }
+
+  return (
+    <aside ref={setNodeRef} className={className} aria-label={ariaLabel}>
+      {children}
+    </aside>
   );
 };
 
@@ -413,11 +718,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      <div className="cw-toast-stack" aria-live="polite" aria-atomic="false">
-        {items.map((t) => (
-          <ToastCard key={t.id} item={t} onDismiss={dismiss} />
-        ))}
-      </div>
+      {renderInPortal(
+        <div className="cw-toast-stack" aria-live="polite" aria-atomic="false">
+          {items.map((t) => (
+            <ToastCard key={t.id} item={t} onDismiss={dismiss} />
+          ))}
+        </div>,
+      )}
     </ToastContext.Provider>
   );
 };

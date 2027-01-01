@@ -22,7 +22,7 @@ import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/mo
 import { Button, CopyButton, IconButton, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
 import { Avatar, computeSharePct, EmptyState, FilterDropdown, KpiTrend, RelativeTime, SearchInput, StatusBadge, type KpiTrendProps } from "../components/data-display";
 import { FormError, FormField, Textarea, TextInput } from "../components/forms";
-import { ConfirmationDialog, ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
+import { ConfirmationDialog, ErrorState, Modal, ResponsiveDetailPanel, Skeleton, useToast } from "../components/feedback";
 import type { AdminUserRow, OverviewData, PaginatedResponse } from "../types";
 
 interface UserDetailPayload {
@@ -589,9 +589,13 @@ export const UsersPage: React.FC = () => {
           />
         </div>
 
-        {/* Right Docked Detail Panel */}
-        {isDrawerOpen && (
-          <aside ref={detailRef} className="cw-users-detail" aria-label="User details">
+        {/* Right Docked Detail Panel (Modal Bottom Sheet on Mobile) */}
+        <ResponsiveDetailPanel
+          open={isDrawerOpen}
+          ariaLabel="User details"
+          onClose={closeUser}
+          panelRef={detailRef}
+        >
             {!selected && detailLoading ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                 <Skeleton height={44} />
@@ -751,8 +755,7 @@ export const UsersPage: React.FC = () => {
             )}
               </>
             ) : null}
-          </aside>
-        )}
+          </ResponsiveDetailPanel>
       </div>
 
       {/* Room Access Restriction (Tier 2 mandatory reason) */}

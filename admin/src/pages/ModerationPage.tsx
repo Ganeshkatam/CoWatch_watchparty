@@ -34,7 +34,7 @@ import {
   StatusBadge,
   type ColumnDef,
 } from "../components/data-display";
-import { ConfirmationDialog, ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
+import { ConfirmationDialog, ErrorState, Modal, ResponsiveDetailPanel, Skeleton, useToast } from "../components/feedback";
 import { FormActions, FormField, Select, Textarea } from "../components/forms";
 import type {
   AbuseReportRow,
@@ -952,8 +952,12 @@ export const ModerationPage: React.FC = () => {
               />
             </div>
 
-            {isDrawerOpen && (
-              <aside ref={detailRef} className="cw-users-detail" aria-label="Report details">
+            <ResponsiveDetailPanel
+              open={isDrawerOpen}
+              ariaLabel="Report details"
+              onClose={closeReport}
+              panelRef={detailRef}
+            >
                 {!selectedReport && detailLoading ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                     <Skeleton height={44} />
@@ -1200,8 +1204,7 @@ export const ModerationPage: React.FC = () => {
                     )}
                   </>
                 ) : null}
-              </aside>
-            )}
+              </ResponsiveDetailPanel>
           </div>
         </>
       )}

@@ -23,7 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
 import { Button, CopyButton, IconButton, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
 import { Avatar, computeSharePct, EmptyState, FilterDropdown, KpiTrend, RelativeTime, SearchInput, StatusBadge, type KpiTrendProps } from "../components/data-display";
-import { ConfirmationDialog, ErrorState, Skeleton, useToast } from "../components/feedback";
+import { ConfirmationDialog, ErrorState, ResponsiveDetailPanel, Skeleton, useToast } from "../components/feedback";
 import type { AdminRoomRow, OverviewData, PaginatedResponse } from "../types";
 
 interface RoomDetailPayload {
@@ -625,9 +625,13 @@ export const RoomsPage: React.FC = () => {
           />
         </div>
 
-        {/* Right Docked Detail Panel */}
-        {isDrawerOpen && (
-          <aside ref={detailRef} className="cw-users-detail" aria-label="Room details">
+        {/* Right Docked Detail Panel (Modal Bottom Sheet on Mobile) */}
+        <ResponsiveDetailPanel
+          open={isDrawerOpen}
+          ariaLabel="Room details"
+          onClose={closeRoom}
+          panelRef={detailRef}
+        >
             {!selected && detailLoading ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                 <Skeleton height={80} />
@@ -856,8 +860,7 @@ export const RoomsPage: React.FC = () => {
             )}
               </>
             ) : null}
-          </aside>
-        )}
+          </ResponsiveDetailPanel>
       </div>
 
       {/* Room Moderation Confirmation Dialog (Tier 2 reason required) */}

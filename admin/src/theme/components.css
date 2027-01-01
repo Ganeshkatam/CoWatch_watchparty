@@ -2950,12 +2950,15 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .cw-modal {
   width: 100%;
   max-width: 520px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -2990,19 +2993,23 @@
   background: var(--bg-backdrop);
   display: flex;
   justify-content: flex-end;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .cw-drawer {
   width: min(var(--drawer-width), 100vw);
-  height: 100vh;
+  height: 100dvh;
   background: var(--bg-card);
   border-left: 1px solid var(--border);
   box-shadow: var(--shadow-overlay);
   display: flex;
   flex-direction: column;
+  overscroll-behavior: contain;
 }
 .cw-drawer-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cw-alert {
@@ -3789,16 +3796,13 @@ html {
     margin: 10px auto 2px;
     flex-shrink: 0;
   }
-  /* Conditionally mounted detail panels act as thumb-reachable bottom sheets on phones. */
+  /* Conditionally mounted detail panels act as thumb-reachable modal bottom sheets on phones. */
   .cw-users-detail {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
+    position: relative;
+    width: 100%;
     max-height: 76dvh;
     overflow-y: auto;
-    z-index: var(--z-drawer);
+    overscroll-behavior: contain;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     border-left: none;
     border-right: none;

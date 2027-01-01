@@ -1,6 +1,7 @@
 export {
   Modal,
   Drawer,
+  ResponsiveDetailPanel,
   ConfirmationDialog,
   validateConfirmationInput,
   Alert,
@@ -14,6 +15,7 @@ export {
 export type {
   ModalProps,
   DrawerProps,
+  ResponsiveDetailPanelProps,
   ConfirmationTier,
   ConfirmationDialogProps,
   AlertTone,

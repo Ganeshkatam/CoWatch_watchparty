@@ -13,7 +13,7 @@ import { prefersReducedMotion } from "../src/theme/motion.ts";
 import { Button, IconButton, Tabs, SegmentedControl, Pagination, DateRangePicker, CopyButton, KeyboardShortcutHint } from "../src/components/ui/controls.tsx";
 import { FormField, FormError, TextInput, PasswordInput, Select, MultiSelect, Checkbox, RadioGroup, Switch } from "../src/components/forms/forms.tsx";
 import { StatusBadge, inferStatusTone, Avatar, getInitials, DataTable, EmptyState, MetricCard, DataSummary, FilterChip, RelativeTime, formatRelativeTime } from "../src/components/data-display/dataDisplay.tsx";
-import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirmationInput, ConfirmationDialog, Modal, Drawer } from "../src/components/feedback/feedback.tsx";
+import { Alert, ErrorState, ProgressIndicator, LoadingIndicator, validateConfirmationInput, ConfirmationDialog, Modal, Drawer, ResponsiveDetailPanel } from "../src/components/feedback/feedback.tsx";
 import { ServiceStatus, HealthIndicator, ActivityTimeline, AuditEvent, ReportSummary, PermissionGate, JsonDiffViewer, computeJsonDiff } from "../src/components/operational/operational.tsx";
 import { Breadcrumbs, PageHeader, TopNavigation, CommandPalette } from "../src/components/navigation/navigation.tsx";
 import { AdminApplicationShell } from "../src/layouts/AdminApplicationShell.tsx";
@@ -359,6 +359,27 @@ test("Alert, ErrorState, ProgressIndicator, LoadingIndicator, Modal, Drawer rend
   );
   assert.match(openDrawer, /cw-drawer/);
   assert.match(openDrawer, /rm_123/);
+
+  const detailHtml = renderToStaticMarkup(
+    React.createElement(ResponsiveDetailPanel, { open: true, ariaLabel: "User details", onClose: () => {} }, "Panel body"),
+  );
+  assert.match(detailHtml, /cw-users-detail/);
+  assert.match(detailHtml, /Panel body/);
+  assert.equal(
+    renderToStaticMarkup(React.createElement(ResponsiveDetailPanel, { open: false, ariaLabel: "User details", onClose: () => {} }, "Hidden")),
+    "",
+  );
+
+  // Overlay isolation & scroll containment checks
+  const feedbackSrc = fs.readFileSync(path.join(ADMIN_ROOT, "src/components/feedback/feedback.tsx"), "utf8");
+  assert.match(feedbackSrc, /createPortal/, "Overlays must portal to document.body so #root inert never disables them");
+  assert.match(feedbackSrc, /setAttribute\("inert"/, "Open overlays must mark background inert");
+  assert.match(feedbackSrc, /OVERLAY_STACK/, "Nested overlays must be stack-managed");
+  assert.match(feedbackSrc, /blockBackdropScroll/, "Overlays must prevent background scroll");
+
+  const compCss = fs.readFileSync(path.join(ADMIN_ROOT, "src/theme/components.css"), "utf8");
+  assert.match(compCss, /\.cw-backdrop[\s\S]*?overscroll-behavior:\s*contain/, ".cw-backdrop must contain overscroll");
+  assert.match(compCss, /\.cw-drawer-backdrop[\s\S]*?overscroll-behavior:\s*contain/, ".cw-drawer-backdrop must contain overscroll");
 
   const confirmHtml = renderToStaticMarkup(
     React.createElement(ConfirmationDialog, {
