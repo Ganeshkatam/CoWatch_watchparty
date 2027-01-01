@@ -712,7 +712,24 @@ const AdminAppContent: React.FC = () => {
     return <SessionExpiredPage />;
   }
 
-  if (location.pathname === "/login") {
+  const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
+
+  if (normalizedPath === "/login") {
+    if (loading) {
+      return (
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "var(--bg-canvas)",
+            padding: "var(--space-4)",
+          }}
+        >
+          <LoadingIndicator label="Checking your session..." />
+        </div>
+      );
+    }
     if (principal && !mfaPending && !isDenied) {
       return <Navigate to="/" replace />;
     }

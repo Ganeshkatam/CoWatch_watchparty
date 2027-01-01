@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   adminForgotPassword,
   adminGetSession,
@@ -45,9 +45,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isRecovery, setIsRecovery] = useState(
     () => typeof window !== "undefined" && window.location.pathname === "/reset-password",
   );
+  const checkInFlightRef = useRef(false);
 
-  const loadPrincipal = useCallback(async () => {
-    setLoading(true);
+  const loadPrincipal = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = Boolean(options?.silent);
+    if (silent && checkInFlightRef.current) return;
+    checkInFlightRef.current = true;
+    if (!silent) setLoading(true);
     try {
       const session = await adminGetSession();
       if (!session) {
@@ -87,13 +91,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError(err instanceof Error ? err.message : "Failed to verify admin session");
       }
     } finally {
-      setLoading(false);
+      checkInFlightRef.current = false;
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadPrincipal();
   }, [loadPrincipal]);
+
+  // Silently re-check session when returning to a tab on /login so sign-ins from another tab auto-redirect.
+  useEffect(() => {
+    if (typeof window === "undefined" || principal) return;
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+      if (path !== "/login") return;
+      void loadPrincipal({ silent: true });
+    };
+    window.addEventListener("focus", handleFocusOrVisible);
+    document.addEventListener("visibilitychange", handleFocusOrVisible);
+    return () => {
+      window.removeEventListener("focus", handleFocusOrVisible);
+      document.removeEventListener("visibilitychange", handleFocusOrVisible);
+    };
+  }, [principal, loadPrincipal]);
 
   const signIn = async (
     email: string,

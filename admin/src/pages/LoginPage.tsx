@@ -4,7 +4,7 @@ import { Lock, LogIn, Mail, Monitor, Moon, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeContext";
 import { useStaggerChildren } from "../theme/motion";
-import { Button, SegmentedControl } from "../components/ui/index";
+import { Button, CustomDropdown } from "../components/ui/index";
 import { FormError, FormField, PasswordInput, TextInput } from "../components/forms";
 import { Alert, useToast } from "../components/feedback";
 
@@ -63,14 +63,17 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="cw-login-shell">
       <div className="cw-auth-theme-toggle" style={{ zIndex: 2 }}>
-        <SegmentedControl<ThemePreference>
+        <CustomDropdown
           ariaLabel="Theme preference"
+          size="sm"
+          fullWidth={false}
+          minMenuWidth={138}
           value={preference}
-          onChange={setPreference}
+          onChange={(val) => setPreference(val as ThemePreference)}
           options={[
-            { value: "light", label: "Light", icon: <Sun size={13} /> },
-            { value: "dark", label: "Dark", icon: <Moon size={13} /> },
-            { value: "system", label: "System", icon: <Monitor size={13} /> },
+            { value: "light", label: "Light", icon: <Sun size={14} /> },
+            { value: "dark", label: "Dark", icon: <Moon size={14} /> },
+            { value: "system", label: "System", icon: <Monitor size={14} /> },
           ]}
         />
       </div>
