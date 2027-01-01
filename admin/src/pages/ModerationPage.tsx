@@ -1,9 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw, ShieldAlert } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Modal, PaginationBar, StatusBadge } from "../components/Ui";
-import { ConfirmationDialog } from "../components/feedback";
+import { useStaggerChildren } from "../theme/motion";
+import { Button, Pagination, Tabs } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataTable, EmptyState, StatusBadge, type ColumnDef } from "../components/data-display";
+import { ConfirmationDialog, ErrorState, Modal, useToast } from "../components/feedback";
+import { FormActions, FormField, Select, Textarea } from "../components/forms";
 import type { AbuseReportRow, FeedbackRow, PaginatedResponse, RoomBanRow } from "../types";
 
 const ALLOWED_FEEDBACK_TRANSITIONS: Record<string, string[]> = {
@@ -13,9 +17,18 @@ const ALLOWED_FEEDBACK_TRANSITIONS: Record<string, string[]> = {
   dismissed: ["reviewed"],
 };
 
+const REPORT_STATUS_OPTIONS = [
+  { value: "pending", label: "pending" },
+  { value: "investigating", label: "investigating" },
+  { value: "resolved", label: "resolved" },
+  { value: "dismissed", label: "dismissed" },
+];
+
 export const ModerationPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("moderation:write");
+  const { push } = useToast();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [tab, setTab] = useState<"reports" | "feedback" | "bans">("reports");
   const [reports, setReports] = useState<AbuseReportRow[]>([]);
@@ -27,7 +40,6 @@ export const ModerationPage: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [reportModal, setReportModal] = useState<AbuseReportRow | null>(null);
   const [nextReportStatus, setNextReportStatus] = useState("investigating");
@@ -38,6 +50,8 @@ export const ModerationPage: React.FC = () => {
   const [nextFbStatus, setNextFbStatus] = useState("reviewed");
   const [fbNotes, setFbNotes] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: tab });
 
   const loadReports = useCallback(async (page = 1) => {
     const res = await adminFetch<PaginatedResponse<AbuseReportRow>>(`/api/admin/moderation/reports?page=${page}&limit=20`);
@@ -78,18 +92,16 @@ export const ModerationPage: React.FC = () => {
   const submitReportUpdate = async () => {
     if (!reportModal) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/moderation/reports/${reportModal.id}`, {
         method: "PATCH",
         body: { status: nextReportStatus, notes: reportNotes.trim() || undefined },
       });
-      setNotice(`Report updated to ${nextReportStatus}.`);
+      push(`Report updated to ${nextReportStatus}.`, "success");
       setReportModal(null);
       await loadReports(reportPage.page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update report");
+      push(err instanceof Error ? err.message : "Failed to update report", "danger");
     } finally {
       setBusy(false);
     }
@@ -98,8 +110,6 @@ export const ModerationPage: React.FC = () => {
   const submitFeedbackUpdate = async () => {
     if (!fbModal) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/feedback/${fbModal.id}/status`, {
         method: "PATCH",
@@ -109,250 +119,299 @@ export const ModerationPage: React.FC = () => {
           expected_status: fbModal.status,
         },
       });
-      setNotice(`Feedback updated to ${nextFbStatus}.`);
+      push(`Feedback updated to ${nextFbStatus}.`, "success");
       setFbModal(null);
       await loadFeedback(feedbackPage.page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update feedback");
+      push(err instanceof Error ? err.message : "Failed to update feedback", "danger");
     } finally {
       setBusy(false);
     }
   };
 
   const revokeBan = async (banId: string) => {
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/moderation/bans/${banId}`, { method: "DELETE" });
-      setNotice("Room ban revoked.");
+      push("Room ban revoked.", "success");
       await loadBans(banPage.page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke ban");
+      push(err instanceof Error ? err.message : "Failed to revoke ban", "danger");
     }
   };
 
+  const reportColumns = useMemo<ColumnDef<AbuseReportRow>[]>(() => {
+    const cols: ColumnDef<AbuseReportRow>[] = [
+      {
+        key: "reason",
+        header: "Category / Reason",
+        render: (r) => (
+          <div>
+            <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>{r.category}</div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", maxWidth: 360 }}>{r.reason}</div>
+          </div>
+        ),
+      },
+      { key: "reporter", header: "Reporter", render: (r) => r.reporter_username || r.reporter_user_id.slice(0, 8) },
+      {
+        key: "target",
+        header: "Target",
+        render: (r) => <span className="cw-mono">{r.target_username || r.target_user_id || r.target_room_id || "—"}</span>,
+      },
+      { key: "status", header: "Status", render: (r) => <StatusBadge value={r.status} /> },
+      {
+        key: "created",
+        header: "Filed",
+        render: (r) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(r.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (r) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setReportModal(r);
+              setNextReportStatus(r.status === "pending" ? "investigating" : "resolved");
+              setReportNotes("");
+            }}
+          >
+            Update
+          </Button>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite]);
+
+  const feedbackColumns = useMemo<ColumnDef<FeedbackRow>[]>(() => {
+    const cols: ColumnDef<FeedbackRow>[] = [
+      {
+        key: "type",
+        header: "Type / Context",
+        render: (f) => (
+          <div>
+            <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>{f.type}</div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{f.context}</div>
+          </div>
+        ),
+      },
+      {
+        key: "message",
+        header: "Message",
+        render: (f) => <div style={{ maxWidth: 360 }}>{f.message}</div>,
+      },
+      { key: "rating", header: "Rating", render: (f) => <span className="cw-mono cw-tabular">{f.rating ?? "—"}</span> },
+      { key: "status", header: "Status", render: (f) => <StatusBadge value={f.status} /> },
+      {
+        key: "created",
+        header: "Submitted",
+        render: (f) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(f.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (f) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setFbModal(f);
+              const validNext = ALLOWED_FEEDBACK_TRANSITIONS[f.status] || [];
+              setNextFbStatus(validNext[0] || "reviewed");
+              setFbNotes(f.review_notes || "");
+            }}
+          >
+            Triage
+          </Button>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite]);
+
+  const banColumns = useMemo<ColumnDef<RoomBanRow>[]>(() => {
+    const cols: ColumnDef<RoomBanRow>[] = [
+      { key: "room", header: "Room", render: (b) => b.roomTitle || b.roomId.slice(0, 8) },
+      {
+        key: "identity",
+        header: "Banned Identity",
+        render: (b) => <span className="cw-mono">{b.username || b.user_id || b.client_identity}</span>,
+      },
+      { key: "reason", header: "Reason", render: (b) => b.reason || "—" },
+      {
+        key: "created",
+        header: "Created",
+        render: (b) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(b.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (b) => (
+          <Button size="sm" variant="danger-subtle" onClick={() => setPendingBanRevoke(b)}>
+            Revoke Ban
+          </Button>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite]);
+
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Moderation</h1>
-          <p className="page-subtitle">Abuse reports, user feedback triage, and active room bans</p>
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => void refresh()} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
+      <PageHeader
+        title="Moderation"
+        subtitle="Abuse reports, user feedback triage, and active room bans"
+        breadcrumbs={<Breadcrumbs items={[{ label: "Moderation" }]} />}
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void refresh()} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={() => void refresh()} />}
+
+      <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+        <Tabs<"reports" | "feedback" | "bans">
+          ariaLabel="Moderation sections"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "reports", label: "Abuse Reports", count: reportPage.total },
+            { value: "feedback", label: "Feedback", count: feedbackPage.total },
+            { value: "bans", label: "Room Bans", count: banPage.total },
+          ]}
+        />
+
+        {tab === "reports" && (
+          <DataTable
+            ariaLabel="Abuse reports"
+            columns={reportColumns}
+            rows={reports}
+            rowKey={(r) => r.id}
+            loading={loading}
+            empty={<EmptyState icon={<ShieldAlert size={20} />} title="No abuse reports found" description="Open user reports will appear here for review." />}
+            footer={
+              <Pagination
+                page={reportPage.page}
+                pageSize={reportPage.limit}
+                total={reportPage.total}
+                onPageChange={(p) => void loadReports(p)}
+              />
+            }
+          />
+        )}
+
+        {tab === "feedback" && (
+          <DataTable
+            ariaLabel="User feedback"
+            columns={feedbackColumns}
+            rows={feedbackItems}
+            rowKey={(f) => f.id}
+            loading={loading}
+            empty={<EmptyState title="No feedback submissions found" description="Submitted feedback items will appear here for triage." />}
+            footer={
+              <Pagination
+                page={feedbackPage.page}
+                pageSize={feedbackPage.limit}
+                total={feedbackPage.total}
+                onPageChange={(p) => void loadFeedback(p)}
+              />
+            }
+          />
+        )}
+
+        {tab === "bans" && (
+          <DataTable
+            ariaLabel="Active room bans"
+            columns={banColumns}
+            rows={bans}
+            rowKey={(b) => b.id}
+            loading={loading}
+            empty={<EmptyState title="No active room bans" description="Active bans placed inside rooms will be listed here." />}
+            footer={
+              <Pagination
+                page={banPage.page}
+                pageSize={banPage.limit}
+                total={banPage.total}
+                onPageChange={(p) => void loadBans(p)}
+              />
+            }
+          />
+        )}
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {notice && <div className="alert alert-success">{notice}</div>}
-
-      <div className="tabs">
-        <button type="button" className={`tab${tab === "reports" ? " active" : ""}`} onClick={() => setTab("reports")}>
-          Abuse Reports ({reportPage.total})
-        </button>
-        <button type="button" className={`tab${tab === "feedback" ? " active" : ""}`} onClick={() => setTab("feedback")}>
-          Feedback ({feedbackPage.total})
-        </button>
-        <button type="button" className={`tab${tab === "bans" ? " active" : ""}`} onClick={() => setTab("bans")}>
-          Room Bans ({banPage.total})
-        </button>
-      </div>
-
-      {tab === "reports" && (
-        <div className="table-wrap">
-          {loading ? (
-            <div className="empty-state">Loading abuse reports...</div>
-          ) : reports.length === 0 ? (
-            <div className="empty-state">No abuse reports found.</div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Category / Reason</th>
-                  <th>Reporter</th>
-                  <th>Target</th>
-                  <th>Status</th>
-                  <th>Filed</th>
-                  {canWrite && <th>Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {reports.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{r.category}</div>
-                      <div style={{ fontSize: 12, color: "var(--text-secondary)", maxWidth: 360 }}>{r.reason}</div>
-                    </td>
-                    <td>{r.reporter_username || r.reporter_user_id.slice(0, 8)}</td>
-                    <td className="mono">{r.target_username || r.target_user_id || r.target_room_id || "—"}</td>
-                    <td><StatusBadge value={r.status} /></td>
-                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(r.created_at)}</td>
-                    {canWrite && (
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            setReportModal(r);
-                            setNextReportStatus(r.status === "pending" ? "investigating" : "resolved");
-                            setReportNotes("");
-                          }}
-                        >
-                          Update
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <PaginationBar pagination={reportPage} onPageChange={(p) => void loadReports(p)} />
-        </div>
-      )}
-
-      {tab === "feedback" && (
-        <div className="table-wrap">
-          {loading ? (
-            <div className="empty-state">Loading feedback...</div>
-          ) : feedbackItems.length === 0 ? (
-            <div className="empty-state">No feedback submissions found.</div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Type / Context</th>
-                  <th>Message</th>
-                  <th>Rating</th>
-                  <th>Status</th>
-                  <th>Submitted</th>
-                  {canWrite && <th>Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {feedbackItems.map((f) => (
-                  <tr key={f.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{f.type}</div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{f.context}</div>
-                    </td>
-                    <td style={{ maxWidth: 360 }}>{f.message}</td>
-                    <td className="mono">{f.rating ?? "—"}</td>
-                    <td><StatusBadge value={f.status} /></td>
-                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(f.created_at)}</td>
-                    {canWrite && (
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            setFbModal(f);
-                            const validNext = ALLOWED_FEEDBACK_TRANSITIONS[f.status] || [];
-                            setNextFbStatus(validNext[0] || "reviewed");
-                            setFbNotes(f.review_notes || "");
-                          }}
-                        >
-                          Triage
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <PaginationBar pagination={feedbackPage} onPageChange={(p) => void loadFeedback(p)} />
-        </div>
-      )}
-
-      {tab === "bans" && (
-        <div className="table-wrap">
-          {loading ? (
-            <div className="empty-state">Loading room bans...</div>
-          ) : bans.length === 0 ? (
-            <div className="empty-state">No active room bans.</div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Room</th>
-                  <th>Banned Identity</th>
-                  <th>Reason</th>
-                  <th>Created</th>
-                  {canWrite && <th>Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {bans.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.roomTitle || b.roomId.slice(0, 8)}</td>
-                    <td className="mono">{b.username || b.user_id || b.client_identity}</td>
-                    <td>{b.reason || "—"}</td>
-                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(b.created_at)}</td>
-                    {canWrite && (
-                      <td>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingBanRevoke(b)}>
-                          Revoke Ban
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <PaginationBar pagination={banPage} onPageChange={(p) => void loadBans(p)} />
-        </div>
-      )}
-
-      {reportModal && (
-        <Modal title="Update Abuse Report" onClose={() => setReportModal(null)}>
-          <p style={{ marginTop: 0, fontSize: 13, color: "var(--text-secondary)" }}>{reportModal.reason}</p>
-          <div className="field">
-            <label>Status</label>
-            <select className="select" value={nextReportStatus} onChange={(e) => setNextReportStatus(e.target.value)}>
-              <option value="pending">pending</option>
-              <option value="investigating">investigating</option>
-              <option value="resolved">resolved</option>
-              <option value="dismissed">dismissed</option>
-            </select>
+      <Modal
+        open={Boolean(reportModal)}
+        title="Update Abuse Report"
+        onClose={() => setReportModal(null)}
+        footer={
+          <FormActions>
+            <Button variant="secondary" onClick={() => setReportModal(null)}>Cancel</Button>
+            <Button variant="primary" loading={busy} onClick={() => void submitReportUpdate()}>
+              Save
+            </Button>
+          </FormActions>
+        }
+      >
+        {reportModal && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>{reportModal.reason}</p>
+            <FormField label="Status" htmlFor="mod-report-status">
+              <Select
+                id="mod-report-status"
+                value={nextReportStatus}
+                options={REPORT_STATUS_OPTIONS}
+                onChange={(e) => setNextReportStatus(e.target.value)}
+              />
+            </FormField>
+            <FormField label="Audit Notes" htmlFor="mod-report-notes">
+              <Textarea id="mod-report-notes" value={reportNotes} onChange={(e) => setReportNotes(e.target.value)} rows={3} />
+            </FormField>
           </div>
-          <div className="field">
-            <label>Audit Notes</label>
-            <textarea className="textarea" value={reportNotes} onChange={(e) => setReportNotes(e.target.value)} />
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setReportModal(null)}>Cancel</button>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submitReportUpdate()}>
-              {busy ? "Saving..." : "Save"}
-            </button>
-          </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
 
-      {fbModal && (
-        <Modal title="Triage Feedback" onClose={() => setFbModal(null)}>
-          <p style={{ marginTop: 0, fontSize: 13, color: "var(--text-secondary)" }}>{fbModal.message}</p>
-          <div className="field">
-            <label>Next Status (current: {fbModal.status})</label>
-            <select className="select" value={nextFbStatus} onChange={(e) => setNextFbStatus(e.target.value)}>
-              {(ALLOWED_FEEDBACK_TRANSITIONS[fbModal.status] || []).map((st) => (
-                <option key={st} value={st}>{st}</option>
-              ))}
-            </select>
+      <Modal
+        open={Boolean(fbModal)}
+        title="Triage Feedback"
+        onClose={() => setFbModal(null)}
+        footer={
+          <FormActions>
+            <Button variant="secondary" onClick={() => setFbModal(null)}>Cancel</Button>
+            <Button variant="primary" loading={busy} onClick={() => void submitFeedbackUpdate()}>
+              Save
+            </Button>
+          </FormActions>
+        }
+      >
+        {fbModal && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>{fbModal.message}</p>
+            <FormField label={`Next Status (current: ${fbModal.status})`} htmlFor="mod-fb-status">
+              <Select
+                id="mod-fb-status"
+                value={nextFbStatus}
+                options={(ALLOWED_FEEDBACK_TRANSITIONS[fbModal.status] || []).map((st) => ({ value: st, label: st }))}
+                onChange={(e) => setNextFbStatus(e.target.value)}
+              />
+            </FormField>
+            <FormField label="Review Notes" htmlFor="mod-fb-notes">
+              <Textarea id="mod-fb-notes" value={fbNotes} onChange={(e) => setFbNotes(e.target.value)} rows={3} />
+            </FormField>
           </div>
-          <div className="field">
-            <label>Review Notes</label>
-            <textarea className="textarea" value={fbNotes} onChange={(e) => setFbNotes(e.target.value)} />
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setFbModal(null)}>Cancel</button>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submitFeedbackUpdate()}>
-              {busy ? "Saving..." : "Save"}
-            </button>
-          </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
 
       <ConfirmationDialog
         open={Boolean(pendingBanRevoke)}

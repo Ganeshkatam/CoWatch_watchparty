@@ -1,13 +1,38 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { adminFetch, formatBytes, formatDate } from "../lib/api";
-import { StatusBadge } from "../components/Ui";
+import { useStaggerChildren } from "../theme/motion";
+import { Button } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataSummary, DataTable, StatusBadge, type ColumnDef } from "../components/data-display";
+import { Alert, ErrorState, Skeleton } from "../components/feedback";
+import { ServiceStatus, type HealthState } from "../components/operational";
 import type { SystemHealthData } from "../types";
+
+type CronJobRow = NonNullable<SystemHealthData["database"]["cronJobs"]>[number];
+
+function toHealthState(raw: string | null | undefined): HealthState {
+  const v = (raw || "").toLowerCase();
+  if (["ok", "healthy", "up", "configured", "ready", "connected", "online", "active"].includes(v)) return "healthy";
+  if (["degraded", "stun_only", "stun-only", "warn", "warning", "partial"].includes(v)) return "degraded";
+  if (["down", "error", "unhealthy", "failed", "disconnected", "offline"].includes(v)) return "down";
+  return "unknown";
+}
+
+const CRON_COLUMNS: ColumnDef<CronJobRow>[] = [
+  { key: "id", header: "ID", render: (j) => <span className="cw-mono cw-tabular">{j.jobid}</span> },
+  { key: "name", header: "Job Name", render: (j) => <span className="cw-mono">{j.jobname}</span> },
+  { key: "schedule", header: "Schedule", render: (j) => <span className="cw-mono">{j.schedule}</span> },
+  { key: "status", header: "Status", render: (j) => <StatusBadge value={j.active ? "active" : "inactive"} /> },
+];
 
 export const SystemPage: React.FC = () => {
   const [data, setData] = useState<SystemHealthData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.05 });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -28,97 +53,134 @@ export const SystemPage: React.FC = () => {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">System Operations</h1>
-          <p className="page-subtitle">
-            Live API, PostgreSQL, Redis, email service, TURN, and cron status
-            {data ? ` · Checked ${formatDate(data.checkedAt)}` : ""}
-          </p>
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
-      </div>
+      <PageHeader
+        title="System Operations"
+        subtitle={`Live API, PostgreSQL, Redis, email service, TURN, and cron status${data ? ` · Checked ${formatDate(data.checkedAt)}` : ""}`}
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "System" }]} />}
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {loading && !data && <div className="card empty-state">Checking services...</div>}
+      {error && <ErrorState message={error} onRetry={() => void load()} />}
+
+      {loading && !data && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
+          <Skeleton height={160} />
+          <Skeleton height={160} />
+          <Skeleton height={140} />
+          <Skeleton height={140} />
+        </div>
+      )}
 
       {data && (
-        <div className="grid grid-2">
-          <div className="card">
-            <h2 className="card-title">API & Runtime</h2>
-            <table>
-              <tbody>
-                <tr><td>Status</td><td><StatusBadge value={data.api.status} /></td></tr>
-                <tr><td>Node.js</td><td className="mono">{data.api.nodeVersion}</td></tr>
-                <tr><td>Uptime</td><td className="mono">{data.api.uptimeSeconds}s</td></tr>
-                <tr><td>RSS / Heap Used</td><td className="mono">{formatBytes(data.memory.rss)} / {formatBytes(data.memory.heapUsed)}</td></tr>
-                <tr><td>Rooms in Memory</td><td className="mono">{data.roomsInMemory}</td></tr>
-                <tr><td>WebRTC Mode</td><td><StatusBadge value={data.turn.status} /></td></tr>
-              </tbody>
-            </table>
+        <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
+            <ServiceStatus name="API Runtime" state={toHealthState(data.api.status)} detail={`Node ${data.api.nodeVersion}`} />
+            <ServiceStatus
+              name="PostgreSQL"
+              state={toHealthState(data.database.status)}
+              latencyMs={data.database.latencyMs ?? null}
+              detail={data.database.connections !== undefined ? `${data.database.connections} connections` : undefined}
+            />
+            <ServiceStatus name="Redis Core" state={toHealthState(data.redis.core)} detail={`Edge: ${data.redis.edge} · Metrics: ${data.redis.metrics}`} />
+            <ServiceStatus
+              name="Email Service"
+              state={toHealthState(data.emailService.status)}
+              latencyMs={data.emailService.latencyMs ?? null}
+              detail={data.emailService.httpStatus !== undefined ? `HTTP ${data.emailService.httpStatus}` : undefined}
+            />
           </div>
 
-          <div className="card">
-            <h2 className="card-title">PostgreSQL</h2>
-            <table>
-              <tbody>
-                <tr><td>Status</td><td><StatusBadge value={data.database.status} /></td></tr>
-                <tr><td>Version</td><td className="mono">{data.database.version || "—"}</td></tr>
-                <tr><td>Latency</td><td className="mono">{data.database.latencyMs !== undefined ? `${data.database.latencyMs} ms` : "—"}</td></tr>
-                <tr><td>Database Size</td><td className="mono">{formatBytes(data.database.sizeBytes)}</td></tr>
-                <tr><td>Connections</td><td className="mono">{data.database.connections ?? "—"}</td></tr>
-              </tbody>
-            </table>
-          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
+            <section className="cw-card">
+              <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                API & Runtime
+              </h2>
+              <DataSummary
+                items={[
+                  { label: "Status", value: <StatusBadge value={data.api.status} /> },
+                  { label: "Node.js", value: <span className="cw-mono">{data.api.nodeVersion}</span> },
+                  { label: "Uptime", value: <span className="cw-mono cw-tabular">{data.api.uptimeSeconds}s</span> },
+                  {
+                    label: "RSS / Heap Used",
+                    value: (
+                      <span className="cw-mono cw-tabular">
+                        {formatBytes(data.memory.rss)} / {formatBytes(data.memory.heapUsed)}
+                      </span>
+                    ),
+                  },
+                  { label: "Rooms in Memory", value: <span className="cw-mono cw-tabular">{data.roomsInMemory}</span> },
+                  { label: "WebRTC Mode", value: <StatusBadge value={data.turn.status} /> },
+                ]}
+              />
+            </section>
 
-          <div className="card">
-            <h2 className="card-title">Redis Instances</h2>
-            <table>
-              <tbody>
-                <tr><td>Redis Core</td><td><StatusBadge value={data.redis.core} /></td></tr>
-                <tr><td>Redis Edge</td><td><StatusBadge value={data.redis.edge} /></td></tr>
-                <tr><td>Redis Metrics</td><td><StatusBadge value={data.redis.metrics} /></td></tr>
-              </tbody>
-            </table>
-          </div>
+            <section className="cw-card">
+              <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                PostgreSQL
+              </h2>
+              <DataSummary
+                items={[
+                  { label: "Status", value: <StatusBadge value={data.database.status} /> },
+                  { label: "Version", value: <span className="cw-mono">{data.database.version || "—"}</span> },
+                  {
+                    label: "Latency",
+                    value: <span className="cw-mono cw-tabular">{data.database.latencyMs !== undefined ? `${data.database.latencyMs} ms` : "—"}</span>,
+                  },
+                  { label: "Database Size", value: <span className="cw-mono cw-tabular">{formatBytes(data.database.sizeBytes)}</span> },
+                  { label: "Connections", value: <span className="cw-mono cw-tabular">{data.database.connections ?? "—"}</span> },
+                ]}
+              />
+            </section>
 
-          <div className="card">
-            <h2 className="card-title">Email Service</h2>
-            <table>
-              <tbody>
-                <tr><td>Status</td><td><StatusBadge value={data.emailService.status} /></td></tr>
-                <tr><td>HTTP Status</td><td className="mono">{data.emailService.httpStatus ?? "—"}</td></tr>
-                <tr><td>Latency</td><td className="mono">{data.emailService.latencyMs !== undefined ? `${data.emailService.latencyMs} ms` : "—"}</td></tr>
-              </tbody>
-            </table>
-            {data.emailService.error && (
-              <div className="alert alert-error" style={{ marginTop: 10, marginBottom: 0 }}>
-                {data.emailService.error}
-              </div>
-            )}
+            <section className="cw-card">
+              <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                Redis Instances
+              </h2>
+              <DataSummary
+                items={[
+                  { label: "Redis Core", value: <StatusBadge value={data.redis.core} /> },
+                  { label: "Redis Edge", value: <StatusBadge value={data.redis.edge} /> },
+                  { label: "Redis Metrics", value: <StatusBadge value={data.redis.metrics} /> },
+                ]}
+              />
+            </section>
+
+            <section className="cw-card" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+              <h2 style={{ margin: 0, fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                Email Service
+              </h2>
+              <DataSummary
+                items={[
+                  { label: "Status", value: <StatusBadge value={data.emailService.status} /> },
+                  { label: "HTTP Status", value: <span className="cw-mono cw-tabular">{data.emailService.httpStatus ?? "—"}</span> },
+                  {
+                    label: "Latency",
+                    value: <span className="cw-mono cw-tabular">{data.emailService.latencyMs !== undefined ? `${data.emailService.latencyMs} ms` : "—"}</span>,
+                  },
+                ]}
+              />
+              {data.emailService.error && <Alert tone="danger">{data.emailService.error}</Alert>}
+            </section>
           </div>
 
           {data.database.cronJobs && data.database.cronJobs.length > 0 && (
-            <div className="card" style={{ gridColumn: "1 / -1" }}>
-              <h2 className="card-title">Scheduled Jobs (pg_cron)</h2>
-              <table>
-                <thead>
-                  <tr><th>ID</th><th>Job Name</th><th>Schedule</th><th>Status</th></tr>
-                </thead>
-                <tbody>
-                  {data.database.cronJobs.map((j) => (
-                    <tr key={j.jobid}>
-                      <td className="mono">{j.jobid}</td>
-                      <td className="mono">{j.jobname}</td>
-                      <td className="mono">{j.schedule}</td>
-                      <td><StatusBadge value={j.active ? "active" : "inactive"} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <section className="cw-card" style={{ padding: 0, overflow: "hidden" }}>
+              <div style={{ padding: "var(--space-4) var(--space-5)", borderBottom: "1px solid var(--border)" }}>
+                <h2 style={{ margin: 0, fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                  Scheduled Jobs (pg_cron)
+                </h2>
+              </div>
+              <DataTable
+                ariaLabel="Scheduled pg_cron jobs"
+                columns={CRON_COLUMNS}
+                rows={data.database.cronJobs}
+                rowKey={(j) => String(j.jobid)}
+              />
+            </section>
           )}
         </div>
       )}

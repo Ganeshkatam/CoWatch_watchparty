@@ -1,26 +1,34 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CreditCard, RefreshCw } from "lucide-react";
 import { adminFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Modal, PaginationBar, StatusBadge } from "../components/Ui";
+import { useStaggerChildren } from "../theme/motion";
+import { Button, Pagination } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataTable, EmptyState, StatusBadge, type ColumnDef } from "../components/data-display";
+import { ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
+import { Checkbox, FormActions, FormField, Select, Textarea } from "../components/forms";
 import type { AccountEntitlementRow, PaginatedResponse, SubscriptionPlanRow } from "../types";
 
 export const SubscriptionsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("subscriptions:write");
+  const { push } = useToast();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [plans, setPlans] = useState<SubscriptionPlanRow[]>([]);
   const [accounts, setAccounts] = useState<AccountEntitlementRow[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [editing, setEditing] = useState<AccountEntitlementRow | null>(null);
   const [planId, setPlanId] = useState("free");
   const [enabled, setEnabled] = useState(true);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.05 });
 
   const load = useCallback(async (page = 1) => {
     setLoading(true);
@@ -47,142 +55,173 @@ export const SubscriptionsPage: React.FC = () => {
   const saveAccount = async () => {
     if (!editing || reason.trim().length < 3) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/subscriptions/accounts/${editing.account_id}`, {
         method: "PATCH",
         body: { plan_id: planId, enabled, reason: reason.trim() },
       });
-      setNotice(`Updated entitlement for ${editing.email || editing.account_id}.`);
+      push(`Updated entitlement for ${editing.email || editing.account_id}.`, "success");
       setEditing(null);
       await load(pagination.page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update entitlement");
+      push(err instanceof Error ? err.message : "Failed to update entitlement", "danger");
     } finally {
       setBusy(false);
     }
   };
 
+  const columns = useMemo<ColumnDef<AccountEntitlementRow>[]>(() => {
+    const cols: ColumnDef<AccountEntitlementRow>[] = [
+      {
+        key: "account",
+        header: "Account",
+        render: (a) => (
+          <div>
+            <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>
+              {a.display_name || a.username || a.email}
+            </div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{a.email}</div>
+          </div>
+        ),
+      },
+      { key: "plan", header: "Plan", render: (a) => <StatusBadge value={a.plan_id} tone="brand" /> },
+      {
+        key: "usage",
+        header: "Usage (Total / Watch / Perm)",
+        render: (a) => (
+          <span className="cw-mono cw-tabular">
+            {a.usage_total_rooms} / {a.usage_watch_rooms} / {a.usage_permanent_rooms}
+          </span>
+        ),
+      },
+      { key: "status", header: "Status", render: (a) => <StatusBadge value={a.enabled ? "enabled" : "disabled"} /> },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (a) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEditing(a);
+              setPlanId(a.plan_id);
+              setEnabled(a.enabled);
+              setReason("");
+            }}
+          >
+            Manage
+          </Button>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite]);
+
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Subscriptions & Entitlements</h1>
-          <p className="page-subtitle">Database-backed plans and account room quotas (no payment gateway connected)</p>
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => void load(pagination.page)} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
-      </div>
+      <PageHeader
+        title="Subscriptions & Entitlements"
+        subtitle="Database-backed plans and account room quotas (no payment gateway connected)"
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Subscriptions" }]} />}
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(pagination.page)} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {notice && <div className="alert alert-success">{notice}</div>}
+      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
 
-      <div className="grid grid-2" style={{ marginBottom: 16 }}>
-        {plans.map((p) => (
-          <div className="card" key={p.id}>
-            <div className="row-gap" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-              <div style={{ fontWeight: 700, fontSize: 16 }}>{p.display_name}</div>
-              <div className="row-gap">
-                {p.is_default && <span className="badge badge-info">Default</span>}
-                <StatusBadge value={p.is_active ? "active" : "disabled"} />
+      <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
+          {loading && plans.length === 0 ? (
+            <>
+              <Skeleton height={116} />
+              <Skeleton height={116} />
+            </>
+          ) : (
+            plans.map((p) => (
+              <div className="cw-card" key={p.id}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
+                  <div style={{ fontWeight: "var(--weight-bold)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
+                    {p.display_name}
+                  </div>
+                  <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                    {p.is_default && <StatusBadge value="Default" tone="info" />}
+                    <StatusBadge value={p.is_active ? "active" : "disabled"} />
+                  </div>
+                </div>
+                <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-3)" }}>
+                  {p.description || p.id}
+                </div>
+                <div className="cw-mono cw-tabular" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                  {p.max_total_rooms} total · {p.max_watch_rooms} watch · {p.max_permanent_rooms} permanent ·{" "}
+                  {p.max_participant_capacity} max users · {p.max_room_duration_hours}h · <strong>{p.account_count} accounts</strong>
+                </div>
               </div>
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 12 }}>
-              {p.description || p.id}
-            </div>
-            <div className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-              {p.max_total_rooms} total · {p.max_watch_rooms} watch · {p.max_permanent_rooms} permanent ·{" "}
-              {p.max_participant_capacity} max users · {p.max_room_duration_hours}h · <strong>{p.account_count} accounts</strong>
-            </div>
-          </div>
-        ))}
+            ))
+          )}
+        </div>
+
+        <DataTable
+          ariaLabel="Account entitlements"
+          columns={columns}
+          rows={accounts}
+          rowKey={(a) => a.account_id}
+          loading={loading}
+          empty={<EmptyState icon={<CreditCard size={20} />} title="No account entitlements found" description="Account room quota records will appear here." />}
+          footer={
+            <Pagination
+              page={pagination.page}
+              pageSize={pagination.limit}
+              total={pagination.total}
+              onPageChange={(p) => void load(p)}
+            />
+          }
+        />
       </div>
 
-      <div className="table-wrap">
-        {loading ? (
-          <div className="empty-state">Loading account entitlements...</div>
-        ) : accounts.length === 0 ? (
-          <div className="empty-state">No account entitlements found.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Plan</th>
-                <th>Usage (Total / Watch / Perm)</th>
-                <th>Status</th>
-                {canWrite && <th>Action</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((a) => (
-                <tr key={a.account_id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{a.display_name || a.username || a.email}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{a.email}</div>
-                  </td>
-                  <td><span className="badge badge-accent">{a.plan_id}</span></td>
-                  <td className="mono">
-                    {a.usage_total_rooms} / {a.usage_watch_rooms} / {a.usage_permanent_rooms}
-                  </td>
-                  <td><StatusBadge value={a.enabled ? "enabled" : "disabled"} /></td>
-                  {canWrite && (
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => {
-                          setEditing(a);
-                          setPlanId(a.plan_id);
-                          setEnabled(a.enabled);
-                          setReason("");
-                        }}
-                      >
-                        Manage
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Modal
+        open={Boolean(editing)}
+        title="Update Account Entitlement"
+        onClose={() => setEditing(null)}
+        footer={
+          <FormActions>
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button variant="primary" loading={busy} disabled={reason.trim().length < 3} onClick={() => void saveAccount()}>
+              Save
+            </Button>
+          </FormActions>
+        }
+      >
+        {editing && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+              Account: <strong>{editing.email || editing.account_id}</strong>
+            </p>
+            <FormField label="Plan" htmlFor="sub-plan-select">
+              <Select
+                id="sub-plan-select"
+                value={planId}
+                options={plans.filter((p) => p.is_active).map((p) => ({ value: p.id, label: `${p.display_name} (${p.id})` }))}
+                onChange={(e) => setPlanId(e.target.value)}
+              />
+            </FormField>
+            <Checkbox
+              id="sub-enabled-checkbox"
+              label="Room creation enabled"
+              checked={enabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+            />
+            <FormField label="Reason (recorded in immutable audit log)" htmlFor="sub-reason-input" required>
+              <Textarea id="sub-reason-input" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+            </FormField>
+          </div>
         )}
-        <PaginationBar pagination={pagination} onPageChange={(p) => void load(p)} />
-      </div>
-
-      {editing && (
-        <Modal title="Update Account Entitlement" onClose={() => setEditing(null)}>
-          <p style={{ marginTop: 0, color: "var(--text-secondary)", fontSize: 13 }}>
-            Account: <strong>{editing.email || editing.account_id}</strong>
-          </p>
-          <div className="field">
-            <label>Plan</label>
-            <select className="select" value={planId} onChange={(e) => setPlanId(e.target.value)}>
-              {plans.filter((p) => p.is_active).map((p) => (
-                <option key={p.id} value={p.id}>{p.display_name} ({p.id})</option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label>
-              <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} style={{ marginRight: 8 }} />
-              Room creation enabled
-            </label>
-          </div>
-          <div className="field">
-            <label>Reason (recorded in immutable audit log)</label>
-            <textarea className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} />
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
-            <button type="button" className="btn btn-primary" disabled={busy || reason.trim().length < 3} onClick={() => void saveAccount()}>
-              {busy ? "Saving..." : "Save"}
-            </button>
-          </div>
-        </Modal>
-      )}
+      </Modal>
     </div>
   );
 };

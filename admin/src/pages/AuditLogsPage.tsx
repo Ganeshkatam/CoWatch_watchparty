@@ -1,7 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw, ScrollText } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
-import { Modal, PaginationBar } from "../components/Ui";
+import { useStaggerChildren } from "../theme/motion";
+import { Button, Pagination } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataSummary, DataTable, EmptyState, StatusBadge, TableToolbar, type ColumnDef } from "../components/data-display";
+import { ErrorState, Modal } from "../components/feedback";
+import { TextInput } from "../components/forms";
+import { JsonDiffViewer } from "../components/operational";
 import type { AuditLogRow, PaginatedResponse } from "../types";
 
 export const AuditLogsPage: React.FC = () => {
@@ -12,6 +18,9 @@ export const AuditLogsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<AuditLogRow | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04 });
 
   const load = useCallback(async (page = 1) => {
     setLoading(true);
@@ -34,105 +43,150 @@ export const AuditLogsPage: React.FC = () => {
     void load(1);
   }, [load]);
 
+  const hasFilters = Boolean(actionFilter.trim() || targetTypeFilter.trim());
+
+  const columns = useMemo<ColumnDef<AuditLogRow>[]>(() => [
+    {
+      key: "time",
+      header: "Time",
+      render: (row) => (
+        <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+          {formatDate(row.created_at)}
+        </span>
+      ),
+    },
+    {
+      key: "actor",
+      header: "Actor",
+      render: (row) => (
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", alignItems: "flex-start" }}>
+          <span style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>{row.actor_label}</span>
+          <StatusBadge value={row.actor_role} tone="brand" />
+        </div>
+      ),
+    },
+    { key: "action", header: "Action", render: (row) => <span className="cw-mono">{row.action}</span> },
+    {
+      key: "target",
+      header: "Target",
+      render: (row) => (
+        <span className="cw-mono">
+          {row.target_type}
+          {row.target_id ? `:${row.target_id.slice(0, 12)}` : ""}
+        </span>
+      ),
+    },
+    {
+      key: "reason",
+      header: "Reason",
+      render: (row) => <div style={{ maxWidth: 260 }}>{row.reason || "—"}</div>,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "right",
+      render: (row) => (
+        <Button size="sm" variant="secondary" onClick={() => setDetail(row)}>
+          Inspect
+        </Button>
+      ),
+    },
+  ], []);
+
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Audit Logs</h1>
-          <p className="page-subtitle">Immutable, append-only record of all privileged administrative actions</p>
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => void load(pagination.page)} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
+      <PageHeader
+        title="Audit Logs"
+        subtitle="Immutable, append-only record of all privileged administrative actions"
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Audit Logs" }]} />}
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(pagination.page)} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={() => void load(pagination.page)} />}
+
+      <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+        <DataTable
+          ariaLabel="Audit logs"
+          columns={columns}
+          rows={items}
+          rowKey={(row) => row.id}
+          loading={loading}
+          toolbar={
+            <TableToolbar
+              left={
+                <>
+                  <TextInput
+                    aria-label="Filter by exact action"
+                    placeholder="Exact action (e.g. room.ended)"
+                    value={actionFilter}
+                    onChange={(e) => setActionFilter(e.target.value)}
+                    style={{ maxWidth: 260 }}
+                  />
+                  <TextInput
+                    aria-label="Filter by target type"
+                    placeholder="Target type (e.g. user, room)"
+                    value={targetTypeFilter}
+                    onChange={(e) => setTargetTypeFilter(e.target.value)}
+                    style={{ maxWidth: 220 }}
+                  />
+                </>
+              }
+              hasActiveFilters={hasFilters}
+              onClearFilters={() => {
+                setActionFilter("");
+                setTargetTypeFilter("");
+              }}
+            />
+          }
+          empty={<EmptyState icon={<ScrollText size={20} />} title="No audit entries found" description={hasFilters ? "Try clearing the active filters." : "Privileged admin actions will be recorded here."} />}
+          footer={
+            <Pagination
+              page={pagination.page}
+              pageSize={pagination.limit}
+              total={pagination.total}
+              onPageChange={(p) => void load(p)}
+            />
+          }
+        />
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="Exact action (e.g. room.ended)"
-          value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-        />
-        <input
-          className="input"
-          placeholder="Target type (e.g. user, room)"
-          value={targetTypeFilter}
-          onChange={(e) => setTargetTypeFilter(e.target.value)}
-        />
-      </div>
-
-      <div className="table-wrap">
-        {loading ? (
-          <div className="empty-state">Loading audit logs...</div>
-        ) : items.length === 0 ? (
-          <div className="empty-state">No audit entries recorded yet.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Target</th>
-                <th>Reason</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr key={row.id}>
-                  <td style={{ fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                    {formatDate(row.created_at)}
-                  </td>
-                  <td>
-                    <div>{row.actor_label}</div>
-                    <span className="badge badge-accent">{row.actor_role}</span>
-                  </td>
-                  <td className="mono">{row.action}</td>
-                  <td className="mono">
-                    {row.target_type}
-                    {row.target_id ? `:${row.target_id.slice(0, 12)}` : ""}
-                  </td>
-                  <td style={{ maxWidth: 260 }}>{row.reason || "—"}</td>
-                  <td>
-                    <button type="button" className="btn btn-sm" onClick={() => setDetail(row)}>Inspect</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Modal
+        open={Boolean(detail)}
+        title={detail ? `Audit Entry: ${detail.action}` : "Audit Entry"}
+        maxWidth={680}
+        onClose={() => setDetail(null)}
+        footer={
+          <Button variant="secondary" onClick={() => setDetail(null)}>
+            Close
+          </Button>
+        }
+      >
+        {detail && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <DataSummary
+              items={[
+                { label: "Actor", value: `${detail.actor_label} (${detail.actor_role})` },
+                { label: "Target", value: <span className="cw-mono">{`${detail.target_type} / ${detail.target_id || "—"}`}</span> },
+                { label: "IP Address", value: <span className="cw-mono">{detail.ip_address || "—"}</span> },
+                { label: "Timestamp", value: formatDate(detail.created_at) },
+                { label: "Reason", value: detail.reason || "—" },
+              ]}
+            />
+            {(detail.before_state || detail.after_state) && (
+              <div>
+                <div style={{ fontSize: "var(--text-xs)", fontWeight: "var(--weight-semibold)", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                  State Changes
+                </div>
+                <JsonDiffViewer before={detail.before_state} after={detail.after_state} />
+              </div>
+            )}
+          </div>
         )}
-        <PaginationBar pagination={pagination} onPageChange={(p) => void load(p)} />
-      </div>
-
-      {detail && (
-        <Modal title={`Audit Entry: ${detail.action}`} onClose={() => setDetail(null)}>
-          <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 12 }}>
-            <div><strong>Actor:</strong> {detail.actor_label} ({detail.actor_role})</div>
-            <div><strong>Target:</strong> {detail.target_type} / {detail.target_id || "—"}</div>
-            <div><strong>IP:</strong> {detail.ip_address || "—"}</div>
-            <div><strong>Time:</strong> {formatDate(detail.created_at)}</div>
-            <div><strong>Reason:</strong> {detail.reason || "—"}</div>
-          </div>
-          {detail.before_state && (
-            <div className="field">
-              <label>Before State</label>
-              <pre className="json-box">{JSON.stringify(detail.before_state, null, 2)}</pre>
-            </div>
-          )}
-          {detail.after_state && (
-            <div className="field">
-              <label>After State</label>
-              <pre className="json-box">{JSON.stringify(detail.after_state, null, 2)}</pre>
-            </div>
-          )}
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setDetail(null)}>Close</button>
-          </div>
-        </Modal>
-      )}
+      </Modal>
     </div>
   );
 };

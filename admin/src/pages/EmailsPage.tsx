@@ -1,14 +1,28 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Mail, RefreshCw } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { PaginationBar, StatusBadge } from "../components/Ui";
-import { ConfirmationDialog } from "../components/feedback";
+import { useStaggerChildren } from "../theme/motion";
+import { Button, Pagination, Tabs } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataTable, EmptyState, FilterDropdown, MetricCard, StatusBadge, TableToolbar, type ColumnDef } from "../components/data-display";
+import { ConfirmationDialog, ErrorState, useToast } from "../components/feedback";
 import type { EmailOutboxRow, EmailSuppressionRow, PaginatedResponse } from "../types";
+
+const OUTBOX_STATUS_OPTIONS = [
+  { value: "", label: "All statuses" },
+  { value: "PENDING", label: "PENDING" },
+  { value: "RETRY", label: "RETRY" },
+  { value: "PROCESSING", label: "PROCESSING" },
+  { value: "SENT", label: "SENT" },
+  { value: "FAILED", label: "FAILED" },
+];
 
 export const EmailsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("emails:write");
+  const { push } = useToast();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [tab, setTab] = useState<"outbox" | "suppressions">("outbox");
   const [statusFilter, setStatusFilter] = useState("");
@@ -19,8 +33,9 @@ export const EmailsPage: React.FC = () => {
   const [suppPage, setSuppPage] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [pendingDeleteHash, setPendingDeleteHash] = useState<string | null>(null);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: tab });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -50,27 +65,23 @@ export const EmailsPage: React.FC = () => {
     void load();
   }, [load]);
 
-  const retryJob = async (id: string) => {
-    setError(null);
-    setNotice(null);
+  const retryJob = useCallback(async (id: string) => {
     try {
       await adminFetch(`/api/admin/emails/outbox/${id}/retry`, { method: "POST" });
-      setNotice("Failed email job re-queued for delivery.");
+      push("Failed email job re-queued for delivery.", "success");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Retry failed");
+      push(err instanceof Error ? err.message : "Retry failed", "danger");
     }
-  };
+  }, [load, push]);
 
   const removeSuppression = async (hash: string) => {
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/emails/suppressions/${hash}`, { method: "DELETE" });
-      setNotice("Email suppression removed.");
+      push("Email suppression removed.", "success");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove suppression");
+      push(err instanceof Error ? err.message : "Failed to remove suppression", "danger");
     }
   };
 
@@ -79,135 +90,178 @@ export const EmailsPage: React.FC = () => {
       .filter((x) => x.status.toUpperCase() === s.toUpperCase())
       .reduce((acc, x) => acc + x.count, 0) ?? 0;
 
+  const outboxColumns = useMemo<ColumnDef<EmailOutboxRow>[]>(() => {
+    const cols: ColumnDef<EmailOutboxRow>[] = [
+      {
+        key: "template",
+        header: "Template / Profile",
+        render: (j) => (
+          <div>
+            <div className="cw-mono">{j.template_key}</div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{j.delivery_profile || "default"}</div>
+          </div>
+        ),
+      },
+      { key: "status", header: "Status", render: (j) => <StatusBadge value={j.status} /> },
+      { key: "attempts", header: "Attempts", render: (j) => <span className="cw-mono cw-tabular">{j.attempt_count}</span> },
+      {
+        key: "error",
+        header: "Error / Provider ID",
+        render: (j) => (
+          <span
+            className="cw-mono"
+            style={{ display: "inline-block", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {j.last_error_code || j.provider_message_id || "—"}
+          </span>
+        ),
+      },
+      {
+        key: "created",
+        header: "Created",
+        render: (j) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(j.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (j) =>
+          j.status.toUpperCase() === "FAILED" ? (
+            <Button size="sm" variant="secondary" onClick={() => void retryJob(j.id)}>
+              Retry
+            </Button>
+          ) : (
+            <span style={{ color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>—</span>
+          ),
+      });
+    }
+    return cols;
+  }, [canWrite, retryJob]);
+
+  const suppressionColumns = useMemo<ColumnDef<EmailSuppressionRow>[]>(() => {
+    const cols: ColumnDef<EmailSuppressionRow>[] = [
+      { key: "hash", header: "SHA-256 Email Hash", render: (s) => <span className="cw-mono">{s.email_hash.slice(0, 16)}…</span> },
+      { key: "reason", header: "Reason", render: (s) => <StatusBadge value={s.reason} /> },
+      { key: "source", header: "Source", render: (s) => s.source || "—" },
+      {
+        key: "created",
+        header: "Created",
+        render: (s) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(s.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "action",
+        header: "Action",
+        align: "right",
+        render: (s) => (
+          <Button size="sm" variant="danger-subtle" onClick={() => setPendingDeleteHash(s.email_hash)}>
+            Remove
+          </Button>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite]);
+
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Email Operations</h1>
-          <p className="page-subtitle">Outbox queue, delivery failures, retries, and recipient suppressions</p>
+      <PageHeader
+        title="Email Operations"
+        subtitle="Outbox queue, delivery failures, retries, and recipient suppressions"
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Emails" }]} />}
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={() => void load()} />}
+
+      <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-4)" }}>
+          <MetricCard label="Pending / Retry" value={countFor("PENDING") + countFor("RETRY")} loading={loading && !summary} />
+          <MetricCard label="Processing" value={countFor("PROCESSING")} loading={loading && !summary} />
+          <MetricCard label="Sent" value={countFor("SENT")} loading={loading && !summary} />
+          <MetricCard
+            label="Failed"
+            value={countFor("FAILED")}
+            meta={`${summary?.suppressionsCount ?? 0} suppressed`}
+            loading={loading && !summary}
+          />
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={14} /> Refresh
-        </button>
+
+        <Tabs<"outbox" | "suppressions">
+          ariaLabel="Email sections"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "outbox", label: "Outbox" },
+            { value: "suppressions", label: "Suppressions", count: summary?.suppressionsCount ?? 0 },
+          ]}
+        />
+
+        {tab === "outbox" && (
+          <DataTable
+            ariaLabel="Email outbox"
+            columns={outboxColumns}
+            rows={outbox}
+            rowKey={(j) => j.id}
+            loading={loading}
+            toolbar={
+              <TableToolbar
+                left={
+                  <FilterDropdown
+                    label="Status"
+                    value={statusFilter}
+                    options={OUTBOX_STATUS_OPTIONS}
+                    onChange={(next) => {
+                      setStatusFilter(next);
+                      setOutboxPage((p) => ({ ...p, page: 1 }));
+                    }}
+                  />
+                }
+                hasActiveFilters={Boolean(statusFilter)}
+                onClearFilters={() => {
+                  setStatusFilter("");
+                  setOutboxPage((p) => ({ ...p, page: 1 }));
+                }}
+              />
+            }
+            empty={<EmptyState icon={<Mail size={20} />} title="Email outbox is empty" description={statusFilter ? "No jobs match the selected status." : "Queued transactional and broadcast emails will appear here."} />}
+            footer={
+              <Pagination
+                page={outboxPage.page}
+                pageSize={outboxPage.limit}
+                total={outboxPage.total}
+                onPageChange={(p) => setOutboxPage((prev) => ({ ...prev, page: p }))}
+              />
+            }
+          />
+        )}
+
+        {tab === "suppressions" && (
+          <DataTable
+            ariaLabel="Email suppressions"
+            columns={suppressionColumns}
+            rows={suppressions}
+            rowKey={(s) => s.email_hash}
+            loading={loading}
+            empty={<EmptyState title="No suppressed email hashes" description="Bounced or complained recipient hashes will appear here." />}
+            footer={
+              <Pagination
+                page={suppPage.page}
+                pageSize={suppPage.limit}
+                total={suppPage.total}
+                onPageChange={(p) => setSuppPage((prev) => ({ ...prev, page: p }))}
+              />
+            }
+          />
+        )}
       </div>
-
-      {error && <div className="alert alert-error">{error}</div>}
-      {notice && <div className="alert alert-success">{notice}</div>}
-
-      <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <div className="card"><div className="stat-value">{countFor("PENDING") + countFor("RETRY")}</div><div className="stat-label">Pending / Retry</div></div>
-        <div className="card"><div className="stat-value">{countFor("PROCESSING")}</div><div className="stat-label">Processing</div></div>
-        <div className="card"><div className="stat-value">{countFor("SENT")}</div><div className="stat-label">Sent</div></div>
-        <div className="card"><div className="stat-value">{countFor("FAILED")}</div><div className="stat-label">Failed · {summary?.suppressionsCount ?? 0} Suppressed</div></div>
-      </div>
-
-      <div className="tabs">
-        <button type="button" className={`tab${tab === "outbox" ? " active" : ""}`} onClick={() => setTab("outbox")}>Outbox</button>
-        <button type="button" className={`tab${tab === "suppressions" ? " active" : ""}`} onClick={() => setTab("suppressions")}>
-          Suppressions ({summary?.suppressionsCount ?? 0})
-        </button>
-      </div>
-
-      {tab === "outbox" && (
-        <>
-          <div className="toolbar">
-            <select className="select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setOutboxPage((p) => ({ ...p, page: 1 })); }}>
-              <option value="">All statuses</option>
-              <option value="PENDING">PENDING</option>
-              <option value="RETRY">RETRY</option>
-              <option value="PROCESSING">PROCESSING</option>
-              <option value="SENT">SENT</option>
-              <option value="FAILED">FAILED</option>
-            </select>
-          </div>
-          <div className="table-wrap">
-            {loading ? (
-              <div className="empty-state">Loading outbox...</div>
-            ) : outbox.length === 0 ? (
-              <div className="empty-state">Email outbox is empty.</div>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Template / Profile</th>
-                    <th>Status</th>
-                    <th>Attempts</th>
-                    <th>Error / Provider ID</th>
-                    <th>Created</th>
-                    {canWrite && <th>Action</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {outbox.map((j) => (
-                    <tr key={j.id}>
-                      <td>
-                        <div className="mono">{j.template_key}</div>
-                        <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{j.delivery_profile || "default"}</div>
-                      </td>
-                      <td><StatusBadge value={j.status} /></td>
-                      <td className="mono">{j.attempt_count}</td>
-                      <td className="mono" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {j.last_error_code || j.provider_message_id || "—"}
-                      </td>
-                      <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(j.created_at)}</td>
-                      {canWrite && (
-                        <td>
-                          {j.status.toUpperCase() === "FAILED" ? (
-                            <button type="button" className="btn btn-sm" onClick={() => void retryJob(j.id)}>Retry</button>
-                          ) : (
-                            <span style={{ color: "var(--text-muted)", fontSize: 12 }}>—</span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <PaginationBar pagination={outboxPage} onPageChange={(p) => setOutboxPage((prev) => ({ ...prev, page: p }))} />
-          </div>
-        </>
-      )}
-
-      {tab === "suppressions" && (
-        <div className="table-wrap">
-          {loading ? (
-            <div className="empty-state">Loading suppressions...</div>
-          ) : suppressions.length === 0 ? (
-            <div className="empty-state">No suppressed email hashes.</div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>SHA-256 Email Hash</th>
-                  <th>Reason</th>
-                  <th>Source</th>
-                  <th>Created</th>
-                  {canWrite && <th>Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {suppressions.map((s) => (
-                  <tr key={s.email_hash}>
-                    <td className="mono">{s.email_hash.slice(0, 16)}…</td>
-                    <td><StatusBadge value={s.reason} /></td>
-                    <td>{s.source || "—"}</td>
-                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(s.created_at)}</td>
-                    {canWrite && (
-                      <td>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDeleteHash(s.email_hash)}>
-                          Remove
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <PaginationBar pagination={suppPage} onPageChange={(p) => setSuppPage((prev) => ({ ...prev, page: p }))} />
-        </div>
-      )}
 
       <ConfirmationDialog
         open={Boolean(pendingDeleteHash)}

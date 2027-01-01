@@ -1,19 +1,31 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Send } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Megaphone, Plus, RefreshCw, Send } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Modal, StatusBadge } from "../components/Ui";
-import { ConfirmationDialog } from "../components/feedback";
+import { useStaggerChildren } from "../theme/motion";
+import { Button } from "../components/ui/index";
+import { Breadcrumbs, PageHeader } from "../components/navigation";
+import { DataTable, EmptyState, StatusBadge, type ColumnDef } from "../components/data-display";
+import { Alert, ConfirmationDialog, ErrorState, Modal, useToast } from "../components/feedback";
+import { Checkbox, FormActions, FormField, Select, Textarea, TextInput } from "../components/forms";
 import type { AnnouncementRow } from "../types";
+
+const LEVEL_OPTIONS = [
+  { value: "info", label: "info" },
+  { value: "warning", label: "warning" },
+  { value: "maintenance", label: "maintenance" },
+  { value: "critical", label: "critical" },
+];
 
 export const NotificationsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission("announcements:write");
+  const { push } = useToast();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [items, setItems] = useState<AnnouncementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
@@ -28,6 +40,8 @@ export const NotificationsPage: React.FC = () => {
   const [pendingDelete, setPendingDelete] = useState<AnnouncementRow | null>(null);
   const [bReason, setBReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04 });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,63 +62,56 @@ export const NotificationsPage: React.FC = () => {
 
   const createAnnouncement = async () => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch("/api/admin/announcements", {
         method: "POST",
         body: { title, body, level, is_active: isActive },
       });
-      setNotice("Announcement created.");
+      push("Announcement created.", "success");
       setShowCreate(false);
       setTitle("");
       setBody("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create announcement");
+      push(err instanceof Error ? err.message : "Failed to create announcement", "danger");
     } finally {
       setBusy(false);
     }
   };
 
-  const toggleActive = async (item: AnnouncementRow) => {
-    setError(null);
-    setNotice(null);
+  const toggleActive = useCallback(async (item: AnnouncementRow) => {
     try {
       await adminFetch(`/api/admin/announcements/${item.id}`, {
         method: "PATCH",
         body: { is_active: !item.is_active },
       });
-      setNotice(`Announcement ${!item.is_active ? "activated" : "deactivated"}.`);
+      push(`Announcement ${!item.is_active ? "activated" : "deactivated"}.`, "success");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update announcement");
+      push(err instanceof Error ? err.message : "Failed to update announcement", "danger");
     }
-  };
+  }, [load, push]);
 
   const removeAnnouncement = async (id: string) => {
-    setError(null);
-    setNotice(null);
     try {
       await adminFetch(`/api/admin/announcements/${id}`, { method: "DELETE" });
-      setNotice("Announcement deleted.");
+      push("Announcement deleted.", "success");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete announcement");
+      push(err instanceof Error ? err.message : "Failed to delete announcement", "danger");
     }
   };
 
   const sendBroadcast = async () => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       const res = await adminFetch<{ recipients: number; emailsQueued?: number }>("/api/admin/notifications/broadcast", {
         method: "POST",
         body: { title: bTitle, body: bBody, reason: bReason, sendEmail: bSendEmail },
       });
-      setNotice(
+      push(
         `Sent to ${res.recipients} verified user(s)${bSendEmail ? ` (${res.emailsQueued ?? 0} email(s) queued for opted-in users)` : ""}.`,
+        "success",
       );
       setShowBroadcast(false);
       setBSendEmail(false);
@@ -112,152 +119,166 @@ export const NotificationsPage: React.FC = () => {
       setBBody("");
       setBReason("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Broadcast failed");
+      push(err instanceof Error ? err.message : "Broadcast failed", "danger");
     } finally {
       setBusy(false);
     }
   };
 
+  const columns = useMemo<ColumnDef<AnnouncementRow>[]>(() => {
+    const cols: ColumnDef<AnnouncementRow>[] = [
+      {
+        key: "title",
+        header: "Title & Body",
+        render: (a) => (
+          <div>
+            <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>{a.title}</div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", maxWidth: 420 }}>{a.body}</div>
+          </div>
+        ),
+      },
+      { key: "level", header: "Level", render: (a) => <StatusBadge value={a.level} /> },
+      { key: "status", header: "Status", render: (a) => <StatusBadge value={a.is_active ? "active" : "inactive"} /> },
+      {
+        key: "created",
+        header: "Created",
+        render: (a) => <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{formatDate(a.created_at)}</span>,
+      },
+    ];
+    if (canWrite) {
+      cols.push({
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        render: (a) => (
+          <div style={{ display: "inline-flex", gap: "var(--space-2)" }}>
+            <Button size="sm" variant="secondary" onClick={() => void toggleActive(a)}>
+              {a.is_active ? "Deactivate" : "Activate"}
+            </Button>
+            <Button size="sm" variant="danger-subtle" onClick={() => setPendingDelete(a)}>
+              Delete
+            </Button>
+          </div>
+        ),
+      });
+    }
+    return cols;
+  }, [canWrite, toggleActive]);
+
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Notifications & Announcements</h1>
-          <p className="page-subtitle">Manage platform announcements and send in-app notices to verified accounts</p>
-        </div>
-        <div className="row-gap">
-          <button type="button" className="btn btn-sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={14} /> Refresh
-          </button>
-          {canWrite && (
-            <>
-              <button type="button" className="btn btn-sm" onClick={() => setShowBroadcast(true)}>
-                <Send size={14} /> Broadcast In-App
-              </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
-                <Plus size={14} /> New Announcement
-              </button>
-            </>
-          )}
-        </div>
+      <PageHeader
+        title="Notifications & Announcements"
+        subtitle="Manage platform announcements and send in-app notices to verified accounts"
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Notifications" }]} />}
+        actions={
+          <>
+            <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
+              Refresh
+            </Button>
+            {canWrite && (
+              <>
+                <Button size="sm" variant="secondary" leftIcon={<Send size={14} />} onClick={() => setShowBroadcast(true)}>
+                  Broadcast In-App
+                </Button>
+                <Button size="sm" variant="primary" leftIcon={<Plus size={14} />} onClick={() => setShowCreate(true)}>
+                  New Announcement
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={() => void load()} />}
+
+      <div ref={containerRef}>
+        <DataTable
+          ariaLabel="Platform announcements"
+          columns={columns}
+          rows={items}
+          rowKey={(a) => a.id}
+          loading={loading}
+          empty={<EmptyState icon={<Megaphone size={20} />} title="No announcements created yet" description="Create an announcement to display platform notices to users." />}
+        />
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {notice && <div className="alert alert-success">{notice}</div>}
+      <Modal
+        open={showCreate}
+        title="New Platform Announcement"
+        onClose={() => setShowCreate(false)}
+        footer={
+          <FormActions>
+            <Button variant="secondary" onClick={() => setShowCreate(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={title.trim().length < 2 || body.trim().length < 2}
+              onClick={() => void createAnnouncement()}
+            >
+              Create
+            </Button>
+          </FormActions>
+        }
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <FormField label="Title" htmlFor="ann-title" required>
+            <TextInput id="ann-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </FormField>
+          <FormField label="Level" htmlFor="ann-level">
+            <Select id="ann-level" value={level} options={LEVEL_OPTIONS} onChange={(e) => setLevel(e.target.value)} />
+          </FormField>
+          <FormField label="Body" htmlFor="ann-body" required>
+            <Textarea id="ann-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} />
+          </FormField>
+          <Checkbox
+            id="ann-active"
+            label="Publish immediately"
+            checked={isActive}
+            onChange={(e) => setIsActive(e.target.checked)}
+          />
+        </div>
+      </Modal>
 
-      <div className="table-wrap">
-        {loading ? (
-          <div className="empty-state">Loading announcements...</div>
-        ) : items.length === 0 ? (
-          <div className="empty-state">No announcements created yet.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Title & Body</th>
-                <th>Level</th>
-                <th>Status</th>
-                <th>Created</th>
-                {canWrite && <th>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{a.title}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-secondary)", maxWidth: 420 }}>{a.body}</div>
-                  </td>
-                  <td><StatusBadge value={a.level} /></td>
-                  <td><StatusBadge value={a.is_active ? "active" : "inactive"} /></td>
-                  <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(a.created_at)}</td>
-                  {canWrite && (
-                    <td>
-                      <div className="row-gap">
-                        <button type="button" className="btn btn-sm" onClick={() => void toggleActive(a)}>
-                          {a.is_active ? "Deactivate" : "Activate"}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDelete(a)}>
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {showCreate && (
-        <Modal title="New Platform Announcement" onClose={() => setShowCreate(false)}>
-          <div className="field">
-            <label>Title</label>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Level</label>
-            <select className="select" value={level} onChange={(e) => setLevel(e.target.value)}>
-              <option value="info">info</option>
-              <option value="warning">warning</option>
-              <option value="maintenance">maintenance</option>
-              <option value="critical">critical</option>
-            </select>
-          </div>
-          <div className="field">
-            <label>Body</label>
-            <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>
-              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} style={{ marginRight: 8 }} />
-              Publish immediately
-            </label>
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setShowCreate(false)}>Cancel</button>
-            <button type="button" className="btn btn-primary" disabled={busy || title.trim().length < 2 || body.trim().length < 2} onClick={() => void createAnnouncement()}>
-              {busy ? "Creating..." : "Create"}
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {showBroadcast && (
-        <Modal title="Broadcast In-App Notification" onClose={() => setShowBroadcast(false)}>
-          <div className="alert alert-warning">
-            Creates a <code>SYSTEM_ANNOUNCEMENT</code> notification for every verified user account.
-          </div>
-          <div className="field">
-            <label>Title</label>
-            <input className="input" value={bTitle} onChange={(e) => setBTitle(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Message</label>
-            <textarea className="textarea" value={bBody} onChange={(e) => setBBody(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Audit Reason</label>
-            <input className="input" value={bReason} onChange={(e) => setBReason(e.target.value)} />
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12 }}>
-            <input type="checkbox" checked={bSendEmail} onChange={(e) => setBSendEmail(e.target.checked)} />
-            Also queue email for users opted into system announcement emails
-          </label>
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => setShowBroadcast(false)}>Cancel</button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || bTitle.trim().length < 2 || bBody.trim().length < 2 || bReason.trim().length < 3}
+      <Modal
+        open={showBroadcast}
+        title="Broadcast In-App Notification"
+        onClose={() => setShowBroadcast(false)}
+        footer={
+          <FormActions>
+            <Button variant="secondary" onClick={() => setShowBroadcast(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={bTitle.trim().length < 2 || bBody.trim().length < 2 || bReason.trim().length < 3}
               onClick={() => void sendBroadcast()}
             >
-              {busy ? "Sending..." : "Send Broadcast"}
-            </button>
-          </div>
-        </Modal>
-      )}
+              Send Broadcast
+            </Button>
+          </FormActions>
+        }
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <Alert tone="warning">
+            Creates a <span className="cw-mono">SYSTEM_ANNOUNCEMENT</span> notification for every verified user account.
+          </Alert>
+          <FormField label="Title" htmlFor="bc-title" required>
+            <TextInput id="bc-title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} />
+          </FormField>
+          <FormField label="Message" htmlFor="bc-body" required>
+            <Textarea id="bc-body" value={bBody} onChange={(e) => setBBody(e.target.value)} rows={4} />
+          </FormField>
+          <FormField label="Audit Reason" htmlFor="bc-reason" required>
+            <TextInput id="bc-reason" value={bReason} onChange={(e) => setBReason(e.target.value)} />
+          </FormField>
+          <Checkbox
+            id="bc-send-email"
+            label="Also queue email for users opted into system announcement emails"
+            checked={bSendEmail}
+            onChange={(e) => setBSendEmail(e.target.checked)}
+          />
+        </div>
+      </Modal>
 
       <ConfirmationDialog
         open={Boolean(pendingDelete)}
