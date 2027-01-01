@@ -864,7 +864,7 @@ const useRoomActions = (room: RoomSummary, onDelete: (id: string) => void, onRef
       await apiFetch("/startRoom", {
         method: "POST",
         requireAuth: true,
-        body: JSON.stringify({ roomId: cleanPrimaryId }),
+        body: { roomId: cleanPrimaryId },
       });
       history.push(urlPath);
     } catch (e: unknown) {

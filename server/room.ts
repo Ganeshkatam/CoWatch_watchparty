@@ -1072,7 +1072,7 @@ export class Room {
       socket.on("CMD:loadMessages", async (data: any) => {
         if (!validateNotExpired()) return;
         const beforeCursor = data?.beforeCursor;
-        const messages = await loadRoomMessages(this.roomId, 50, beforeCursor);
+        const messages = await loadRoomMessages(this.roomId, 50, beforeCursor, postgres, this.getRoomUuid());
         const formattedMessages = messages.map((row: any) => ({
           id: row.metadata?.clientId || 'unknown',
           msg: row.message,
@@ -1805,7 +1805,7 @@ export class Room {
 
     socket.emit("REC:getRoomState", {
       passcode: plainPasscode,
-      owner: first?.owner_id || this.owner_id,
+      owner: isOwnerSocket ? (first?.owner_id || this.owner_id) : undefined,
       currentHostId: this.currentHostUid || this.currentHostClientId,
       currentHostClientId: this.currentHostClientId,
       hostName: this.getHostDisplayName(),

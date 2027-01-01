@@ -39,7 +39,13 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        // Ignore malformed percent-encoding instead of crashing request handler with URIError
+      }
+    }
   }
   return out;
 }
@@ -279,7 +285,12 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
         userAgent: String(req.headers["user-agent"] || ""),
       });
       setSessionCookies(res, "customer", issued);
-      res.json({ user: issued.user, csrfToken: issued.csrfToken });
+      res.json({
+        user: issued.user,
+        csrfToken: issued.csrfToken,
+        mfaPending: issued.mfaPending,
+        mfaEnrolled: issued.mfaEnrolled,
+      });
     } catch (err) {
       handleError(res, err);
     }
@@ -312,14 +323,24 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     res.json({ ok: true });
   });
 
+  const readMatchingCsrfCookie = (req: Request, audience: AuthAudience, csrfTokenHash: string): string | undefined => {
+    const rawCsrf = parseCookies(req.headers.cookie)[csrfCookieNameFor(audience)];
+    if (rawCsrf && rawCsrf.length >= 16 && constantTimeEqual(sha256Hex(rawCsrf), csrfTokenHash)) {
+      return rawCsrf;
+    }
+    return undefined;
+  };
+
   router.get("/api/auth/session", async (req: Request, res: Response) => {
     const ctx = await requireSession(req, res, "customer");
     if (!ctx) return;
+    const csrfToken = readMatchingCsrfCookie(req, "customer", ctx.session.csrf_token_hash);
     res.json({
       user: toPublicUser(ctx.user),
       sessionId: ctx.session.id,
       idleExpiresAt: ctx.session.idle_expires_at,
       absExpiresAt: ctx.session.abs_expires_at,
+      ...(csrfToken ? { csrfToken } : {}),
     });
   });
 
@@ -416,7 +437,13 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const ctx = await requireSession(req, res, resolveMfaAudience(req), { allowMfaPending: true, requireCsrf: true });
     if (!ctx) return;
     try {
-      res.json(await ctx.svc.enrollTotp(ctx.user, typeof req.body?.deviceName === "string" ? req.body.deviceName : undefined));
+      res.json(
+        await ctx.svc.enrollTotp(
+          ctx.user,
+          typeof req.body?.deviceName === "string" ? req.body.deviceName : undefined,
+          ctx.session,
+        ),
+      );
     } catch (err) {
       handleError(res, err);
     }
@@ -451,7 +478,7 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     const ctx = await requireSession(req, res, resolveMfaAudience(req), { allowMfaPending: true, requireCsrf: true });
     if (!ctx) return;
     try {
-      res.json(await ctx.svc.createPasskeyRegistrationOptions(ctx.user));
+      res.json(await ctx.svc.createPasskeyRegistrationOptions(ctx.user, ctx.session));
     } catch (err) {
       handleError(res, err);
     }
@@ -658,14 +685,18 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
   router.get("/api/admin/auth/session", async (req: Request, res: Response) => {
     const ctx = await requireSession(req, res, "admin", { allowMfaPending: true });
     if (!ctx) return;
+    const csrfToken = readMatchingCsrfCookie(req, "admin", ctx.session.csrf_token_hash);
+    const mfaEnrolled = await ctx.svc.hasVerifiedAuthenticator(ctx.user.id);
     res.json({
       user: toPublicUser(ctx.user),
       role: ctx.adminRole,
       mfaPending: ctx.session.mfa_pending,
+      mfaEnrolled,
       mfaVerifiedAt: ctx.session.mfa_verified_at,
       sessionId: ctx.session.id,
       idleExpiresAt: ctx.session.idle_expires_at,
       absExpiresAt: ctx.session.abs_expires_at,
+      ...(csrfToken ? { csrfToken } : {}),
     });
   });
 

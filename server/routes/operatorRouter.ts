@@ -1,5 +1,6 @@
 import express, { type Request, type Response, Router } from "express";
-import { authenticateOperator as defaultAuthenticateOperator } from "../utils/operatorAuth.ts";
+import { authenticateOperator as defaultAuthenticateOperator, type OperatorAuthOptions } from "../utils/operatorAuth.ts";
+import { recordAdminAuditLog } from "../utils/adminAuth.ts";
 import { getStats as defaultGetStats } from "../utils/getStats.ts";
 import { RedisMetrics as defaultRedisMetrics, metricsRedis as defaultMetricsRedis } from "../utils/redis.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
@@ -86,12 +87,17 @@ export function createOperatorRouter(options?: OperatorRouterOptions): Router {
   // ADMIN FEEDBACK OPERATIONS (FEEDBACK-003)
   // ============================================================================
 
+  const checkFeedbackAuth = (req: Request, optionsAuth?: OperatorAuthOptions) =>
+    options?.authenticate
+      ? options.authenticate(req)
+      : defaultAuthenticateOperator(req, undefined, optionsAuth);
+
   // 1. Operational List Query (Paginated, Filtered, Operator-Only)
   router.get("/api/admin/feedback", async (req: Request, res: Response) => {
     try {
-      const auth = await authenticate(req);
+      const auth = await checkFeedbackAuth(req, { requiredPermission: "moderation:read" });
       if (!auth.authorized) {
-        res.status(403).json({ error: "Unauthorized operator access" });
+        res.status(auth.statusCode || 403).json({ error: auth.error || "Unauthorized operator access" });
         return;
       }
 
@@ -183,9 +189,9 @@ export function createOperatorRouter(options?: OperatorRouterOptions): Router {
   // 2. Concurrency-Safe Review Transition Endpoint
   router.patch("/api/admin/feedback/:id/status", async (req: Request, res: Response) => {
     try {
-      const auth = await authenticate(req);
+      const auth = await checkFeedbackAuth(req, { requiredPermission: "moderation:write", requireCsrf: true });
       if (!auth.authorized) {
-        res.status(403).json({ error: "Unauthorized operator access" });
+        res.status(auth.statusCode || 403).json({ error: auth.error || "Unauthorized operator access" });
         return;
       }
 
@@ -286,6 +292,21 @@ export function createOperatorRouter(options?: OperatorRouterOptions): Router {
 
       telemetry.recordReviewUpdate(false);
 
+      if (auth.principal) {
+        await recordAdminAuditLog(db, {
+          actor: auth.principal,
+          action: "feedback.status_updated",
+          targetType: "feedback",
+          targetId: id,
+          beforeState: { status: currentStatus },
+          afterState: { status: targetStatus, review_notes: reviewNotes },
+          reason: reviewNotes,
+          req,
+        }).catch((auditErr) => {
+          console.error("[AdminAudit] Failed to record feedback.status_updated:", auditErr);
+        });
+      }
+
       res.json({
         success: true,
         feedback: updateResult.rows[0],
@@ -299,9 +320,9 @@ export function createOperatorRouter(options?: OperatorRouterOptions): Router {
   // 3. Operational Product Signals & Metrics Aggregation Endpoint
   router.get("/api/admin/feedback/metrics", async (req: Request, res: Response) => {
     try {
-      const auth = await authenticate(req);
+      const auth = await checkFeedbackAuth(req, { requiredPermission: "moderation:read" });
       if (!auth.authorized) {
-        res.status(403).json({ error: "Unauthorized operator access" });
+        res.status(auth.statusCode || 403).json({ error: auth.error || "Unauthorized operator access" });
         return;
       }
 

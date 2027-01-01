@@ -31,6 +31,9 @@ export interface RoomMessage {
   isDeleted?: boolean;
   deletedAt?: string;
   deletedBy?: string;
+  reactions?: { [value: string]: string[] };
+  persistFailed?: boolean;
+  persistError?: string;
 }
 
 export function useRoomMessages(socket: Socket | undefined) {
@@ -113,13 +116,66 @@ export function useRoomMessages(socket: Socket | undefined) {
       );
     };
 
+    const handleMessagePersistFailed = (data: { clientMessageId?: string; error?: string; timestamp?: string }) => {
+      if (!data) return;
+      setMessages((prev) =>
+        prev.map((msg) =>
+          (data.clientMessageId && msg.clientMessageId && msg.clientMessageId === data.clientMessageId) ||
+          (data.timestamp && msg.timestamp === data.timestamp)
+            ? { ...msg, persistFailed: true, persistError: data.error || "Failed to save message" }
+            : msg
+        )
+      );
+    };
+
+    const handleAddReaction = (data: Reaction) => {
+      if (!data?.value) return;
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== data.msgId || msg.timestamp !== data.msgTimestamp) return msg;
+          const currentReactions = msg.reactions || {};
+          const existingUsers = currentReactions[data.value] || [];
+          if (existingUsers.includes(data.user)) return msg;
+          return {
+            ...msg,
+            reactions: {
+              ...currentReactions,
+              [data.value]: [...existingUsers, data.user],
+            },
+          };
+        })
+      );
+    };
+
+    const handleRemoveReaction = (data: Reaction) => {
+      if (!data?.value) return;
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== data.msgId || msg.timestamp !== data.msgTimestamp) return msg;
+          const existingUsers = msg.reactions?.[data.value];
+          if (!existingUsers) return msg;
+          const nextUsers = existingUsers.filter((u) => u !== data.user);
+          const nextReactions = { ...msg.reactions };
+          if (nextUsers.length === 0) {
+            delete nextReactions[data.value];
+          } else {
+            nextReactions[data.value] = nextUsers;
+          }
+          return { ...msg, reactions: nextReactions };
+        })
+      );
+    };
+
     socket.on("ROOM_MESSAGES", handleRoomMessages);
     socket.on("ROOM_MESSAGE", handleRoomMessage);
     socket.on("ROOM_MESSAGE_EDITED", handleMessageEdited);
     socket.on("chatinit", handleChatInit);
     socket.on("REC:chat", handleRoomMessage);
     socket.on("REC:messagePersisted", handleMessageEdited);
+    socket.on("REC:messagePersistFailed", handleMessagePersistFailed);
     socket.on("REC:editMessage", handleMessageEdited);
+    socket.on("REC:addReaction", handleAddReaction);
+    socket.on("REC:removeReaction", handleRemoveReaction);
     socket.on("REC:chatMessagesDeleted", handleMessagesDeleted);
 
     return () => {
@@ -129,7 +185,10 @@ export function useRoomMessages(socket: Socket | undefined) {
       socket.off("chatinit", handleChatInit);
       socket.off("REC:chat", handleRoomMessage);
       socket.off("REC:messagePersisted", handleMessageEdited);
+      socket.off("REC:messagePersistFailed", handleMessagePersistFailed);
       socket.off("REC:editMessage", handleMessageEdited);
+      socket.off("REC:addReaction", handleAddReaction);
+      socket.off("REC:removeReaction", handleRemoveReaction);
       socket.off("REC:chatMessagesDeleted", handleMessagesDeleted);
     };
   }, [socket]);

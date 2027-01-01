@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import config from "../config.ts";
 import {
   redisCore,
   atomicIncrWithTtl,
@@ -256,7 +257,7 @@ export async function consumeAuthRateLimit(
     redisAvailable?: boolean;
   },
 ): Promise<RateLimitResult> {
-  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV ?? "production";
+  const nodeEnv = options?.nodeEnv ?? config.NODE_ENV ?? "production";
   const db = options?.db !== undefined ? options.db : defaultPostgres;
   const redisKey = `ratelimit:auth:${key}`;
   const useRedis = options?.redisAvailable !== undefined ? options.redisAvailable : redisCore.isAvailable();

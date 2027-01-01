@@ -268,6 +268,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       reason: input.reason,
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
+    }).catch((err: unknown) => {
+      if (err instanceof Error && err.message === "SESSION_ALREADY_ROTATED") {
+        throw new AuthServiceError(401, "SESSION_ALREADY_ROTATED", "Session has already been used or revoked.");
+      }
+      throw err;
     });
     const auths = await repo.listAuthenticatorsForUser(input.user.id);
     return {
@@ -501,10 +506,12 @@ export function createAuthService(deps: AuthServiceDeps) {
         await logEvent("credential_upgraded_argon2id", { userId: user.id, audience: "customer", metadata: { from: cred.password_algo } });
       }
       await repo.touchLastSignIn(user.id);
+      const auths = await repo.listAuthenticatorsForUser(user.id);
+      const hasVerifiedMfa = auths.some((a) => Boolean(a.verified_at && !a.revoked_at));
       const issued = await issueNewSession({
         user,
         audience: "customer",
-        mfaPending: false,
+        mfaPending: hasVerifiedMfa,
         ipAddress: input.ipAddress,
         userAgent: input.userAgent,
       });
@@ -754,9 +761,24 @@ export function createAuthService(deps: AuthServiceDeps) {
     },
 
     // ── TOTP Enrollment & Verification (AES-256-GCM Encrypted) ──────────────
-    async enrollTotp(user: AppAuthUser, deviceName = "Authenticator App") {
+    async hasVerifiedAuthenticator(userId: string): Promise<boolean> {
+      const auths = await repo.listAuthenticatorsForUser(userId);
+      return auths.some((a) => Boolean(a.verified_at && !a.revoked_at));
+    },
+
+    async enrollTotp(user: AppAuthUser, deviceName = "Authenticator App", session?: AppAuthSession) {
       if (!config.totpEncryptionKey) {
         throw new AuthServiceError(503, "MFA_NOT_CONFIGURED", "TOTP encryption key is not configured.");
+      }
+      if (session?.mfa_pending) {
+        const existingAuths = await repo.listAuthenticatorsForUser(user.id);
+        if (existingAuths.some((a) => Boolean(a.verified_at && !a.revoked_at))) {
+          throw new AuthServiceError(
+            403,
+            "MFA_ALREADY_ENROLLED",
+            "MFA is already enrolled for this account. Verify using your existing authenticator.",
+          );
+        }
       }
       const secret = generateTotpSecret();
       const enc = encryptSecret(secret, config.totpEncryptionKey);
@@ -787,6 +809,13 @@ export function createAuthService(deps: AuthServiceDeps) {
         throw new AuthServiceError(503, "MFA_NOT_CONFIGURED", "TOTP encryption key is not configured.");
       }
       const auths = await repo.listAuthenticatorsForUser(input.user.id);
+      if (input.session.mfa_pending && auths.some((a) => Boolean(a.verified_at && !a.revoked_at))) {
+        throw new AuthServiceError(
+          403,
+          "MFA_ALREADY_ENROLLED",
+          "MFA is already enrolled for this account. Verify using your existing authenticator.",
+        );
+      }
       const pending = auths.find((a) => a.kind === "totp" && !a.verified_at && !a.revoked_at);
       if (!pending || !pending.secret_ciphertext || !pending.secret_iv || !pending.secret_auth_tag) {
         throw new AuthServiceError(400, "TOTP_NO_PENDING", "No pending TOTP enrollment found.");
@@ -803,6 +832,11 @@ export function createAuthService(deps: AuthServiceDeps) {
         matchedStep: check.matchedStep,
         batchId: crypto.randomUUID(),
         codeHashes: recoveryCodes.map(hashRecoveryCode),
+      }).catch((err: unknown) => {
+        if (err instanceof Error && err.message === "TOTP_PENDING_CONFLICT") {
+          throw new AuthServiceError(409, "TOTP_PENDING_CONFLICT", "Pending TOTP enrollment is no longer active.");
+        }
+        throw err;
       });
       await logEvent("mfa_totp_enrolled", { userId: input.user.id, sessionId: input.session.id, audience: input.session.audience });
 
@@ -847,8 +881,15 @@ export function createAuthService(deps: AuthServiceDeps) {
     },
 
     // ── WebAuthn Passkeys ───────────────────────────────────────────────────
-    async createPasskeyRegistrationOptions(user: AppAuthUser) {
+    async createPasskeyRegistrationOptions(user: AppAuthUser, session?: AppAuthSession) {
       const existing = await repo.listAuthenticatorsForUser(user.id);
+      if (session?.mfa_pending && existing.some((a) => Boolean(a.verified_at && !a.revoked_at))) {
+        throw new AuthServiceError(
+          403,
+          "MFA_ALREADY_ENROLLED",
+          "MFA is already enrolled for this account. Verify using your existing authenticator.",
+        );
+      }
       const passkeys = existing.filter((a) => a.kind === "webauthn" && a.credential_id);
       const options = await generateRegistrationOptions({
         rpName: config.rpName,
@@ -879,6 +920,16 @@ export function createAuthService(deps: AuthServiceDeps) {
       response: RegistrationResponseJSON;
       deviceName?: string;
     }): Promise<{ verified: true; authenticatorId: string; rotated?: IssuedSession }> {
+      if (input.session.mfa_pending) {
+        const existingAuths = await repo.listAuthenticatorsForUser(input.user.id);
+        if (existingAuths.some((a) => Boolean(a.verified_at && !a.revoked_at))) {
+          throw new AuthServiceError(
+            403,
+            "MFA_ALREADY_ENROLLED",
+            "MFA is already enrolled for this account. Verify using your existing authenticator.",
+          );
+        }
+      }
       const consumed = await repo.consumeChallenge("webauthn_register", sha256Hex(input.expectedChallenge));
       if (!consumed || consumed.user_id !== input.user.id) {
         throw new AuthServiceError(400, "INVALID_CHALLENGE", "Registration challenge expired or invalid.");
@@ -984,6 +1035,20 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!user || user.disabled_at) {
         throw new AuthServiceError(403, "ACCOUNT_DISABLED", "Account is unavailable.");
       }
+      if (!user.email_verified_at) {
+        throw new AuthServiceError(403, "EMAIL_NOT_VERIFIED", "Please verify your email address before signing in.");
+      }
+      if (input.pendingSession) {
+        if (
+          input.pendingSession.revoked_at ||
+          input.pendingSession.user_id !== user.id ||
+          input.pendingSession.audience !== input.audience
+        ) {
+          throw new AuthServiceError(403, "PASSKEY_SESSION_MISMATCH", "Passkey does not match the active session.");
+        }
+      } else if (input.audience === "admin") {
+        throw new AuthServiceError(401, "ADMIN_STEP1_REQUIRED", "Password sign-in is required before admin MFA verification.");
+      }
 
       const adminRole = input.audience === "admin" ? await repo.findActiveAdminRole(user.id) : null;
       if (input.audience === "admin" && !adminRole) {
@@ -1064,10 +1129,12 @@ export function createAuthService(deps: AuthServiceDeps) {
         throw new AuthServiceError(403, "ACCOUNT_DISABLED", "This account has been suspended.");
       }
       await repo.touchLastSignIn(user.id);
+      const auths = await repo.listAuthenticatorsForUser(user.id);
+      const hasVerifiedMfa = auths.some((a) => Boolean(a.verified_at && !a.revoked_at));
       const issued = await issueNewSession({
         user,
         audience: "customer",
-        mfaPending: false,
+        mfaPending: hasVerifiedMfa,
         ipAddress: input.ipAddress,
         userAgent: input.userAgent,
       });

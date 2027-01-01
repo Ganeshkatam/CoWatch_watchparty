@@ -9,7 +9,7 @@ const MIN_SECRET_LENGTH = 32;
 
 function getAdmissionSecret(): string {
   const dedicated = process.env.ADMISSION_TOKEN_SECRET?.trim() || "";
-  if (process.env.NODE_ENV === "production") {
+  if (config.NODE_ENV === "production") {
     if (dedicated.length < MIN_SECRET_LENGTH) {
       throw new Error("ADMISSION_TOKEN_SECRET_NOT_CONFIGURED");
     }

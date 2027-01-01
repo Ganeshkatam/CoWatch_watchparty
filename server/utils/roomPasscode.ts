@@ -8,14 +8,14 @@ const CONFIGURED_ENCRYPTION_SECRET = DEDICATED_ENCRYPTION_SECRET || LEGACY_ENCRY
 
 export function assertPasscodeEncryptionConfigured(): string {
   if (CONFIGURED_ENCRYPTION_SECRET) {
-    if (!DEDICATED_ENCRYPTION_SECRET && process.env.NODE_ENV === "production") {
+    if (!DEDICATED_ENCRYPTION_SECRET && config.NODE_ENV === "production") {
       console.warn(
         "[SECURITY WARN] PASSCODE_ENCRYPTION_KEY is not set; falling back to legacy secret. Configure a dedicated PASSCODE_ENCRYPTION_KEY to decouple room passcode encryption from SUPABASE_SECRET_KEY."
       );
     }
     return CONFIGURED_ENCRYPTION_SECRET;
   }
-  if (process.env.NODE_ENV === "production") {
+  if (config.NODE_ENV === "production") {
     throw new Error(
       "[SECURITY] Missing PASSCODE_ENCRYPTION_KEY (or legacy SUPABASE_SECRET_KEY / STATS_KEY) in production for room passcode encryption."
     );

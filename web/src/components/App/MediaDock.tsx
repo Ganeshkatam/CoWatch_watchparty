@@ -24,6 +24,8 @@ import styles from "./MediaDock.module.css";
 
 interface MediaDockProps {
   haveLock: boolean;
+  canInvite?: boolean;
+  canManageRoom?: boolean;
   onOpenScreenShare: () => void;
   onOpenFileShare: () => void;
   onOpenQuickAdd: () => void;
@@ -44,6 +46,8 @@ interface MediaDockProps {
 
 export const MediaDock: React.FC<MediaDockProps> = ({
   haveLock,
+  canInvite = false,
+  canManageRoom = false,
   onOpenScreenShare,
   onOpenFileShare,
   onOpenQuickAdd,
@@ -415,18 +419,20 @@ export const MediaDock: React.FC<MediaDockProps> = ({
               </button>
             </Tooltip>
           )}
-          {onToggleLock && (
+          {canManageRoom && onToggleLock && (
             <Tooltip label={isLocked ? "Unlock controls" : "Lock controls"} withArrow>
-              <button type="button" className={styles.iconBtn} disabled={!haveLock} onClick={onToggleLock}>
+              <button type="button" className={styles.iconBtn} onClick={onToggleLock}>
                 {isLocked ? <IconLock size={18} color="var(--color-warning)" /> : <IconLockOpen size={18} />}
               </button>
             </Tooltip>
           )}
-          <Tooltip label={copied ? "Link Copied!" : "Copy room link"} withArrow>
-            <button type="button" className={styles.iconBtn} onClick={handleCopyLink}>
-              {copied ? <IconCheck size={18} color="var(--color-live)" /> : <IconCopy size={18} />}
-            </button>
-          </Tooltip>
+          {canInvite && (
+            <Tooltip label={copied ? "Link Copied!" : "Copy room link"} withArrow>
+              <button type="button" className={styles.iconBtn} onClick={handleCopyLink}>
+                {copied ? <IconCheck size={18} color="var(--color-live)" /> : <IconCopy size={18} />}
+              </button>
+            </Tooltip>
+          )}
           {onOpenFeedback && (
             <Tooltip label="Send feedback" withArrow>
               <button type="button" className={styles.iconBtn} onClick={onOpenFeedback}>
@@ -466,9 +472,8 @@ export const MediaDock: React.FC<MediaDockProps> = ({
                 {isFullScreen ? "Exit Fullscreen" : "Fullscreen"}
               </Menu.Item>
             )}
-            {onToggleLock && (
+            {canManageRoom && onToggleLock && (
               <Menu.Item
-                disabled={!haveLock}
                 leftSection={
                   isLocked ? (
                     <IconLock size={16} color="var(--color-warning)" />
@@ -481,18 +486,20 @@ export const MediaDock: React.FC<MediaDockProps> = ({
                 {isLocked ? "Unlock controls" : "Lock controls"}
               </Menu.Item>
             )}
-            <Menu.Item
-              leftSection={
-                copied ? (
-                  <IconCheck size={16} color="var(--color-live)" />
-                ) : (
-                  <IconCopy size={16} />
-                )
-              }
-              onClick={handleCopyLink}
-            >
-              {copied ? "Link Copied!" : "Copy room link"}
-            </Menu.Item>
+            {canInvite && (
+              <Menu.Item
+                leftSection={
+                  copied ? (
+                    <IconCheck size={16} color="var(--color-live)" />
+                  ) : (
+                    <IconCopy size={16} />
+                  )
+                }
+                onClick={handleCopyLink}
+              >
+                {copied ? "Link Copied!" : "Copy room link"}
+              </Menu.Item>
+            )}
             {onOpenFeedback && (
               <Menu.Item
                 leftSection={<IconMessageDots size={16} color="var(--color-violet)" />}

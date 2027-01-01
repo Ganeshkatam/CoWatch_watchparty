@@ -72,7 +72,10 @@ export const EmailsPage: React.FC = () => {
     }
   };
 
-  const countFor = (s: string) => summary?.byStatus.find((x) => x.status === s)?.count ?? 0;
+  const countFor = (s: string) =>
+    summary?.byStatus
+      .filter((x) => x.status.toUpperCase() === s.toUpperCase())
+      .reduce((acc, x) => acc + x.count, 0) ?? 0;
 
   return (
     <div>
@@ -90,10 +93,10 @@ export const EmailsPage: React.FC = () => {
       {notice && <div className="alert alert-success">{notice}</div>}
 
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <div className="card"><div className="stat-value">{countFor("pending")}</div><div className="stat-label">Pending</div></div>
-        <div className="card"><div className="stat-value">{countFor("processing")}</div><div className="stat-label">Processing</div></div>
-        <div className="card"><div className="stat-value">{countFor("sent")}</div><div className="stat-label">Sent</div></div>
-        <div className="card"><div className="stat-value">{countFor("failed")}</div><div className="stat-label">Failed · {summary?.suppressionsCount ?? 0} Suppressed</div></div>
+        <div className="card"><div className="stat-value">{countFor("PENDING") + countFor("RETRY")}</div><div className="stat-label">Pending / Retry</div></div>
+        <div className="card"><div className="stat-value">{countFor("PROCESSING")}</div><div className="stat-label">Processing</div></div>
+        <div className="card"><div className="stat-value">{countFor("SENT")}</div><div className="stat-label">Sent</div></div>
+        <div className="card"><div className="stat-value">{countFor("FAILED")}</div><div className="stat-label">Failed · {summary?.suppressionsCount ?? 0} Suppressed</div></div>
       </div>
 
       <div className="tabs">
@@ -106,12 +109,13 @@ export const EmailsPage: React.FC = () => {
       {tab === "outbox" && (
         <>
           <div className="toolbar">
-            <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <select className="select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setOutboxPage((p) => ({ ...p, page: 1 })); }}>
               <option value="">All statuses</option>
-              <option value="pending">pending</option>
-              <option value="processing">processing</option>
-              <option value="sent">sent</option>
-              <option value="failed">failed</option>
+              <option value="PENDING">PENDING</option>
+              <option value="RETRY">RETRY</option>
+              <option value="PROCESSING">PROCESSING</option>
+              <option value="SENT">SENT</option>
+              <option value="FAILED">FAILED</option>
             </select>
           </div>
           <div className="table-wrap">
@@ -146,7 +150,7 @@ export const EmailsPage: React.FC = () => {
                       <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{formatDate(j.created_at)}</td>
                       {canWrite && (
                         <td>
-                          {j.status === "failed" ? (
+                          {j.status.toUpperCase() === "FAILED" ? (
                             <button type="button" className="btn btn-sm" onClick={() => void retryJob(j.id)}>Retry</button>
                           ) : (
                             <span style={{ color: "var(--text-muted)", fontSize: 12 }}>—</span>

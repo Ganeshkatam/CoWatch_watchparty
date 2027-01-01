@@ -377,6 +377,17 @@ export function createAuthRepository(pool: Pool) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        // Atomically claim and revoke the old session first so concurrent rotations cannot mint two sessions.
+        const revoked = await client.query(
+          `UPDATE app_auth.user_sessions
+           SET revoked_at = clock_timestamp(), revoked_reason = $2
+           WHERE id = $1::uuid AND revoked_at IS NULL
+           RETURNING id`,
+          [input.oldSessionId, input.reason.slice(0, 120)],
+        );
+        if ((revoked.rowCount ?? 0) !== 1) {
+          throw new Error("SESSION_ALREADY_ROTATED");
+        }
         const nextRes = await client.query<AppAuthSession>(
           `INSERT INTO app_auth.user_sessions (
              user_id, audience, token_hash, csrf_token_hash, mfa_pending, mfa_verified_at,
@@ -399,9 +410,9 @@ export function createAuthRepository(pool: Pool) {
         const next = nextRes.rows[0];
         await client.query(
           `UPDATE app_auth.user_sessions
-           SET revoked_at = clock_timestamp(), replaced_by_id = $2::uuid, revoked_reason = $3
-           WHERE id = $1::uuid AND revoked_at IS NULL`,
-          [input.oldSessionId, next.id, input.reason.slice(0, 120)],
+           SET replaced_by_id = $2::uuid
+           WHERE id = $1::uuid`,
+          [input.oldSessionId, next.id],
         );
         await client.query("COMMIT");
         return next;
@@ -558,14 +569,17 @@ export function createAuthRepository(pool: Pool) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(
+        const verified = await client.query(
           `UPDATE app_auth.user_authenticators
-           SET verified_at = COALESCE(verified_at, clock_timestamp()),
+           SET verified_at = clock_timestamp(),
                last_used_at = clock_timestamp(),
-               last_used_step = $2
-           WHERE id = $1::uuid`,
-          [input.authenticatorId, input.matchedStep],
+               last_used_step = $3
+           WHERE id = $1::uuid AND user_id = $2::uuid AND verified_at IS NULL AND revoked_at IS NULL`,
+          [input.authenticatorId, input.userId, input.matchedStep],
         );
+        if ((verified.rowCount ?? 0) !== 1) {
+          throw new Error("TOTP_PENDING_CONFLICT");
+        }
         await client.query(
           `UPDATE app_auth.recovery_codes SET consumed_at = clock_timestamp()
            WHERE user_id = $1::uuid AND consumed_at IS NULL`,
@@ -616,7 +630,9 @@ export function createAuthRepository(pool: Pool) {
 
     async updateWebAuthnCounter(authenticatorId: string, nextCount: number): Promise<void> {
       await pool.query(
-        `UPDATE app_auth.user_authenticators SET sign_count = $2, last_used_at = clock_timestamp() WHERE id = $1::uuid`,
+        `UPDATE app_auth.user_authenticators
+         SET sign_count = GREATEST(sign_count, $2), last_used_at = clock_timestamp()
+         WHERE id = $1::uuid`,
         [authenticatorId, nextCount],
       );
     },

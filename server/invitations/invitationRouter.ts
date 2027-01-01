@@ -461,7 +461,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
 
       // Verify room existence and lifecycle
       const roomRes = await pool.query(
-        `SELECT "roomId", "roomTitle", owner_id, status, "isPermanent", participants_locked
+        `SELECT "roomId", "roomTitle", owner_id, status, "isPermanent", "expiresAt", participants_locked
          FROM public.rooms
          WHERE ("roomId"::text = $1 OR joining_id = $1)`,
         [cleanRoomId],
@@ -561,7 +561,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
       const result = await pool.query(
         `SELECT i.id, i."roomId", i."roomId" AS room_id, i.inviter_id, i.target_user_id, i.expires_at, i.revoked_at,
                 i.accepted_at, i.is_reusable,
-                r."roomTitle", r.status, r."isPermanent", r.participants_locked,
+                r."roomTitle", r.status, r."isPermanent", r."expiresAt", r.participants_locked,
                 p.display_name AS inviter_name, p.username AS inviter_username
          FROM public.room_invitations i
          JOIN public.rooms r ON r."roomId" = i."roomId"
@@ -603,7 +603,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
       const result = await pool.query(
         `SELECT i.id, i."roomId", i."roomId" AS room_id, i.inviter_id, i.target_user_id, i.expires_at, i.revoked_at,
                 i.accepted_at, i.is_reusable,
-                r."roomTitle", r.status, r."isPermanent", r.participants_locked,
+                r."roomTitle", r.status, r."isPermanent", r."expiresAt", r.participants_locked,
                 p.display_name AS inviter_name, p.username AS inviter_username
          FROM public.room_invitations i
          JOIN public.rooms r ON r."roomId" = i."roomId"
@@ -658,7 +658,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
         const result = await pool.query(
           `SELECT i.id, i."roomId", i."roomId" AS room_id, i.inviter_id, i.target_user_id, i.expires_at, i.revoked_at,
                   i.accepted_at, i.is_reusable,
-                  r."roomTitle", r.status, r."isPermanent", r.owner_id, r.participants_locked, r.max_participants
+                  r."roomTitle", r.status, r."isPermanent", r."expiresAt", r.owner_id, r.participants_locked, r.max_participants
            FROM public.room_invitations i
            JOIN public.rooms r ON r."roomId" = i."roomId"
            WHERE i.token_hash = $1`,
@@ -712,7 +712,7 @@ export function createInvitationRouter(options: InvitationRouterOptions = {}) {
         const result = await pool.query(
           `SELECT i.id, i."roomId", i."roomId" AS room_id, i.inviter_id, i.target_user_id, i.expires_at, i.revoked_at,
                   i.accepted_at, i.is_reusable,
-                  r."roomTitle", r.status, r."isPermanent", r.owner_id, r.participants_locked, r.max_participants
+                  r."roomTitle", r.status, r."isPermanent", r."expiresAt", r.owner_id, r.participants_locked, r.max_participants
            FROM public.room_invitations i
            JOIN public.rooms r ON r."roomId" = i."roomId"
            WHERE i.id = $1`,

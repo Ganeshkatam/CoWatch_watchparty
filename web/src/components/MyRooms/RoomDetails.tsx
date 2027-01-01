@@ -421,7 +421,7 @@ export const RoomDetails = () => {
       await apiFetch("/startRoom", {
         method: "POST",
         requireAuth: true,
-        body: JSON.stringify({ roomId: primaryId }),
+        body: { roomId: primaryId },
       });
       history.push(urlPath);
     } catch (e: unknown) {

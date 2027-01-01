@@ -157,7 +157,12 @@ async function runProviderWebhookTests(): Promise<void> {
     sigAdapter.authenticate({ headers: { authorization: 'Bearer wrong_secret' }, query: {} } as any) === false,
     'Invalid bearer token must be rejected',
   );
-  console.log('  PASS: ZeptoMail signature and fallback authentication verified');
+  const emptySecretAdapter = new ZeptoMailWebhookAdapter('');
+  assert(
+    emptySecretAdapter.authenticate({ headers: {}, query: {} } as any) === false,
+    'Missing webhook secret must fail closed even outside production',
+  );
+  console.log('  PASS: ZeptoMail signature, fail-closed missing secret, and fallback authentication verified');
 
   // 3. Ensure only zeptomail route is registered (brevo, resend, smtp return 404)
   console.log('Case 3: Testing ProviderWebhookRouter rejects legacy providers...');

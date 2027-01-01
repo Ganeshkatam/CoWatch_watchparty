@@ -227,17 +227,21 @@ export function createIceServersRouter(options?: IceServersRouterOptions): Route
             return;
           }
 
-          // Guest revocation check
-          if (isGuestAuth) {
+          // Require room ownership or an active, non-revoked room admission for ALL callers (Bearer & guest)
+          const roomOwnerId = roomRow?.owner_id || (memoryRoom as any)?.owner_id || null;
+          const isCallerOwner = Boolean(roomOwnerId && String(roomOwnerId) === String(derivedUserId));
+          if (!isCallerOwner) {
             const admRes = await postgres.query(
               `SELECT revoked_at FROM room_admissions WHERE "roomId" = (SELECT "roomId" FROM rooms WHERE "roomId"::text = $1 OR joining_id = $1 LIMIT 1) AND user_id = $2::uuid ORDER BY admitted_at DESC LIMIT 1`,
               [roomUuid || cleanRoomId, derivedUserId]
             );
             if (admRes.rows.length === 0 || admRes.rows[0].revoked_at) {
-              res.status(401).json({
+              res.status(isGuestAuth ? 401 : 403).json({
                 error: {
-                  code: "ADMISSION_REVOKED",
-                  message: "Your room admission has been revoked.",
+                  code: isGuestAuth ? "ADMISSION_REVOKED" : "ROOM_ACCESS_DENIED",
+                  message: isGuestAuth
+                    ? "Your room admission has been revoked."
+                    : "You must be admitted to this room to request relay credentials.",
                 },
               });
               return;

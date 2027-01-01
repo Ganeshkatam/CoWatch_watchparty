@@ -304,9 +304,8 @@ export async function getUser(uid: string) {
 }
 
 export async function getUserEmail(uid: string) {
-  if (!supabaseUrl || !supabaseSecretKey) return null;
   const user = await getUser(uid);
-  return user?.email;
+  return user?.email ?? null;
 }
 
 export async function deleteUser(uid: string) {

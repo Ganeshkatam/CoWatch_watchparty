@@ -8,8 +8,13 @@ import {
 import { notificationService } from "../notifications/notificationService.ts";
 import config from "../config.ts";
 
-export interface DatabasePool {
+export interface DatabaseClient {
   query<T = unknown>(text: string, params?: unknown[]): Promise<{ rows: T[]; rowCount: number }>;
+  release?(): void;
+}
+
+export interface DatabasePool extends DatabaseClient {
+  connect?(): Promise<DatabaseClient>;
 }
 
 export class AdmissionCoordinator {
@@ -33,9 +38,15 @@ export class AdmissionCoordinator {
       };
     }
 
+    const hasConnect = typeof this.db.connect === "function";
+    const client: DatabaseClient = hasConnect ? await this.db.connect!() : this.db;
+    const inTx = hasConnect;
+
     try {
+      if (inTx) {
+        await client.query("BEGIN");
+      }
       // Transactional row-level lock
-      const client = this.db;
       const res = await client.query(
         `SELECT "roomId", joining_id, status, "owner_id", "expiresAt", "creationTime", "isPermanent", 
                 passcode, "participants_locked", "max_participants", data, lifecycle_revision, schema_version
@@ -46,6 +57,7 @@ export class AdmissionCoordinator {
       );
 
       if (!res.rows || res.rows.length === 0) {
+        if (inTx) await client.query("COMMIT");
         return {
           allowed: false,
           status: "inactive",
@@ -68,6 +80,7 @@ export class AdmissionCoordinator {
             [roomId]
           );
         }
+        if (inTx) await client.query("COMMIT");
         return {
           allowed: false,
           status: "expired",
@@ -78,6 +91,7 @@ export class AdmissionCoordinator {
 
       // 2. Explicit terminal state check
       if (status === "ended") {
+        if (inTx) await client.query("COMMIT");
         return {
           allowed: false,
           status: "ended",
@@ -86,6 +100,7 @@ export class AdmissionCoordinator {
         };
       }
       if (status === "expired") {
+        if (inTx) await client.query("COMMIT");
         return {
           allowed: false,
           status: "expired",
@@ -96,6 +111,7 @@ export class AdmissionCoordinator {
 
       // 3. Scheduled state check
       if (status === "scheduled") {
+        if (inTx) await client.query("COMMIT");
         if (isActorOwner) {
           // Owner is admitted but room stays scheduled until explicit CMD:startSession
           return {
@@ -121,6 +137,7 @@ export class AdmissionCoordinator {
             `UPDATE rooms SET status = 'active', "lastUpdateTime" = NOW() WHERE ("roomId"::text = $1 OR joining_id = $1)`,
             [roomId]
           );
+          if (inTx) await client.query("COMMIT");
           return {
             allowed: true,
             status: "active",
@@ -128,6 +145,7 @@ export class AdmissionCoordinator {
             roomRow: { ...row, status: "active" },
           };
         } else {
+          if (inTx) await client.query("COMMIT");
           return {
             allowed: false,
             status: "inactive",
@@ -138,12 +156,16 @@ export class AdmissionCoordinator {
       }
 
       // 5. Active state
+      if (inTx) await client.query("COMMIT");
       return {
         allowed: true,
         status: "active",
         roomRow: row,
       };
     } catch (e: unknown) {
+      if (inTx) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
       console.error("Error evaluating room admission:", e);
       return {
         allowed: false,
@@ -151,6 +173,10 @@ export class AdmissionCoordinator {
         reason: "DB_UNAVAILABLE",
         error: e instanceof Error ? e.message : String(e),
       };
+    } finally {
+      if (inTx && typeof client.release === "function") {
+        client.release();
+      }
     }
   }
 
@@ -161,8 +187,15 @@ export class AdmissionCoordinator {
   ): Promise<{ extended: boolean; newExpiresAt: Date | null; error?: string }> {
     if (!this.db) return { extended: false, newExpiresAt: null, error: "DB_UNAVAILABLE" };
 
+    const hasConnect = typeof this.db.connect === "function";
+    const client: DatabaseClient = hasConnect ? await this.db.connect!() : this.db;
+    const inTx = hasConnect;
+
     try {
-      const res = await this.db.query<{
+      if (inTx) {
+        await client.query("BEGIN");
+      }
+      const res = await client.query<{
         roomId: string;
         joining_id?: string;
         status: string;
@@ -178,15 +211,18 @@ export class AdmissionCoordinator {
       );
 
       if (!res.rows || res.rows.length === 0) {
+        if (inTx) await client.query("COMMIT");
         return { extended: false, newExpiresAt: null, error: "ROOM_NOT_FOUND" };
       }
 
       const row = res.rows[0];
       if (row.isPermanent) {
+        if (inTx) await client.query("COMMIT");
         return { extended: true, newExpiresAt: null };
       }
 
       if (row.status === "ended" || row.status === "expired") {
+        if (inTx) await client.query("COMMIT");
         return { extended: false, newExpiresAt: null, error: "TERMINAL_STATE_IMMUTABLE" };
       }
 
@@ -197,14 +233,22 @@ export class AdmissionCoordinator {
       const targetTime = Math.min(now + extensionMs, maxCeilingTime);
       const targetDate = new Date(targetTime);
 
-      await this.db.query(
+      await client.query(
         `UPDATE rooms SET "expiresAt" = $1, "lastActiveAt" = NOW() WHERE ("roomId"::text = $2 OR joining_id = $2)`,
         [targetDate, roomId]
       );
 
+      if (inTx) await client.query("COMMIT");
       return { extended: true, newExpiresAt: targetDate };
     } catch (e: unknown) {
+      if (inTx) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
       return { extended: false, newExpiresAt: null, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      if (inTx && typeof client.release === "function") {
+        client.release();
+      }
     }
   }
 }

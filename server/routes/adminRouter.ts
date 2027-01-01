@@ -211,10 +211,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         `),
         pool.query<{ pending: number; processing: number; sent: number; failed: number; suppressions: number }>(`
           SELECT
-            COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
-            COUNT(*) FILTER (WHERE status = 'processing')::int AS processing,
-            COUNT(*) FILTER (WHERE status = 'sent')::int AS sent,
-            COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
+            COUNT(*) FILTER (WHERE UPPER(status) IN ('PENDING', 'RETRY'))::int AS pending,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'PROCESSING')::int AS processing,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'SENT')::int AS sent,
+            COUNT(*) FILTER (WHERE UPPER(status) = 'FAILED')::int AS failed,
             (SELECT COUNT(*)::int FROM public.email_delivery_suppressions) AS suppressions
           FROM public.email_outbox
         `),
@@ -1400,13 +1400,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const pool = requireDb(res);
     if (!pool) return;
     const { page, limit, offset } = parsePagination(req.query);
-    const status = typeof req.query.status === "string" && ["pending", "processing", "sent", "failed"].includes(req.query.status)
-      ? req.query.status
+    const rawStatus = typeof req.query.status === "string" ? req.query.status.toUpperCase() : "";
+    const status = ["PENDING", "RETRY", "PROCESSING", "SENT", "FAILED"].includes(rawStatus)
+      ? rawStatus
       : null;
 
     try {
       const countRes = await pool.query<{ total: number }>(
-        `SELECT COUNT(*)::int AS total FROM public.email_outbox WHERE ($1::text IS NULL OR status = $1)`,
+        `SELECT COUNT(*)::int AS total FROM public.email_outbox WHERE ($1::text IS NULL OR UPPER(status) = $1)`,
         [status],
       );
       const total = Number(countRes.rows[0]?.total) || 0;
@@ -1415,7 +1416,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
                 attempt_count, last_error_code, provider, provider_message_id,
                 provider_delivery_status, sent_at, created_at, updated_at
          FROM public.email_outbox
-         WHERE ($1::text IS NULL OR status = $1)
+         WHERE ($1::text IS NULL OR UPPER(status) = $1)
          ORDER BY created_at DESC
          LIMIT $2 OFFSET $3`,
         [status, limit, offset],
@@ -1442,13 +1443,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     try {
       const updated = await pool.query(
         `UPDATE public.email_outbox
-         SET status = 'pending',
+         SET status = 'PENDING',
              available_at = clock_timestamp(),
              locked_at = NULL,
              locked_by = NULL,
              last_error_code = NULL,
              updated_at = clock_timestamp()
-         WHERE id = $1::uuid AND status = 'failed'
+         WHERE id = $1::uuid AND UPPER(status) = 'FAILED'
          RETURNING id, template_key, status, attempt_count`,
         [id],
       );

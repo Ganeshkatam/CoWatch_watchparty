@@ -489,4 +489,41 @@ test("iceServersRouter Test Suite", async (t) => {
     assert.equal(res.body?.error?.code, "SERVICE_UNAVAILABLE");
     assert.equal(res.body?.iceServers, undefined);
   });
+
+  await t.test("17. Non-admitted non-owner Bearer user is rejected with 403 ROOM_ACCESS_DENIED", async () => {
+    const noAdmissionPostgres = {
+      query: async (sql: string) => {
+        if (sql.includes("room_bans")) return { rows: [] };
+        if (sql.includes("room_admissions")) return { rows: [] };
+        return {
+          rows: [
+            {
+              roomId: "11111111-1111-4111-8111-111111111111",
+              status: "active",
+              isPermanent: true,
+              expiresAt: null,
+              owner_id: "99999999-9999-4999-8999-999999999999",
+            },
+          ],
+        };
+      },
+    } as any;
+    const router = createIceServersRouter({
+      postgres: noAdmissionPostgres,
+      turnProvider: new CoturnHmacProvider({ sharedSecret: "super-secret-turn-key", turnHost: "turn.example.com" }),
+      validateUserTokenFn: mockValidateUserToken as any,
+    });
+    const req: MockRequest = {
+      method: "GET",
+      url: "/api/media/ice-servers",
+      headers: {
+        authorization: `Bearer ${validJwt}`,
+        "x-room-id": "11111111-1111-4111-8111-111111111111",
+      },
+    };
+    const res = await invokeHandler(router, req);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body?.error?.code, "ROOM_ACCESS_DENIED");
+    assert.equal(res.body?.iceServers, undefined);
+  });
 });

@@ -100,10 +100,10 @@ export async function loadRoomMessages(
 
     if (beforeCursor) {
       if (typeof beforeCursor === 'string') {
-        query += ` AND rm.created_at < $3`;
+        query += ` AND rm.created_at < $2`;
         params.push(beforeCursor);
       } else {
-        query += ` AND (rm.created_at, rm.id) < ($3, $4)`;
+        query += ` AND (rm.created_at, rm.id) < ($2, $3)`;
         params.push(beforeCursor.createdAt);
         params.push(beforeCursor.id);
       }

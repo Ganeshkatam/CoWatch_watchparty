@@ -31,6 +31,7 @@ import {
   type AuthEmailEvent,
   type AuthServiceRepo,
 } from "./service.ts";
+import { parseCookies } from "./router.ts";
 
 let passed = 0;
 let failed = 0;
@@ -545,5 +546,74 @@ await test("test_google_links_only_verified_email", async () => {
   assert.equal(linked.user.id, existing!.id);
 });
 
+await test("test_parse_cookies_handles_malformed_percent_encoding", () => {
+  const parsed = parseCookies("cw_sid=%; good=hello%20world; bad2=%E0%A4%A; empty=");
+  assert.equal(parsed.good, "hello world");
+  assert.equal(parsed.cw_sid, undefined);
+  assert.equal(parsed.bad2, undefined);
+  assert.equal(parsed.empty, "");
+});
+
+await test("test_admin_mfa_enrollment_bypass_blocked_when_already_enrolled", async () => {
+  const { repo, adminRoles } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  await svc.register({ email: "secadmin@gmail.com", password: "StrongAdmin!9482" });
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const user = await repo.findUserByEmail("secadmin@gmail.com");
+  assert.ok(user);
+  adminRoles.set(user.id, "super_admin");
+
+  const step1 = await svc.loginAdminStep1({ email: "secadmin@gmail.com", password: "StrongAdmin!9482" });
+  const enrolled = await svc.enrollTotp(user, "Real Device", step1.session);
+  const step = Math.floor(Date.now() / 30_000);
+  await svc.confirmTotpEnrollment({ user, session: step1.session, code: computeTotpCode(enrolled.secret, step) });
+
+  // Attacker with password only gets mfa_pending: true session
+  const attackerStep1 = await svc.loginAdminStep1({ email: "secadmin@gmail.com", password: "StrongAdmin!9482" });
+  assert.equal(attackerStep1.mfaPending, true);
+  assert.equal(attackerStep1.mfaEnrolled, true);
+
+  await assert.rejects(
+    () => svc.enrollTotp(user, "Attacker Device", attackerStep1.session),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "MFA_ALREADY_ENROLLED",
+  );
+  await assert.rejects(
+    () => svc.createPasskeyRegistrationOptions(user, attackerStep1.session),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "MFA_ALREADY_ENROLLED",
+  );
+  await assert.rejects(
+    () => svc.confirmTotpEnrollment({ user, session: attackerStep1.session, code: "123456" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "MFA_ALREADY_ENROLLED",
+  );
+  assert.equal(await svc.hasVerifiedAuthenticator(user.id), true);
+});
+
+await test("test_customer_login_enforces_mfa_pending_when_enrolled", async () => {
+  const { repo } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  await svc.register({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  await svc.verifyEmail(extractToken(emails[0].actionUrl));
+  const user = await repo.findUserByEmail("mfaplayer@gmail.com");
+  assert.ok(user);
+
+  const login1 = await svc.loginCustomer({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  assert.equal(login1.mfaPending, false);
+
+  const enrolled = await svc.enrollTotp(user, "Phone", login1.session);
+  const step = Math.floor(Date.now() / 30_000);
+  await svc.confirmTotpEnrollment({ user, session: login1.session, code: computeTotpCode(enrolled.secret, step) });
+
+  const login2 = await svc.loginCustomer({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  assert.equal(login2.mfaPending, true);
+  assert.equal(login2.mfaEnrolled, true);
+  assert.equal(await svc.validateSession(login2.sessionToken, "customer"), null);
+  assert.ok(await svc.validateSession(login2.sessionToken, "customer", { allowMfaPending: true }));
+});
+
 console.log(`\nCUSTOM AUTH PHASE 3 SUITE COMPLETE: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);
+process.exit(0);

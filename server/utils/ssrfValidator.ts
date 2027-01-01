@@ -393,7 +393,9 @@ export async function safeExternalGet(
 
       req.on("timeout", () => {
         timedOut = true;
-        req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
+        const timeoutErr = new Error(`Request timed out after ${timeoutMs}ms`);
+        req.destroy(timeoutErr);
+        reject(timeoutErr);
       });
 
       req.on("error", (err) => {

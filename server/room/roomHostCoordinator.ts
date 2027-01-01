@@ -170,12 +170,10 @@ export class RoomHostCoordinator {
 
     const roomDetails = this.deps.getRoomStateBroadcastDetails();
     const roomStatePayload = {
-      owner: this.deps.getOwnerId(),
       currentHostId: hostId,
       currentHostClientId: this.currentHostClientId,
       hostName: this.getHostDisplayName(),
       hostMode: mode,
-      isHost: false, // Per-socket value evaluated in getRoomState()
       isChatDisabled: roomDetails.isChatDisabled,
       roomTitle: roomDetails.roomTitle,
       roomDescription: roomDetails.roomDescription,

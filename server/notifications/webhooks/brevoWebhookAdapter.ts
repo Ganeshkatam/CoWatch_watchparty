@@ -161,7 +161,8 @@ export class ZeptoMailWebhookAdapter implements ProviderWebhookAdapter {
   authenticate(req: Request): boolean {
     const secrets = this.configuredSecrets;
     if (secrets.length === 0) {
-      return process.env.NODE_ENV !== 'production';
+      // Fail closed whenever no webhook secret is configured (prevents forged bounces/suppressions).
+      return false;
     }
 
     const producerSigHeader = req.headers['producer-signature'];

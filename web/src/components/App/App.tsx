@@ -4541,7 +4541,9 @@ export class App extends React.Component<AppProps, AppState> {
                       onStopScreenShare={this.stopPublishingLocalStream}
 
                       isLocked={Boolean(this.state.roomLock)}
-                      onToggleLock={this.toggleLock}
+                      canInvite={Boolean(this.state.isHost || this.isRoomOwner())}
+                      canManageRoom={Boolean(this.state.isHost || this.isRoomOwner())}
+                      onToggleLock={Boolean(this.state.isHost || this.isRoomOwner()) ? this.toggleLock : undefined}
                       isFullScreen={this.state.fullScreen}
                       onToggleFullScreen={() =>
                         this.localFullScreen(!this.state.fullScreen)
