@@ -24,6 +24,7 @@ export const NotificationsPage: React.FC = () => {
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [bTitle, setBTitle] = useState("");
   const [bBody, setBBody] = useState("");
+  const [bSendEmail, setBSendEmail] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AnnouncementRow | null>(null);
   const [bReason, setBReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,12 +99,15 @@ export const NotificationsPage: React.FC = () => {
     setError(null);
     setNotice(null);
     try {
-      const res = await adminFetch<{ recipients: number }>("/api/admin/notifications/broadcast", {
+      const res = await adminFetch<{ recipients: number; emailsQueued?: number }>("/api/admin/notifications/broadcast", {
         method: "POST",
-        body: { title: bTitle, body: bBody, reason: bReason },
+        body: { title: bTitle, body: bBody, reason: bReason, sendEmail: bSendEmail },
       });
-      setNotice(`In-app notification sent to ${res.recipients} verified user(s).`);
+      setNotice(
+        `Sent to ${res.recipients} verified user(s)${bSendEmail ? ` (${res.emailsQueued ?? 0} email(s) queued for opted-in users)` : ""}.`,
+      );
       setShowBroadcast(false);
+      setBSendEmail(false);
       setBTitle("");
       setBBody("");
       setBReason("");
@@ -237,6 +241,10 @@ export const NotificationsPage: React.FC = () => {
             <label>Audit Reason</label>
             <input className="input" value={bReason} onChange={(e) => setBReason(e.target.value)} />
           </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12 }}>
+            <input type="checkbox" checked={bSendEmail} onChange={(e) => setBSendEmail(e.target.checked)} />
+            Also queue email for users opted into system announcement emails
+          </label>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setShowBroadcast(false)}>Cancel</button>
             <button

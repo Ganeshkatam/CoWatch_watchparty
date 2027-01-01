@@ -45,6 +45,8 @@ import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
 import { coreRedis, edgeRedis, metricsRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
+import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
+import { createHash } from "node:crypto";
 import {
   ADMIN_ROLES,
   ROLE_PERMISSIONS,
@@ -1352,7 +1354,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.post("/api/admin/notifications/broadcast", requirePerm("announcements:write"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
-    const { title, body, userIds, actionUrl, reason } = req.body || {};
+    const { title, body, userIds, actionUrl, reason, sendEmail } = req.body || {};
     if (typeof title !== "string" || title.trim().length < 2 || title.trim().length > 160) {
       res.status(400).json({ error: "Title must be 2-160 characters" });
       return;
@@ -1396,7 +1398,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            SELECT u.id, 'SYSTEM_ANNOUNCEMENT', $1, $2, $3::jsonb, $4
            FROM ${getAuthSql().table} u
            WHERE u.id = ANY($5::uuid[])
-           ON CONFLICT (user_id, event_id, type) DO NOTHING`,
+           ON CONFLICT (user_id, event_id, type) DO NOTHING
+           RETURNING id, user_id, type, title, body, metadata, event_id, read_at, created_at`,
           [title.trim(), body.trim(), metadata, eventId, targetIds],
         )
         : await pool.query(
@@ -1404,22 +1407,75 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
            SELECT u.id, 'SYSTEM_ANNOUNCEMENT', $1, $2, $3::jsonb, $4
            FROM ${getAuthSql().table} u
            WHERE u.${getAuthSql().verifiedCol} IS NOT NULL
-           ON CONFLICT (user_id, event_id, type) DO NOTHING`,
+           ON CONFLICT (user_id, event_id, type) DO NOTHING
+           RETURNING id, user_id, type, title, body, metadata, event_id, read_at, created_at`,
           [title.trim(), body.trim(), metadata, eventId],
         );
 
-      const deliveredCount = insertRes.rowCount ?? 0;
+      const deliveredRows = insertRes.rows || [];
+      const deliveredCount = insertRes.rowCount ?? deliveredRows.length;
+
+      // Push real-time in-app notification over Socket.IO /notifications namespace
+      if (io && deliveredRows.length > 0) {
+        for (const row of deliveredRows) {
+          emitNotificationCreated(io, row.user_id, row);
+        }
+      }
+
+      // Optional email outbox fan-out respecting opt-in preferences
+      let emailsQueued = 0;
+      if (sendEmail === true && deliveredRows.length > 0) {
+        const emailPayload = JSON.stringify({
+          subject: title.trim(),
+          body: body.trim(),
+          ...(safeActionUrl ? { ctaUrl: safeActionUrl, ctaLabel: "Learn more" } : {}),
+        });
+        const recipientIds = deliveredRows.map((r: any) => r.user_id);
+        const notifIdMap = deliveredRows.map((r: any) => r.id);
+        const emailHashSeed = createHash("sha256").update(eventId).digest("hex").slice(0, 16);
+        const outboxRes = await pool.query(
+          `INSERT INTO public.email_outbox (
+             notification_id, user_id, template_key, delivery_profile,
+             recipient_email, payload, provider_idempotency_key, status
+           )
+           SELECT
+             x.notif_id,
+             u.id,
+             'SYSTEM_ANNOUNCEMENT',
+             'transactional_system',
+             u.email,
+             $1::jsonb,
+             'admin-broadcast:' || $2 || ':' || u.id::text,
+             'PENDING'
+           FROM unnest($3::uuid[], $4::uuid[]) AS x(uid, notif_id)
+           INNER JOIN ${getAuthSql().table} u ON u.id = x.uid
+           LEFT JOIN public.notification_preferences np ON np.user_id = u.id
+           WHERE u.email IS NOT NULL
+             AND COALESCE(np.email_enabled, true) = true
+             AND COALESCE(np.system_announcements, true) = true
+           ON CONFLICT (provider_idempotency_key) DO NOTHING`,
+          [emailPayload, emailHashSeed, recipientIds, notifIdMap],
+        );
+        emailsQueued = outboxRes.rowCount ?? 0;
+      }
+
       await recordAdminAuditLog(pool, {
         actor: req.admin!,
         action: "notification.broadcast",
         targetType: "notification",
         targetId: eventId,
-        afterState: { title: title.trim(), targeted: Boolean(targetIds), recipients: deliveredCount },
+        afterState: {
+          title: title.trim(),
+          targeted: Boolean(targetIds),
+          recipients: deliveredCount,
+          sendEmail: sendEmail === true,
+          emailsQueued,
+        },
         reason: cleanReason,
         req,
       });
 
-      res.status(201).json({ success: true, eventId, recipients: deliveredCount });
+      res.status(201).json({ success: true, eventId, recipients: deliveredCount, emailsQueued });
     } catch (err) {
       console.error("[Admin] Notification broadcast error:", err);
       res.status(500).json({ error: "Failed to broadcast notification" });
