@@ -1,9 +1,13 @@
 import express, { type Request, type Response, Router } from "express";
 import config from "../config.ts";
 import { searchYoutube as defaultSearchYoutube, youtubePlaylist as defaultYoutubePlaylist } from "../utils/youtube.ts";
-import { redisCount as defaultRedisCount } from "../utils/redis.ts";
+import { getOrFetch, redisCount as defaultRedisCount } from "../utils/redis.ts";
 import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
-import { checkRateLimit as defaultCheckRateLimit, recordAttempt as defaultRecordAttempt } from "../utils/rateLimit.ts";
+import {
+  checkRateLimit as defaultCheckRateLimit,
+  consumeRateLimitAtomic as defaultConsumeRateLimitAtomic,
+  recordAttempt as defaultRecordAttempt,
+} from "../utils/rateLimit.ts";
 import { postgres as defaultPostgres, upsertObject as defaultUpsertObject } from "../utils/postgres.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
@@ -49,13 +53,17 @@ export function createMediaMetadataRouter(options?: MediaMetadataRouterOptions):
       res.status(401).json({ error: "Invalid authentication token" });
       return null;
     }
-    const rl = await checkRateLimit(`youtube:${decoded.uid}`, 30, 60);
+    const rl = options?.checkRateLimitFn
+      ? await checkRateLimit(`youtube:${decoded.uid}`, 30, 60)
+      : await defaultConsumeRateLimitAtomic(`youtube:${decoded.uid}`, 30, 60);
     if (!rl.allowed) {
       res.setHeader("Retry-After", String(rl.retryAfterSeconds));
       res.status(429).json({ error: "Too many YouTube requests. Please slow down." });
       return null;
     }
-    await recordAttempt(`youtube:${decoded.uid}`, 60);
+    if (options?.recordAttemptFn || options?.checkRateLimitFn) {
+      await recordAttempt(`youtube:${decoded.uid}`, 60);
+    }
     return { uid: decoded.uid };
   }
 
@@ -73,8 +81,14 @@ export function createMediaMetadataRouter(options?: MediaMetadataRouterOptions):
     }
     try {
       redisCount("youtubeSearch");
+      const cleanQuery = req.query.q.trim();
       const pageToken = typeof req.query.pageToken === "string" ? req.query.pageToken : undefined;
-      const result = await searchYoutube(req.query.q, pageToken);
+      const cacheKey = `yt:search:${cleanQuery.toLowerCase()}:${pageToken || "first"}`;
+      const result = await getOrFetch(
+        cacheKey,
+        () => searchYoutube(cleanQuery, pageToken),
+        { l1TtlMs: 60_000, l2TtlSec: 1800, feature: "youtube" },
+      );
       if (req.query.paginated === "1" || req.query.pageToken) {
         res.json({
           items: result.items,
@@ -93,7 +107,12 @@ export function createMediaMetadataRouter(options?: MediaMetadataRouterOptions):
     if (!caller) return;
 
     try {
-      const items = await youtubePlaylist(req.params.playlistId);
+      const playlistKey = `yt:playlist:${req.params.playlistId}`;
+      const items = await getOrFetch(
+        playlistKey,
+        () => youtubePlaylist(req.params.playlistId),
+        { l1TtlMs: 60_000, l2TtlSec: 1800, feature: "youtube" },
+      );
       res.json(items);
     } catch {
       res.status(500).json({ error: "youtube error" });

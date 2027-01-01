@@ -8,7 +8,7 @@ import https from "node:https";
 import http from "node:http";
 import { Server } from "socket.io";
 import { Room } from "./room.ts";
-import { metricsRedis, edgeRedis } from "./utils/redis.ts";
+import { coreRedis, metricsRedis, edgeRedis, metricsBuffer } from "./utils/redis.ts";
 import {
   supabaseAdmin,
   validateToken,
@@ -139,16 +139,25 @@ export async function handleFatalError(
     // 3. Concurrently drain PostgreSQL pool and Redis connections with bounded timeout
     const drainTimeout = new Promise<void>((resolve) => setTimeout(resolve, 2500));
     const drainActions = Promise.allSettled([
+      metricsBuffer
+        .flush()
+        .catch((err: unknown) => console.error("[LIFECYCLE] Error flushing metrics buffer:", err)),
       postgres && typeof postgres.end === "function"
         ? postgres.end().catch((err: unknown) => console.error("[LIFECYCLE] Error closing PostgreSQL pool:", err))
         : Promise.resolve(),
-      edgeRedis?.client
-        ? Promise.resolve(edgeRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting edge Redis:", err))
-        : Promise.resolve(),
-      metricsRedis?.client
-        ? Promise.resolve(metricsRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting metrics Redis:", err))
-        : Promise.resolve(),
-    ]);
+    ]).then(() =>
+      Promise.allSettled([
+        coreRedis?.client
+          ? Promise.resolve(coreRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting core Redis:", err))
+          : Promise.resolve(),
+        edgeRedis?.client
+          ? Promise.resolve(edgeRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting edge Redis:", err))
+          : Promise.resolve(),
+        metricsRedis?.client
+          ? Promise.resolve(metricsRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting metrics Redis:", err))
+          : Promise.resolve(),
+      ]),
+    );
     await Promise.race([drainActions, drainTimeout]);
 
     console.log(`[LIFECYCLE] Clean shutdown complete for ${type}`);

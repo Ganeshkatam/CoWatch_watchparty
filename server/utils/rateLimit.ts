@@ -120,6 +120,43 @@ export async function recordAttempt(
   inMemoryStore.set(key, timestamps);
 }
 
+/**
+ * Single round-trip atomic rate limit check + increment via Redis Core Lua script.
+ * Falls back cleanly to sliding-window memory store when Core Redis is unavailable.
+ */
+export async function consumeRateLimitAtomic(
+  key: string,
+  maxAttempts: number,
+  windowSeconds: number,
+): Promise<RateLimitResult> {
+  if (redisCore.isAvailable()) {
+    try {
+      const redisKey = `ratelimit:${key}`;
+      const count = await atomicIncrWithTtl(redisKey, windowSeconds, "ratelimit");
+      if (count > maxAttempts) {
+        const ttl = await getRateLimitTtl(redisKey);
+        return {
+          allowed: false,
+          retryAfterSeconds: ttl > 0 ? ttl : windowSeconds,
+          remainingAttempts: 0,
+        };
+      }
+      return {
+        allowed: true,
+        retryAfterSeconds: 0,
+        remainingAttempts: Math.max(0, maxAttempts - count),
+      };
+    } catch (err) {
+      console.warn("Redis atomic rate limit error, falling back to memory:", err);
+    }
+  }
+  const result = await checkRateLimit(key, maxAttempts, windowSeconds);
+  if (result.allowed) {
+    await recordAttempt(key, windowSeconds);
+  }
+  return result;
+}
+
 export async function resetRateLimit(key: string): Promise<void> {
   if (redisCore.isAvailable()) {
     try {

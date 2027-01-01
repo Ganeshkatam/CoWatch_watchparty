@@ -151,6 +151,9 @@ export class ManagedRedisClient {
       }
       return undefined;
     }
+    if (this.tier !== "core" && this.client.status !== "ready") {
+      return undefined;
+    }
     const start = Date.now();
     try {
       const res = await action(this.client);

@@ -44,7 +44,7 @@ import type { Room } from "../room.ts";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
-import { coreRedis, edgeRedis, metricsRedis, RedisMetrics } from "../utils/redis.ts";
+import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
 import {
@@ -152,7 +152,19 @@ function mapApiMutationToTopics(method: string, path: string): AdminRealtimeTopi
 }
 
 export function emitAdminTopics(topics: readonly AdminRealtimeTopic[], reason?: string): void {
-  if (!adminRealtimeIo || topics.length === 0) return;
+  if (topics.length === 0) return;
+  if (reason !== "pulse") {
+    if (topics.includes("overview")) {
+      void invalidateCacheKey("admin:overview:v1").catch(() => {});
+    }
+    if (topics.includes("subscriptions")) {
+      void invalidateCacheKey("admin:plans:v1").catch(() => {});
+    }
+    if (topics.includes("system")) {
+      void invalidateCacheKey("admin:system:health:v1").catch(() => {});
+    }
+  }
+  if (!adminRealtimeIo) return;
   try {
     const nsp = adminRealtimeIo.of("/admin");
     if (nsp.sockets.size === 0) return;
@@ -505,6 +517,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get("/api/admin/overview", requirePerm("overview:read"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    const cachedOverview = l1Cache.get<Record<string, unknown>>("admin:overview:v1");
+    if (cachedOverview) {
+      res.json(cachedOverview);
+      return;
+    }
 
     try {
       const [
@@ -609,7 +626,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       };
       const roomsRow = roomsRes.rows[0] ?? { total: 0, active: 0, inactive: 0, permanent: 0, expired: 0, ended: 0, active_capacity: 0 };
 
-      res.json({
+      const overviewPayload = {
         generatedAt: new Date().toISOString(),
         users: usersRes.rows[0] ?? { total: 0, verified: 0, unverified: 0, disabled_rooms: 0 },
         rooms: {
@@ -661,7 +678,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           turnMode: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         },
         recentAudit: recentAuditRes.rows,
-      });
+      };
+      l1Cache.set("admin:overview:v1", overviewPayload, 5_000);
+      if (edgeRedis.isReady()) {
+        void edgeRedis.execute("admin_overview", "set", (c) =>
+          c.set("edge:cache:admin:overview:v1", JSON.stringify(overviewPayload), "EX", 20),
+        ).catch(() => {});
+      }
+      res.json(overviewPayload);
     } catch (err) {
       console.error("[Admin] Overview query error:", err);
       res.status(500).json({ error: "Failed to load overview metrics" });
@@ -676,6 +700,12 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     if (!pool) return;
     const rawDays = Number(req.query.days);
     const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(7, Math.floor(rawDays))) : 30;
+    const analyticsCacheKey = `admin:analytics:v1:${days}`;
+    const cachedAnalytics = l1Cache.get<Record<string, unknown>>(analyticsCacheKey);
+    if (cachedAnalytics) {
+      res.json(cachedAnalytics);
+      return;
+    }
 
     try {
       const [
@@ -863,7 +893,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const ratingCurrNum = pw?.rating_curr ? Number(pw.rating_curr) : null;
       const ratingPrevNum = pw?.rating_prev ? Number(pw.rating_prev) : null;
 
-      res.json({
+      const overviewPayload = {
         generatedAt: new Date().toISOString(),
         windowDays: days,
         summary: {
@@ -942,7 +972,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           actionedCount: feedbackSummaryRes.rows[0]?.actioned_count ?? 0,
         },
         emailDeliveryRate,
-      });
+      };
+      l1Cache.set(analyticsCacheKey, overviewPayload, 15_000);
+      if (edgeRedis.isReady()) {
+        void edgeRedis.execute("admin_analytics", "set", (c) =>
+          c.set(`edge:cache:${analyticsCacheKey}`, JSON.stringify(overviewPayload), "EX", 60),
+        ).catch(() => {});
+      }
+      res.json(overviewPayload);
     } catch (err) {
       console.error("[Admin] Analytics query error:", err);
       res.status(500).json({ error: "Failed to load analytics data" });
@@ -2183,13 +2220,20 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     if (!pool) return;
 
     try {
-      const plansRes = await pool.query(`
-        SELECT sp.*,
-               (SELECT COUNT(*)::int FROM public.account_room_limits arl WHERE arl.plan_id = sp.id) AS account_count
-        FROM public.subscription_plans sp
-        ORDER BY sp.is_default DESC, sp.max_total_rooms ASC
-      `);
-      res.json({ plans: plansRes.rows });
+      const plans = await getOrFetch(
+        "admin:plans:v1",
+        async () => {
+          const plansRes = await pool.query(`
+            SELECT sp.*,
+                   (SELECT COUNT(*)::int FROM public.account_room_limits arl WHERE arl.plan_id = sp.id) AS account_count
+            FROM public.subscription_plans sp
+            ORDER BY sp.is_default DESC, sp.max_total_rooms ASC
+          `);
+          return plansRes.rows;
+        },
+        { l1TtlMs: 30_000, l2TtlSec: 300, feature: "admin_plans" },
+      );
+      res.json({ plans });
     } catch (err) {
       console.error("[Admin] Plans list error:", err);
       res.status(500).json({ error: "Failed to load subscription plans" });
@@ -3222,6 +3266,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // 9. SYSTEM OPERATIONS & HEALTH
   // ============================================================================
   router.get("/api/admin/system/health", requirePerm("system:read"), async (_req: AuthedRequest, res: Response) => {
+    const cachedHealth = l1Cache.get<Record<string, unknown>>("admin:system:health:v1");
+    if (cachedHealth) {
+      res.json(cachedHealth);
+      return;
+    }
     const uniqueRooms = Array.from(new Set(rooms.values()));
     let liveParticipants = 0;
     let screenShares = 0;
@@ -3359,6 +3408,12 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       checks.emailService = { status: "unconfigured" };
     }
 
+    l1Cache.set("admin:system:health:v1", checks, 4_000);
+    if (edgeRedis.isReady()) {
+      void edgeRedis.execute("admin_health", "set", (c) =>
+        c.set("edge:cache:admin:system:health:v1", JSON.stringify(checks), "EX", 10),
+      ).catch(() => {});
+    }
     res.json(checks);
   });
 

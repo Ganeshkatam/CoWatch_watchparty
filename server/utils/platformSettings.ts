@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { getOrFetch, invalidateCacheKey, l1Cache, redisEdge } from "./redis.ts";
 
 export interface PlatformSettings {
   platform_name: string;
@@ -45,14 +46,21 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
 };
 
 let cached: { value: PlatformSettings; expiresAt: number } | null = null;
+const SETTINGS_CACHE_KEY = "platform_settings:v1";
 const CACHE_TTL_MS = 15_000;
+const EDGE_TTL_SEC = 300;
 
 export function invalidatePlatformSettingsCache(): void {
   cached = null;
+  void invalidateCacheKey(SETTINGS_CACHE_KEY).catch(() => {});
 }
 
 export function setPlatformSettingsCache(next: PlatformSettings): void {
   cached = { value: next, expiresAt: Date.now() + CACHE_TTL_MS };
+  l1Cache.set(SETTINGS_CACHE_KEY, next, CACHE_TTL_MS);
+  if (redisEdge.isAvailable()) {
+    void redisEdge.set(SETTINGS_CACHE_KEY, next, EDGE_TTL_SEC).catch(() => {});
+  }
 }
 
 /** Synchronous reader for hot paths (e.g., Socket.IO handlers). Returns cached settings or defaults. */
@@ -105,27 +113,33 @@ export async function getPlatformSettings(pool: Pick<Pool, "query"> | null | und
     return DEFAULT_PLATFORM_SETTINGS;
   }
   try {
-    const res = await pool.query<PlatformSettings>(
-      `SELECT platform_name, platform_tagline, support_email, default_language, timezone,
-              maintenance_mode, allow_new_registrations, allow_room_creation, allow_public_rooms,
-              max_upload_size_mb, allow_youtube, allow_direct_links, allow_file_uploads,
-              enable_room_chat, enable_reactions,
-              require_reason_for_sensitive_actions, max_admin_concurrent_sessions, admin_ip_allowlist,
-              updated_at::text
-       FROM public.platform_settings
-       WHERE id = 1
-       LIMIT 1`,
+    const normalized = await getOrFetch<PlatformSettings>(
+      SETTINGS_CACHE_KEY,
+      async () => {
+        const res = await pool.query<PlatformSettings>(
+          `SELECT platform_name, platform_tagline, support_email, default_language, timezone,
+                  maintenance_mode, allow_new_registrations, allow_room_creation, allow_public_rooms,
+                  max_upload_size_mb, allow_youtube, allow_direct_links, allow_file_uploads,
+                  enable_room_chat, enable_reactions,
+                  require_reason_for_sensitive_actions, max_admin_concurrent_sessions, admin_ip_allowlist,
+                  updated_at::text
+           FROM public.platform_settings
+           WHERE id = 1
+           LIMIT 1`,
+        );
+        const row = res.rows[0];
+        if (!row) {
+          return DEFAULT_PLATFORM_SETTINGS;
+        }
+        return {
+          ...DEFAULT_PLATFORM_SETTINGS,
+          ...row,
+          admin_ip_allowlist: Array.isArray(row.admin_ip_allowlist) ? row.admin_ip_allowlist : [],
+        };
+      },
+      { l1TtlMs: CACHE_TTL_MS, l2TtlSec: EDGE_TTL_SEC, feature: "settings" },
     );
-    const row = res.rows[0];
-    if (!row) {
-      return DEFAULT_PLATFORM_SETTINGS;
-    }
-    const normalized: PlatformSettings = {
-      ...DEFAULT_PLATFORM_SETTINGS,
-      ...row,
-      admin_ip_allowlist: Array.isArray(row.admin_ip_allowlist) ? row.admin_ip_allowlist : [],
-    };
-    setPlatformSettingsCache(normalized);
+    cached = { value: normalized, expiresAt: Date.now() + CACHE_TTL_MS };
     return normalized;
   } catch {
     return DEFAULT_PLATFORM_SETTINGS;

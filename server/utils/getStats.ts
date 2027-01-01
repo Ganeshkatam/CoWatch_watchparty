@@ -1,11 +1,19 @@
 
 import { postgres } from "./postgres.ts";
 import os from "node:os";
-import { getRedisCountDay, getRedisCountDayDistinct, edgeRedis, metricsRedis, redisEdge, RedisMetrics } from "./redis.ts";
+import { getOrFetch, getRedisCountDay, getRedisCountDayDistinct, edgeRedis, metricsRedis, redisEdge, RedisMetrics } from "./redis.ts";
 import config from "../config.ts";
 import { apps } from "../ecosystem.config.js";
 
 export async function getStats() {
+  return getOrFetch(
+    "stats:snapshot:v1",
+    () => computeStats(),
+    { l1TtlMs: 10_000, l2TtlSec: 30, feature: "stats" },
+  );
+}
+
+async function computeStats() {
   const now = Date.now();
 
   let currentUsers = 0;
