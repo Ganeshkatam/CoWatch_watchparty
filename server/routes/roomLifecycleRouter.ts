@@ -5,6 +5,8 @@ import type { Room } from "../room.ts";
 import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
+import { getPlatformSettings } from "../utils/platformSettings.ts";
+import { emitAdminTopics } from "./adminRouter.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
   return extractCustomerToken(req);
@@ -172,6 +174,15 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
         res.status(503).json({ error: { code: "FORBIDDEN", message: "Database unavailable" } });
         return;
       }
+      const platformSettings = await getPlatformSettings(postgres);
+      if (platformSettings.maintenance_mode) {
+        res.status(503).json({ error: { code: "MAINTENANCE_MODE", message: "CoWatch is currently undergoing maintenance." } });
+        return;
+      }
+      if (!platformSettings.allow_room_creation) {
+        res.status(403).json({ error: { code: "ROOM_CREATION_PAUSED", message: "Room creation is temporarily paused." } });
+        return;
+      }
 
       let memoryRoom = rooms.get(roomId);
       if (memoryRoom?.isEvicting) {
@@ -247,6 +258,8 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
         }
       }
 
+      emitAdminTopics(["rooms", "overview", "analytics", "system"], "room.started");
+
       res.json({
         success: true,
         status: 'active',
@@ -292,6 +305,15 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
 
       if (!postgres) {
         res.status(503).json({ error: { code: "FORBIDDEN", message: "Database unavailable" } });
+        return;
+      }
+      const platformSettings = await getPlatformSettings(postgres);
+      if (platformSettings.maintenance_mode) {
+        res.status(503).json({ error: { code: "MAINTENANCE_MODE", message: "CoWatch is currently undergoing maintenance." } });
+        return;
+      }
+      if (!platformSettings.allow_room_creation) {
+        res.status(403).json({ error: { code: "ROOM_CREATION_PAUSED", message: "Room creation is temporarily paused." } });
         return;
       }
 
@@ -468,6 +490,7 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
             rooms.delete(key);
           }
         }
+        emitAdminTopics(["rooms", "overview", "analytics", "system"], "room.ended");
         unregisterRoomNamespace(roomId);
         if (memoryRoom.roomId && memoryRoom.roomId !== roomId) {
           unregisterRoomNamespace(memoryRoom.roomId);

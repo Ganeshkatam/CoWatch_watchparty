@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, Pagination, Tabs } from "../components/ui/index";
@@ -304,6 +305,10 @@ export const SubscriptionsPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["subscriptions", "users"], () => {
+    void load();
+  });
 
   const openCreatePlan = () => {
     setEditingPlan(null);

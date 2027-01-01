@@ -13,6 +13,7 @@ import {
   Server,
 } from "lucide-react";
 import { adminFetch, formatBytes, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, Tabs } from "../components/ui/index";
@@ -213,6 +214,10 @@ export const SystemPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["system", "rooms", "audit", "access"], () => {
+    void load(false);
+  });
 
   const services = useMemo(() => {
     if (!data) return [];

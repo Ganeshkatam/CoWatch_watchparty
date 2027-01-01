@@ -47,13 +47,22 @@ import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
 import { coreRedis, edgeRedis, metricsRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
+import {
+  ALLOWED_LANGUAGES,
+  DEFAULT_PLATFORM_SETTINGS,
+  IP_OR_CIDR_RE,
+  getPlatformSettings,
+  setPlatformSettingsCache,
+} from "../utils/platformSettings.ts";
 import { createHash, randomBytes } from "node:crypto";
 import {
   ADMIN_ROLES,
   ROLE_PERMISSIONS,
   createAdminPermissionMiddleware,
+  isAllowedAdminOrigin,
   isValidAdminRole,
   recordAdminAuditLog,
+  resolveAdminSession,
   type AdminAuthDeps,
   type AdminPermission,
   type AdminPrincipal,
@@ -64,6 +73,171 @@ const EMAIL_HASH_RE = /^[0-9a-f]{64}$/i;
 const SAFE_KEY_RE = /^[a-z0-9._-]+$/i;
 const MAX_PAGINATION_PAGE = 10000;
 const REPORT_STATUSES = ["pending", "investigating", "resolved", "dismissed"] as const;
+
+export type AdminRealtimeTopic =
+  | "overview"
+  | "users"
+  | "rooms"
+  | "moderation"
+  | "analytics"
+  | "subscriptions"
+  | "notifications"
+  | "emails"
+  | "system"
+  | "audit"
+  | "access"
+  | "settings";
+
+const TOPIC_PERMISSION: Readonly<Record<AdminRealtimeTopic, AdminPermission | null>> = {
+  overview: "overview:read",
+  users: "users:read",
+  rooms: "rooms:read",
+  moderation: "moderation:read",
+  analytics: "overview:read",
+  subscriptions: "subscriptions:read",
+  notifications: "announcements:read",
+  emails: "emails:read",
+  system: "system:read",
+  audit: "audit:read",
+  access: "access:manage",
+  settings: null,
+};
+
+let adminRealtimeIo: Server | null = null;
+let adminPulseTimer: NodeJS.Timeout | null = null;
+
+function mapApiMutationToTopics(method: string, path: string): AdminRealtimeTopic[] {
+  const m = method.toUpperCase();
+  if (m === "GET" || m === "HEAD" || m === "OPTIONS") return [];
+  if (path.startsWith("/api/auth/register") || path.startsWith("/api/auth/email/verify")) {
+    return ["users", "overview", "analytics", "subscriptions"];
+  }
+  if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/logout")) {
+    return ["users", "system", "analytics"];
+  }
+  if (path.startsWith("/api/admin/auth/")) {
+    return ["access", "audit", "system", "settings"];
+  }
+  if (path.startsWith("/api/reports/abuse") || path.startsWith("/api/feedback")) {
+    return ["moderation", "overview", "analytics"];
+  }
+  if (path.startsWith("/api/admin/users")) {
+    return ["users", "overview", "analytics", "subscriptions", "audit"];
+  }
+  if (path.startsWith("/api/admin/rooms")) {
+    return ["rooms", "overview", "analytics", "system", "audit"];
+  }
+  if (path.startsWith("/api/admin/moderation")) {
+    return ["moderation", "overview", "analytics", "audit"];
+  }
+  if (path.startsWith("/api/admin/subscriptions")) {
+    return ["subscriptions", "overview", "analytics", "settings", "audit"];
+  }
+  if (path.startsWith("/api/admin/announcements") || path.startsWith("/api/admin/notifications")) {
+    return ["notifications", "overview", "settings", "audit"];
+  }
+  if (path.startsWith("/api/admin/emails")) {
+    return ["emails", "overview", "analytics", "audit"];
+  }
+  if (path.startsWith("/api/admin/access")) {
+    return ["access", "audit", "settings", "system"];
+  }
+  if (path.startsWith("/api/admin/settings")) {
+    return ["settings", "access", "system"];
+  }
+  if (path.startsWith("/api/admin/feedback")) {
+    return ["moderation", "overview", "analytics", "audit"];
+  }
+  return [];
+}
+
+export function emitAdminTopics(topics: readonly AdminRealtimeTopic[], reason?: string): void {
+  if (!adminRealtimeIo || topics.length === 0) return;
+  try {
+    const nsp = adminRealtimeIo.of("/admin");
+    if (nsp.sockets.size === 0) return;
+    const at = new Date().toISOString();
+    for (const topic of new Set(topics)) {
+      const perm = TOPIC_PERMISSION[topic];
+      const payload = { topic, at, reason: reason ?? null };
+      if (perm) {
+        nsp.to(`perm:${perm}`).emit("admin:update", payload);
+      } else {
+        nsp.emit("admin:update", payload);
+      }
+    }
+  } catch (err) {
+    console.error("[AdminRealtime] Failed to emit update:", err);
+  }
+}
+
+export function disconnectAdminUser(userId: string, reason = "session_revoked"): void {
+  if (!adminRealtimeIo) return;
+  try {
+    const nsp = adminRealtimeIo.of("/admin");
+    nsp.to(`admin:user:${userId}`).emit("admin:session_revoked", { reason, at: new Date().toISOString() });
+    nsp.in(`admin:user:${userId}`).disconnectSockets(true);
+  } catch {
+    // ignore disconnect errors
+  }
+}
+
+export function registerAdminRealtimeNamespace(io: Server, deps: AdminAuthDeps = {}): void {
+  const nsp = io.of("/admin");
+
+  nsp.use(async (socket, next) => {
+    try {
+      const queryToken = (socket.handshake.query as Record<string, string>)?.token;
+      if (queryToken) {
+        return next(new Error("CREDENTIALS_IN_QUERY_REJECTED"));
+      }
+      const fakeReq = {
+        method: "GET",
+        headers: socket.handshake.headers || {},
+      } as Request;
+      if (!isAllowedAdminOrigin(fakeReq)) {
+        return next(new Error("ORIGIN_NOT_ALLOWED"));
+      }
+      const auth = await resolveAdminSession(fakeReq, deps);
+      if (!auth.authorized || !auth.principal) {
+        return next(new Error(auth.error || "UNAUTHORIZED"));
+      }
+      (socket.data as { adminPrincipal?: AdminPrincipal }).adminPrincipal = auth.principal;
+      next();
+    } catch {
+      next(new Error("AUTH_ERROR"));
+    }
+  });
+
+  nsp.on("connection", (socket) => {
+    const principal = (socket.data as { adminPrincipal?: AdminPrincipal }).adminPrincipal;
+    if (!principal) {
+      socket.disconnect(true);
+      return;
+    }
+    socket.join(`admin:user:${principal.userId}`);
+    for (const perm of principal.permissions) {
+      socket.join(`perm:${perm}`);
+    }
+    socket.emit("admin:ready", { at: new Date().toISOString(), role: principal.role });
+
+    socket.on("disconnect", () => {
+      // socket.io removes socket from rooms automatically
+    });
+  });
+
+  adminRealtimeIo = io;
+  if (adminPulseTimer) clearInterval(adminPulseTimer);
+  adminPulseTimer = setInterval(() => {
+    if (nsp.sockets.size > 0) {
+      emitAdminTopics(["system"], "pulse");
+    }
+  }, 5000);
+  if (typeof adminPulseTimer.unref === "function") {
+    adminPulseTimer.unref();
+  }
+  console.log("[admin] /admin Socket.IO realtime namespace registered");
+}
 
 interface HourlyApiBucket {
   hourKey: string;
@@ -126,13 +300,24 @@ function recordApiRequest(durationMs: number, statusCode: number): void {
 }
 
 export function apiMetricsMiddleware(req: Request, res: Response, next: NextFunction): void {
-  if (!req.path.startsWith("/api/")) {
+  const isApi = req.path.startsWith("/api/");
+  const isFeedbackAlias = req.path === "/reports/abuse" || req.path === "/feedback";
+  if (!isApi && !isFeedbackAlias) {
     next();
     return;
   }
   const startedAt = performance.now();
   res.on("finish", () => {
-    recordApiRequest(performance.now() - startedAt, res.statusCode);
+    if (isApi) {
+      recordApiRequest(performance.now() - startedAt, res.statusCode);
+    }
+    if (res.statusCode < 400) {
+      const normalizedPath = isFeedbackAlias ? `/api${req.path}` : req.path;
+      const topics = mapApiMutationToTopics(req.method, normalizedPath);
+      if (topics.length > 0) {
+        emitAdminTopics(topics, `${req.method} ${normalizedPath}`);
+      }
+    }
   });
   next();
 }
@@ -3293,6 +3478,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         for (const p of perms) allPerms.add(p);
       }
 
+      const platformCfg = await getPlatformSettings(pool);
       res.json({
         roles: ADMIN_ROLES,
         rolePermissions: ROLE_PERMISSIONS,
@@ -3308,6 +3494,11 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           activeSessions: totalActiveSessions,
           mfaEnabledCount,
           compliancePct: activeMembers.length > 0 ? Math.round((mfaEnabledCount / activeMembers.length) * 100) : 100,
+        },
+        policyConfig: {
+          require_reason_for_sensitive_actions: platformCfg.require_reason_for_sensitive_actions,
+          max_admin_concurrent_sessions: platformCfg.max_admin_concurrent_sessions,
+          admin_ip_allowlist: platformCfg.admin_ip_allowlist,
         },
         policies: [
           { id: "verified_email", label: "Verified Email Required", description: "Only accounts with verified email addresses can access admin tools.", enforced: true },
@@ -3355,6 +3546,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         afterState: { sessionId },
         req,
       });
+      disconnectAdminUser(revoked.rows[0].user_id, "session_revoked");
+      emitAdminTopics(["access", "audit", "system", "settings"]);
       res.json({ success: true });
     } catch (err) {
       console.error("[Admin] Revoke admin session error:", err);
@@ -3551,6 +3744,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         reason: typeof req.body?.reason === "string" ? req.body.reason : null,
         req,
       });
+      disconnectAdminUser(userId, "access_revoked");
+      emitAdminTopics(["access", "audit", "settings"]);
 
       res.json({ success: true });
     } catch (err) {
@@ -3562,9 +3757,122 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     }
   });
 
+  router.patch("/api/admin/access/policies", requirePerm("access:manage"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, [
+      "require_reason_for_sensitive_actions",
+      "max_admin_concurrent_sessions",
+      "admin_ip_allowlist",
+    ])) {
+      return;
+    }
+    const body = req.body || {};
+    const current = await getPlatformSettings(pool);
+    const requireReason = typeof body.require_reason_for_sensitive_actions === "boolean"
+      ? body.require_reason_for_sensitive_actions
+      : current.require_reason_for_sensitive_actions;
+    let maxSessions = current.max_admin_concurrent_sessions;
+    if (body.max_admin_concurrent_sessions !== undefined) {
+      const n = Number(body.max_admin_concurrent_sessions);
+      if (!Number.isInteger(n) || n < 1 || n > 20) {
+        res.status(400).json({ error: "Max concurrent sessions must be between 1 and 20" });
+        return;
+      }
+      maxSessions = n;
+    }
+    let ipList = current.admin_ip_allowlist;
+    if (body.admin_ip_allowlist !== undefined) {
+      if (!Array.isArray(body.admin_ip_allowlist) || body.admin_ip_allowlist.length > 50) {
+        res.status(400).json({ error: "Provide up to 50 IP addresses or CIDR ranges" });
+        return;
+      }
+      const cleaned: string[] = Array.from(new Set(
+        body.admin_ip_allowlist
+          .map((item: unknown) => (typeof item === "string" ? item.trim() : ""))
+          .filter((ip: string): ip is string => Boolean(ip)),
+      ));
+      if (cleaned.some((ip) => !IP_OR_CIDR_RE.test(ip))) {
+        res.status(400).json({ error: "One or more IP addresses are invalid" });
+        return;
+      }
+      ipList = cleaned;
+    }
+
+    try {
+      const updated = await pool.query(
+        `UPDATE public.platform_settings
+         SET require_reason_for_sensitive_actions = $1,
+             max_admin_concurrent_sessions = $2,
+             admin_ip_allowlist = $3::text[],
+             updated_at = clock_timestamp(),
+             updated_by = $4::uuid
+         WHERE id = 1
+         RETURNING platform_name, platform_tagline, support_email, default_language, timezone,
+                   maintenance_mode, allow_new_registrations, allow_room_creation, allow_public_rooms,
+                   max_upload_size_mb, allow_youtube, allow_direct_links, allow_file_uploads,
+                   enable_room_chat, enable_reactions,
+                   require_reason_for_sensitive_actions, max_admin_concurrent_sessions, admin_ip_allowlist,
+                   updated_at::text`,
+        [requireReason, maxSessions, ipList, req.admin!.userId],
+      );
+      const next = updated.rows[0];
+      if (next) setPlatformSettingsCache(next);
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "access_policies.updated",
+        targetType: "platform_settings",
+        targetId: "1",
+        beforeState: {
+          require_reason_for_sensitive_actions: current.require_reason_for_sensitive_actions,
+          max_admin_concurrent_sessions: current.max_admin_concurrent_sessions,
+          admin_ip_allowlist: current.admin_ip_allowlist,
+        },
+        afterState: {
+          require_reason_for_sensitive_actions: requireReason,
+          max_admin_concurrent_sessions: maxSessions,
+          admin_ip_allowlist: ipList,
+        },
+        req,
+      });
+      emitAdminTopics(["access", "settings", "audit"], "access_policies.updated");
+      res.json({
+        success: true,
+        policyConfig: {
+          require_reason_for_sensitive_actions: requireReason,
+          max_admin_concurrent_sessions: maxSessions,
+          admin_ip_allowlist: ipList,
+        },
+      });
+    } catch (err) {
+      console.error("[Admin] Access policy update error:", err);
+      res.status(500).json({ error: "Failed to save access policies" });
+    }
+  });
+
   // ============================================================================
-  // 12. SETTINGS & ACCOUNT SECURITY (NON-SECRET REAL CONFIGURATION)
+  // 12. SETTINGS & ACCOUNT SECURITY (REAL PERSISTED CONFIGURATION)
   // ============================================================================
+  router.get("/api/public/settings", async (_req: Request, res: Response) => {
+    const settings = await getPlatformSettings(db);
+    res.json({
+      platformName: settings.platform_name,
+      platformTagline: settings.platform_tagline,
+      defaultLanguage: settings.default_language,
+      timezone: settings.timezone,
+      maintenanceMode: settings.maintenance_mode,
+      allowNewRegistrations: settings.allow_new_registrations,
+      allowRoomCreation: settings.allow_room_creation,
+      allowPublicRooms: settings.allow_public_rooms,
+      maxUploadSizeMb: settings.max_upload_size_mb,
+      allowYouTube: settings.allow_youtube,
+      allowDirectLinks: settings.allow_direct_links,
+      allowFileUploads: settings.allow_file_uploads,
+      enableRoomChat: settings.enable_room_chat,
+      enableReactions: settings.enable_reactions,
+    });
+  });
+
   router.get("/api/admin/settings", requirePerm(), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
@@ -3572,7 +3880,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const userId = req.admin!.userId;
 
     try {
-      const [planRes, countsRes, notifTypesRes, mfaRes, sessionsRes] = await Promise.all([
+      const [platformSettings, planRes, countsRes, notifTypesRes, mfaRes, sessionsRes] = await Promise.all([
+        getPlatformSettings(pool),
         pool.query(`
           SELECT id, display_name, description, max_total_rooms, max_watch_rooms,
                  max_permanent_rooms, max_participant_capacity, max_room_duration_hours
@@ -3615,12 +3924,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       const mfaCount = mfaRes.rows[0]?.cnt ?? 0;
 
       res.json({
+        config: platformSettings,
         platform: {
-          name: "CoWatch",
-          tagline: "Watch Together, Anywhere",
+          name: platformSettings.platform_name,
+          tagline: platformSettings.platform_tagline,
           appUrl: config.APP_URL || "https://cowatch.grkone.in",
-          defaultLanguage: "English",
-          timezone: "Asia/Kolkata",
+          supportEmail: platformSettings.support_email,
+          defaultLanguage: platformSettings.default_language,
+          timezone: platformSettings.timezone,
         },
         defaults: defaultPlan
           ? {
@@ -3655,6 +3966,195 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     } catch (err) {
       console.error("[Admin] Settings load error:", err);
       res.status(500).json({ error: "Failed to load settings" });
+    }
+  });
+
+  router.put("/api/admin/settings", requirePerm("access:manage"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, [
+      "platform_name",
+      "platform_tagline",
+      "support_email",
+      "default_language",
+      "timezone",
+      "maintenance_mode",
+      "allow_new_registrations",
+      "allow_room_creation",
+      "allow_public_rooms",
+      "max_upload_size_mb",
+      "allow_youtube",
+      "allow_direct_links",
+      "allow_file_uploads",
+      "enable_room_chat",
+      "enable_reactions",
+    ])) {
+      return;
+    }
+    const b = req.body || {};
+    const current = await getPlatformSettings(pool);
+
+    const platformName = typeof b.platform_name === "string" ? b.platform_name.trim() : current.platform_name;
+    if (platformName.length < 1 || platformName.length > 60) {
+      res.status(400).json({ error: "Platform name must be between 1 and 60 characters" });
+      return;
+    }
+    const tagline = typeof b.platform_tagline === "string" ? b.platform_tagline.trim().slice(0, 140) : current.platform_tagline;
+    const supportEmail = typeof b.support_email === "string" ? b.support_email.trim().slice(0, 160) : current.support_email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
+      res.status(400).json({ error: "Enter a valid support email address" });
+      return;
+    }
+    const defaultLanguage = typeof b.default_language === "string" ? b.default_language.trim() : current.default_language;
+    if (!ALLOWED_LANGUAGES.has(defaultLanguage)) {
+      res.status(400).json({ error: "Unsupported language selected" });
+      return;
+    }
+    const timezone = typeof b.timezone === "string" ? b.timezone.trim().slice(0, 64) : current.timezone;
+    if (!timezone) {
+      res.status(400).json({ error: "Select a timezone" });
+      return;
+    }
+    const maxUploadMb = b.max_upload_size_mb !== undefined ? Number(b.max_upload_size_mb) : current.max_upload_size_mb;
+    if (!Number.isInteger(maxUploadMb) || maxUploadMb < 1 || maxUploadMb > 500) {
+      res.status(400).json({ error: "Max upload size must be between 1 and 500 MB" });
+      return;
+    }
+    const boolField = (val: unknown, fallback: boolean) => (typeof val === "boolean" ? val : fallback);
+
+    const nextValues = {
+      platform_name: platformName,
+      platform_tagline: tagline,
+      support_email: supportEmail,
+      default_language: defaultLanguage,
+      timezone,
+      maintenance_mode: boolField(b.maintenance_mode, current.maintenance_mode),
+      allow_new_registrations: boolField(b.allow_new_registrations, current.allow_new_registrations),
+      allow_room_creation: boolField(b.allow_room_creation, current.allow_room_creation),
+      allow_public_rooms: boolField(b.allow_public_rooms, current.allow_public_rooms),
+      max_upload_size_mb: maxUploadMb,
+      allow_youtube: boolField(b.allow_youtube, current.allow_youtube),
+      allow_direct_links: boolField(b.allow_direct_links, current.allow_direct_links),
+      allow_file_uploads: boolField(b.allow_file_uploads, current.allow_file_uploads),
+      enable_room_chat: boolField(b.enable_room_chat, current.enable_room_chat),
+      enable_reactions: boolField(b.enable_reactions, current.enable_reactions),
+    };
+
+    try {
+      const updated = await pool.query(
+        `UPDATE public.platform_settings
+         SET platform_name = $1,
+             platform_tagline = $2,
+             support_email = $3,
+             default_language = $4,
+             timezone = $5,
+             maintenance_mode = $6,
+             allow_new_registrations = $7,
+             allow_room_creation = $8,
+             allow_public_rooms = $9,
+             max_upload_size_mb = $10,
+             allow_youtube = $11,
+             allow_direct_links = $12,
+             allow_file_uploads = $13,
+             enable_room_chat = $14,
+             enable_reactions = $15,
+             updated_at = clock_timestamp(),
+             updated_by = $16::uuid
+         WHERE id = 1
+         RETURNING platform_name, platform_tagline, support_email, default_language, timezone,
+                   maintenance_mode, allow_new_registrations, allow_room_creation, allow_public_rooms,
+                   max_upload_size_mb, allow_youtube, allow_direct_links, allow_file_uploads,
+                   enable_room_chat, enable_reactions,
+                   require_reason_for_sensitive_actions, max_admin_concurrent_sessions, admin_ip_allowlist,
+                   updated_at::text`,
+        [
+          nextValues.platform_name,
+          nextValues.platform_tagline,
+          nextValues.support_email,
+          nextValues.default_language,
+          nextValues.timezone,
+          nextValues.maintenance_mode,
+          nextValues.allow_new_registrations,
+          nextValues.allow_room_creation,
+          nextValues.allow_public_rooms,
+          nextValues.max_upload_size_mb,
+          nextValues.allow_youtube,
+          nextValues.allow_direct_links,
+          nextValues.allow_file_uploads,
+          nextValues.enable_room_chat,
+          nextValues.enable_reactions,
+          req.admin!.userId,
+        ],
+      );
+      if (updated.rows[0]) setPlatformSettingsCache(updated.rows[0]);
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "platform_settings.updated",
+        targetType: "platform_settings",
+        targetId: "1",
+        beforeState: current as unknown as Record<string, unknown>,
+        afterState: nextValues,
+        req,
+      });
+      emitAdminTopics(["settings", "access", "system", "overview"], "platform_settings.updated");
+      res.json({ success: true, config: updated.rows[0] ?? nextValues });
+    } catch (err) {
+      console.error("[Admin] Settings save error:", err);
+      res.status(500).json({ error: "Failed to save settings" });
+    }
+  });
+
+  router.post("/api/admin/settings/reset", requirePerm("access:manage"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    try {
+      const d = DEFAULT_PLATFORM_SETTINGS;
+      const updated = await pool.query(
+        `UPDATE public.platform_settings
+         SET platform_name = $1,
+             platform_tagline = $2,
+             support_email = $3,
+             default_language = $4,
+             timezone = $5,
+             maintenance_mode = $6,
+             allow_new_registrations = $7,
+             allow_room_creation = $8,
+             allow_public_rooms = $9,
+             max_upload_size_mb = $10,
+             allow_youtube = $11,
+             allow_direct_links = $12,
+             allow_file_uploads = $13,
+             enable_room_chat = $14,
+             enable_reactions = $15,
+             updated_at = clock_timestamp(),
+             updated_by = $16::uuid
+         WHERE id = 1
+         RETURNING platform_name, platform_tagline, support_email, default_language, timezone,
+                   maintenance_mode, allow_new_registrations, allow_room_creation, allow_public_rooms,
+                   max_upload_size_mb, allow_youtube, allow_direct_links, allow_file_uploads,
+                   enable_room_chat, enable_reactions,
+                   require_reason_for_sensitive_actions, max_admin_concurrent_sessions, admin_ip_allowlist,
+                   updated_at::text`,
+        [
+          d.platform_name, d.platform_tagline, d.support_email, d.default_language, d.timezone,
+          d.maintenance_mode, d.allow_new_registrations, d.allow_room_creation, d.allow_public_rooms,
+          d.max_upload_size_mb, d.allow_youtube, d.allow_direct_links, d.allow_file_uploads,
+          d.enable_room_chat, d.enable_reactions, req.admin!.userId,
+        ],
+      );
+      if (updated.rows[0]) setPlatformSettingsCache(updated.rows[0]);
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "platform_settings.reset",
+        targetType: "platform_settings",
+        targetId: "1",
+        req,
+      });
+      emitAdminTopics(["settings", "access", "system", "overview"], "platform_settings.reset");
+      res.json({ success: true, config: updated.rows[0] });
+    } catch (err) {
+      console.error("[Admin] Settings reset error:", err);
+      res.status(500).json({ error: "Failed to reset settings" });
     }
   });
 

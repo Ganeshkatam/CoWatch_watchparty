@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { formatRoleLabel } from "../lib/permissions";
 import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
@@ -364,6 +365,10 @@ export const ModerationPage: React.FC = () => {
     const id = window.setTimeout(() => void refresh(), tab === "reports" && search ? 220 : 0);
     return () => window.clearTimeout(id);
   }, [refresh, tab, search]);
+
+  useAdminRealtime(["moderation"], () => {
+    void refresh();
+  });
 
   const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true);

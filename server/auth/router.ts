@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { consumeAuthRateLimit, getClientIp } from "../utils/rateLimit.ts";
+import { getPlatformSettings } from "../utils/platformSettings.ts";
 import { sendDuplicateSignupSecurityAlert } from "../notifications/securityAlerts.ts";
 import {
   constantTimeEqual,
@@ -250,6 +251,15 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
     }
     const ip = getClientIp(req);
     if (!(await enforceRateLimit(res, `register:ip:${ip}`, 10, 15 * 60))) return;
+    const platformSettings = await getPlatformSettings(pool);
+    if (platformSettings.maintenance_mode) {
+      res.status(503).json({ error: "CoWatch is currently undergoing maintenance. Please try again soon.", code: "MAINTENANCE_MODE" });
+      return;
+    }
+    if (!platformSettings.allow_new_registrations) {
+      res.status(403).json({ error: "New account sign-ups are currently paused.", code: "REGISTRATIONS_PAUSED" });
+      return;
+    }
     const svc = getService(res);
     if (!svc) return;
     try {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { Megaphone, Plus, RefreshCw, Send } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button } from "../components/ui/index";
@@ -72,6 +73,10 @@ export const NotificationsPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["notifications"], () => {
+    void load();
+  });
 
   const createAnnouncement = async () => {
     setBusy(true);

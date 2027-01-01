@@ -29,7 +29,7 @@ import { profileRouter } from "./routes/profile.ts";
 import { createStorageRouter } from "./routes/storageRouter.ts";
 import { createFeedbackRouter } from "./routes/feedbackRouter.ts";
 import { createOperatorRouter } from "./routes/operatorRouter.ts";
-import { apiMetricsMiddleware, createAdminRouter } from "./routes/adminRouter.ts";
+import { apiMetricsMiddleware, createAdminRouter, registerAdminRealtimeNamespace } from "./routes/adminRouter.ts";
 import { createMediaMetadataRouter } from "./routes/mediaMetadataRouter.ts";
 import { createRoomLifecycleRouter } from "./routes/roomLifecycleRouter.ts";
 import { createRoomConfigRouter } from "./routes/roomConfigRouter.ts";
@@ -253,6 +253,7 @@ const io = new Server(server, {
   allowUpgrades: true,
 });
 registerNotificationNamespace(io);
+registerAdminRealtimeNamespace(io, { postgres, supabaseAdmin });
 notificationService.setIo(io);
 const rooms = new Map<string, Room>();
 const roomReconstructor = new RoomReconstructor(postgres ?? null);

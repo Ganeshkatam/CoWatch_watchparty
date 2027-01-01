@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { formatPermissionLabel, formatRoleLabel } from "../lib/permissions";
 import { useStaggerChildren } from "../theme/motion";
@@ -34,7 +35,7 @@ import {
   type ColumnDef,
 } from "../components/data-display";
 import { ConfirmationDialog, ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
-import { FormActions, FormField, Select, TextInput } from "../components/forms";
+import { FormActions, FormField, Select, Switch, Textarea, TextInput } from "../components/forms";
 import type {
   AccessActivityRow,
   AccessOverviewPayload,
@@ -121,6 +122,10 @@ export const AccessControlPage: React.FC = () => {
   const [pendingRevoke, setPendingRevoke] = useState<AdminMemberRow | null>(null);
   const [pendingSessionRevoke, setPendingSessionRevoke] = useState<AccessSessionRow | null>(null);
   const [pendingRoleChange, setPendingRoleChange] = useState<{ member: AdminMemberRow; nextRole: AdminRole } | null>(null);
+  const [policySaving, setPolicySaving] = useState(false);
+  const [policyRequireReason, setPolicyRequireReason] = useState(true);
+  const [policyMaxSessions, setPolicyMaxSessions] = useState("5");
+  const [policyIpText, setPolicyIpText] = useState("");
 
   useStaggerChildren(containerRef, ":scope > *", { y: 8, duration: 0.24, stagger: 0.04, key: tab });
 
@@ -130,6 +135,11 @@ export const AccessControlPage: React.FC = () => {
     try {
       const res = await adminFetch<AccessOverviewPayload>("/api/admin/access/members");
       setData(res);
+      if (res.policyConfig) {
+        setPolicyRequireReason(res.policyConfig.require_reason_for_sensitive_actions);
+        setPolicyMaxSessions(String(res.policyConfig.max_admin_concurrent_sessions));
+        setPolicyIpText(res.policyConfig.admin_ip_allowlist.join("\n"));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load access control");
     } finally {
@@ -140,6 +150,31 @@ export const AccessControlPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["access", "audit"], () => {
+    void load();
+  });
+
+  const savePolicies = async (next?: { requireReason?: boolean; maxSessions?: number; ips?: string[] }) => {
+    setPolicySaving(true);
+    try {
+      const ipList = next?.ips ?? policyIpText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      await adminFetch("/api/admin/access/policies", {
+        method: "PATCH",
+        body: {
+          require_reason_for_sensitive_actions: next?.requireReason ?? policyRequireReason,
+          max_admin_concurrent_sessions: next?.maxSessions ?? Number(policyMaxSessions),
+          admin_ip_allowlist: ipList,
+        },
+      });
+      push("Access policies updated.", "success");
+      await load();
+    } catch (err) {
+      push(err instanceof Error ? err.message : "Could not save access policies", "danger");
+    } finally {
+      setPolicySaving(false);
+    }
+  };
 
   const roles = data?.roles ?? [];
   const rolePermissions = data?.rolePermissions ?? {};
@@ -667,18 +702,71 @@ export const AccessControlPage: React.FC = () => {
         )}
 
         {tab === "policies" && (
-          <div className="cw-plan-grid">
-            {policies.map((p) => (
-              <div key={p.id} className="cw-plan-card">
-                <div className="cw-plan-card-head">
-                  <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>{p.label}</div>
-                  <StatusBadge tone="success" value="active" label="Enforced" />
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <ChartContainer
+              title="Configurable Access Policies"
+              subtitle="Changes apply immediately across the admin panel"
+              actions={
+                <Button size="sm" variant="primary" loading={policySaving} onClick={() => void savePolicies()}>
+                  Save Policies
+                </Button>
+              }
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+                <div className="cw-service-row">
+                  <div>
+                    <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>
+                      Require Reason for Sensitive Actions
+                    </div>
+                    <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
+                      Ask administrators to include a reason when changing access or restrictions.
+                    </div>
+                  </div>
+                  <Switch
+                    checked={policyRequireReason}
+                    onChange={(next) => {
+                      setPolicyRequireReason(next);
+                      void savePolicies({ requireReason: next });
+                    }}
+                    label=""
+                  />
                 </div>
-                <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                  {p.description}
-                </p>
+                <FormField label="Max Concurrent Admin Sessions (per account)" htmlFor="ac-max-sessions">
+                  <TextInput
+                    id="ac-max-sessions"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={policyMaxSessions}
+                    onChange={(e) => setPolicyMaxSessions(e.target.value)}
+                    style={{ maxWidth: 160 }}
+                  />
+                </FormField>
+                <FormField label="Optional IP Allowlist (one IP address per line, blank allows all)" htmlFor="ac-ip-allowlist">
+                  <Textarea
+                    id="ac-ip-allowlist"
+                    rows={3}
+                    placeholder="Leave empty to allow sign-in from any network"
+                    value={policyIpText}
+                    onChange={(e) => setPolicyIpText(e.target.value)}
+                  />
+                </FormField>
               </div>
-            ))}
+            </ChartContainer>
+
+            <div className="cw-plan-grid">
+              {policies.map((p) => (
+                <div key={p.id} className="cw-plan-card">
+                  <div className="cw-plan-card-head">
+                    <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>{p.label}</div>
+                    <StatusBadge tone="success" value="active" label="Enforced" />
+                  </div>
+                  <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+                    {p.description}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

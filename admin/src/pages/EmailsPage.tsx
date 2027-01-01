@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
@@ -316,6 +317,10 @@ export const EmailsPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["emails"], () => {
+    void load();
+  });
 
   useEffect(() => {
     if (!selectedId) {

@@ -263,6 +263,25 @@ async function runAdminRouterTests() {
     const badRolePatch = await req("PATCH", `/api/admin/access/members/${MOD}`, SUPER, { role: "support", revoked_at: null });
     check("Server-managed field rejected on admin role update -> 400", badRolePatch.status === 400);
 
+    // 6d. Real platform settings & access policy enforcement checks
+    const publicSettings = await req("GET", "/api/public/settings", "");
+    check("Public settings endpoint -> 200 without secrets", publicSettings.status === 200 && Boolean(publicSettings.json) && typeof publicSettings.json.maintenanceMode === "boolean" && !("admin_ip_allowlist" in publicSettings.json));
+
+    const analystSaveSettings = await req("PUT", "/api/admin/settings", ANALYST, { maintenance_mode: true });
+    check("Analyst cannot modify platform settings -> 403", analystSaveSettings.status === 403);
+
+    const badSettingsKey = await req("PUT", "/api/admin/settings", SUPER, { platform_name: "CoWatch", updated_by: SUPER });
+    check("Server-managed field rejected on settings update -> 400", badSettingsKey.status === 400);
+
+    const analystResetSettings = await req("POST", "/api/admin/settings/reset", ANALYST, {});
+    check("Analyst cannot reset platform settings -> 403", analystResetSettings.status === 403);
+
+    const analystSavePolicy = await req("PATCH", "/api/admin/access/policies", ANALYST, { max_admin_concurrent_sessions: 2 });
+    check("Analyst cannot modify access policies -> 403", analystSavePolicy.status === 403);
+
+    const badPolicyIp = await req("PATCH", "/api/admin/access/policies", SUPER, { admin_ip_allowlist: ["not-an-ip!!"] });
+    check("Invalid IP rejected on access policy update -> 400", badPolicyIp.status === 400);
+
     // 7. Production Origin defense-in-depth check
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";

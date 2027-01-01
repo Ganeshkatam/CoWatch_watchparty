@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, SegmentedControl, Tabs } from "../components/ui/index";
@@ -555,6 +556,10 @@ export const AnalyticsPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["analytics", "overview", "users", "rooms", "moderation", "emails", "subscriptions", "audit"], () => {
+    void load();
+  });
 
   const signupsTotal = data?.series.signups.reduce((s, p) => s + p.count, 0) ?? 0;
   const messagesTotal = data?.series.messagesSent?.reduce((s, p) => s + p.count, 0) ?? 0;

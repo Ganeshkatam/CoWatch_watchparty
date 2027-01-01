@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { formatRoleLabel } from "../lib/permissions";
 import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
@@ -165,6 +166,10 @@ export const UsersPage: React.FC = () => {
     const id = window.setTimeout(() => void load(activePage), 220);
     return () => window.clearTimeout(id);
   }, [load, activePage]);
+
+  useAdminRealtime(["users", "subscriptions"], () => {
+    void load(activePage);
+  });
 
   const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true);

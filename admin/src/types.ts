@@ -402,6 +402,31 @@ export interface AccessActivityRow {
   created_at: string;
 }
 
+export interface AccessPolicyConfig {
+  require_reason_for_sensitive_actions: boolean;
+  max_admin_concurrent_sessions: number;
+  admin_ip_allowlist: string[];
+}
+
+export interface PlatformSettingsConfig extends AccessPolicyConfig {
+  platform_name: string;
+  platform_tagline: string;
+  support_email: string;
+  default_language: "en" | "hi" | "es" | "fr" | "de";
+  timezone: string;
+  maintenance_mode: boolean;
+  allow_new_registrations: boolean;
+  allow_room_creation: boolean;
+  allow_public_rooms: boolean;
+  max_upload_size_mb: number;
+  allow_youtube: boolean;
+  allow_direct_links: boolean;
+  allow_file_uploads: boolean;
+  enable_room_chat: boolean;
+  enable_reactions: boolean;
+  updated_at: string | null;
+}
+
 export interface AccessOverviewPayload {
   roles: AdminRole[];
   rolePermissions: Record<string, AdminPermission[]>;
@@ -418,14 +443,17 @@ export interface AccessOverviewPayload {
     mfaEnabledCount: number;
     compliancePct: number;
   };
+  policyConfig?: AccessPolicyConfig;
   policies?: Array<{ id: string; label: string; description: string; enforced: boolean }>;
 }
 
 export interface AdminSettingsPayload {
+  config?: PlatformSettingsConfig;
   platform: {
     name: string;
     tagline: string;
     appUrl: string;
+    supportEmail?: string;
     defaultLanguage: string;
     timezone: string;
   };

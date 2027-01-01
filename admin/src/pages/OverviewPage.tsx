@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { adminFetch } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useAuth } from "../context/AuthContext";
 import { useCountUp, useStaggerChildren } from "../theme/motion";
 import { Button, IconButton } from "../components/ui/index";
@@ -108,6 +109,10 @@ export const OverviewPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAdminRealtime(["overview", "users", "rooms", "moderation", "emails", "audit", "system"], () => {
+    void load();
+  });
 
   const todayLabel = new Date().toLocaleDateString("en-GB", {
     day: "2-digit",

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { RefreshCw, ScrollText } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { useAdminRealtime } from "../lib/realtime";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, Pagination } from "../components/ui/index";
 import { Breadcrumbs, PageHeader } from "../components/navigation";
@@ -79,6 +80,10 @@ export const AuditLogsPage: React.FC = () => {
   useEffect(() => {
     void load(activePage);
   }, [load, activePage]);
+
+  useAdminRealtime(["audit"], () => {
+    void load(activePage);
+  });
 
   const hasFilters = Boolean(actionFilter.trim() || targetTypeFilter.trim());
 

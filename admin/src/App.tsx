@@ -17,15 +17,17 @@ import {
 } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
 import { adminFetch, formatDate } from "./lib/api";
+import { AdminRealtimeProvider, useAdminRealtime, useAdminRealtimeStatus } from "./lib/realtime";
 import { useTheme, type ThemePreference } from "./theme/ThemeContext";
 import { AdminApplicationShell } from "./layouts";
 import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { ChartContainer, DataSummary, EmptyState, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, Skeleton, ToastProvider, useToast } from "./components/feedback";
+import { Checkbox, FormField, Select, Switch, TextInput } from "./components/forms";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
-import { buildAdminNavEntries, buildSearchDestinations, formatPermissionLabel, formatRoleLabel } from "./lib/permissions";
+import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
@@ -46,7 +48,7 @@ import { SystemPage } from "./pages/SystemPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { AccessControlPage } from "./pages/AccessControlPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
-import type { AdminPermission, AdminSettingsPayload } from "./types";
+import type { AdminPermission, AdminSettingsPayload, PlatformSettingsConfig } from "./types";
 
 type SettingsSection = "general" | "appearance" | "security" | "defaults" | "notifications" | "activity";
 
@@ -59,31 +61,62 @@ const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: React
   { id: "activity", label: "Activity & Data", icon: <ScrollText size={15} /> },
 ];
 
+const LANGUAGE_OPTIONS = [
+  { value: "en", label: "English (en)" },
+  { value: "hi", label: "Hindi (hi)" },
+  { value: "es", label: "Spanish (es)" },
+  { value: "fr", label: "French (fr)" },
+  { value: "de", label: "German (de)" },
+];
+
+const TIMEZONE_OPTIONS = [
+  { value: "Asia/Kolkata", label: "Asia/Kolkata (UTC+05:30)" },
+  { value: "UTC", label: "UTC (UTC+00:00)" },
+  { value: "America/New_York", label: "America/New_York" },
+  { value: "America/Los_Angeles", label: "America/Los_Angeles" },
+  { value: "Europe/London", label: "Europe/London" },
+];
+
 const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onRequestSignOut }) => {
   const { principal, hasPermission } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
   const toast = useToast();
+  const canEditPlatform = hasPermission("access:manage");
   const [section, setSection] = useState<SettingsSection>("general");
   const [settings, setSettings] = useState<AdminSettingsPayload | null>(null);
+  const [draft, setDraft] = useState<PlatformSettingsConfig | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
-  const loadSettings = React.useCallback(async () => {
-    setLoading(true);
+  const loadSettings = React.useCallback(async (keepDraft = false) => {
     try {
       const res = await adminFetch<AdminSettingsPayload>("/api/admin/settings");
       setSettings(res);
+      if (res.config && !keepDraft) {
+        setDraft(res.config);
+      }
     } catch {
-      setSettings(null);
+      // ignore transient errors on live refresh
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadSettings();
+    void loadSettings(false);
   }, [loadSettings]);
+
+  const dirty = useMemo(() => {
+    if (!draft || !settings?.config) return false;
+    return JSON.stringify(draft) !== JSON.stringify(settings.config);
+  }, [draft, settings?.config]);
+
+  useAdminRealtime(["settings", "access", "subscriptions", "notifications"], () => {
+    void loadSettings(dirty);
+  });
 
   if (!principal) return null;
 
@@ -93,12 +126,61 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
   const canReadSystem = hasPermission("system:read");
   const canManageAccess = hasPermission("access:manage");
 
+  const saveSettings = async () => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      const res = await adminFetch<{ config: PlatformSettingsConfig }>("/api/admin/settings", {
+        method: "PUT",
+        body: {
+          platform_name: draft.platform_name,
+          platform_tagline: draft.platform_tagline,
+          support_email: draft.support_email,
+          default_language: draft.default_language,
+          timezone: draft.timezone,
+          maintenance_mode: draft.maintenance_mode,
+          allow_new_registrations: draft.allow_new_registrations,
+          allow_room_creation: draft.allow_room_creation,
+          allow_public_rooms: draft.allow_public_rooms,
+          max_upload_size_mb: Number(draft.max_upload_size_mb),
+          allow_youtube: draft.allow_youtube,
+          allow_direct_links: draft.allow_direct_links,
+          allow_file_uploads: draft.allow_file_uploads,
+          enable_room_chat: draft.enable_room_chat,
+          enable_reactions: draft.enable_reactions,
+        },
+      });
+      setDraft(res.config);
+      setSettings((prev) => (prev ? { ...prev, config: res.config } : prev));
+      toast.success("Platform settings saved and applied live.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save settings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetSettings = async () => {
+    setResetOpen(false);
+    setSaving(true);
+    try {
+      const res = await adminFetch<{ config: PlatformSettingsConfig }>("/api/admin/settings/reset", { method: "POST" });
+      setDraft(res.config);
+      setSettings((prev) => (prev ? { ...prev, config: res.config } : prev));
+      toast.success("Settings restored to defaults.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not reset settings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const revokeOwnSession = async (sessionId: string) => {
     setRevokingId(sessionId);
     try {
       await adminFetch(`/api/admin/settings/sessions/${sessionId}`, { method: "DELETE" });
       toast.success("Session signed out.");
-      await loadSettings();
+      await loadSettings(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not sign out session");
     } finally {
@@ -110,7 +192,7 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
     if (!settings) return;
     const blob = new Blob([JSON.stringify({
       exportedAt: new Date().toISOString(),
-      platform: settings.platform,
+      config: draft ?? settings.config,
       defaults: settings.defaults,
       status: settings.status,
       stats: settings.stats,
@@ -130,15 +212,22 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
     <div>
       <PageHeader
         title="Settings"
-        subtitle="Manage your preferences, security, platform defaults, and live status."
+        subtitle="Configure platform behavior, status toggles, defaults, and your security preferences."
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Settings" }]} />}
         actions={
           <>
+            {canEditPlatform && dirty && (
+              <Button size="sm" variant="secondary" onClick={() => setDraft(settings?.config ?? null)}>
+                Discard Changes
+              </Button>
+            )}
+            {canEditPlatform && (
+              <Button size="sm" variant="primary" loading={saving} disabled={!dirty || !draft} onClick={() => void saveSettings()}>
+                Save Changes
+              </Button>
+            )}
             <Button size="sm" variant="secondary" leftIcon={<Download size={14} />} onClick={exportSnapshot} disabled={!settings}>
-              Export Snapshot
-            </Button>
-            <Button size="sm" variant="danger-subtle" onClick={onRequestSignOut}>
-              Sign Out
+              Export
             </Button>
           </>
         }
@@ -163,71 +252,210 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
           {section === "general" && (
             <>
               <div className="cw-grid-2-1">
-                <ChartContainer title="Platform Information" subtitle="Live CoWatch configuration">
-                  {loading && !settings ? (
-                    <Skeleton height={150} />
-                  ) : (
-                    <DataSummary
-                      items={[
-                        { label: "Platform Name", value: settings?.platform.name ?? "CoWatch" },
-                        { label: "Tagline", value: settings?.platform.tagline ?? "Watch Together, Anywhere" },
-                        { label: "Web Address", value: settings?.platform.appUrl ?? "—" },
-                        { label: "Default Language", value: settings?.platform.defaultLanguage ?? "English" },
-                        { label: "Timezone", value: settings?.platform.timezone ?? "Asia/Kolkata" },
-                      ]}
-                    />
-                  )}
+                <ChartContainer title="Platform Information" subtitle="Shown across CoWatch and member emails">
+                  {loading && !draft ? (
+                    <Skeleton height={180} />
+                  ) : draft ? (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-3)" }}>
+                      <FormField label="Platform Name" htmlFor="st-name">
+                        <TextInput
+                          id="st-name"
+                          value={draft.platform_name}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, platform_name: e.target.value })}
+                        />
+                      </FormField>
+                      <FormField label="Platform Tagline" htmlFor="st-tagline">
+                        <TextInput
+                          id="st-tagline"
+                          value={draft.platform_tagline}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, platform_tagline: e.target.value })}
+                        />
+                      </FormField>
+                      <FormField label="Support Email" htmlFor="st-email">
+                        <TextInput
+                          id="st-email"
+                          type="email"
+                          value={draft.support_email}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, support_email: e.target.value })}
+                        />
+                      </FormField>
+                      <FormField label="Default Language" htmlFor="st-lang">
+                        <Select
+                          id="st-lang"
+                          value={draft.default_language}
+                          disabled={!canEditPlatform}
+                          options={LANGUAGE_OPTIONS}
+                          onChange={(e) => setDraft({ ...draft, default_language: e.target.value as PlatformSettingsConfig["default_language"] })}
+                        />
+                      </FormField>
+                      <FormField label="Timezone" htmlFor="st-tz">
+                        <Select
+                          id="st-tz"
+                          value={draft.timezone}
+                          disabled={!canEditPlatform}
+                          options={TIMEZONE_OPTIONS}
+                          onChange={(e) => setDraft({ ...draft, timezone: e.target.value })}
+                        />
+                      </FormField>
+                      <FormField label="Web Address" htmlFor="st-url">
+                        <TextInput id="st-url" value={settings?.platform.appUrl ?? ""} disabled />
+                      </FormField>
+                    </div>
+                  ) : null}
                 </ChartContainer>
 
-                <ChartContainer title="Platform Status" subtitle="Current operating state">
-                  <div className="cw-service-list">
-                    <div className="cw-service-row">
-                      <span>Email Service</span>
-                      <StatusBadge
-                        tone={settings?.status.emailServiceConfigured ? "success" : "warning"}
-                        value={settings?.status.emailServiceConfigured ? "active" : "inactive"}
-                        label={settings?.status.emailServiceConfigured ? "Connected" : "Not Set"}
-                      />
+                <ChartContainer
+                  title="Platform Status"
+                  subtitle="Enforced live on sign-ups and rooms"
+                  actions={
+                    <StatusBadge
+                      tone={draft?.maintenance_mode ? "warning" : "success"}
+                      value={draft?.maintenance_mode ? "maintenance" : "active"}
+                      label={draft?.maintenance_mode ? "Maintenance" : "Operational"}
+                    />
+                  }
+                >
+                  {draft && (
+                    <div className="cw-service-list">
+                      <div className="cw-service-row">
+                        <div>
+                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>Maintenance Mode</div>
+                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>Temporarily pause sign-ups & new rooms</div>
+                        </div>
+                        <Switch
+                          checked={draft.maintenance_mode}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, maintenance_mode: checked })}
+                          label=""
+                        />
+                      </div>
+                      <div className="cw-service-row">
+                        <div>
+                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>New Registrations</div>
+                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>Allow new member sign-ups</div>
+                        </div>
+                        <Switch
+                          checked={draft.allow_new_registrations}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, allow_new_registrations: checked })}
+                          label=""
+                        />
+                      </div>
+                      <div className="cw-service-row">
+                        <div>
+                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>Room Creation</div>
+                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>Allow hosts to start rooms</div>
+                        </div>
+                        <Switch
+                          checked={draft.allow_room_creation}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, allow_room_creation: checked })}
+                          label=""
+                        />
+                      </div>
+                      <div className="cw-service-row">
+                        <div>
+                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>Public Rooms</div>
+                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>Allow open discoverable rooms</div>
+                        </div>
+                        <Switch
+                          checked={draft.allow_public_rooms}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, allow_public_rooms: checked })}
+                          label=""
+                        />
+                      </div>
                     </div>
-                    <div className="cw-service-row">
-                      <span>Video & Audio Relay</span>
-                      <StatusBadge
-                        tone={settings?.status.videoRelayConfigured ? "success" : "warning"}
-                        value={settings?.status.videoRelayConfigured ? "active" : "inactive"}
-                        label={settings?.status.videoRelayConfigured ? "Active" : "Direct Only"}
-                      />
-                    </div>
-                    <div className="cw-service-row">
-                      <span>Live Announcements</span>
-                      <span className="cw-tabular" style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)" }}>
-                        {settings?.status.activeAnnouncements ?? 0}
-                      </span>
-                    </div>
-                  </div>
+                  )}
                 </ChartContainer>
               </div>
 
-              <ChartContainer title="Your Account" subtitle="Identity and assigned permissions">
-                <DataSummary
-                  items={[
-                    { label: "Display Name", value: principal.displayName || "—" },
-                    { label: "Email", value: principal.email },
-                    { label: "Role", value: <StatusBadge value={principal.role} label={formatRoleLabel(principal.role)} /> },
-                    {
-                      label: "Allowed Actions",
-                      value: (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)" }}>
-                          {principal.permissions.map((p) => (
-                            <span key={p} className="cw-badge cw-badge-neutral">
-                              {formatPermissionLabel(p)}
-                            </span>
-                          ))}
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              </ChartContainer>
+              {draft && (
+                <div className="cw-grid-3">
+                  <ChartContainer title="Defaults & Limits" subtitle="Platform-wide media rules">
+                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                      <FormField label="Max Upload Size (MB)" htmlFor="st-upload">
+                        <TextInput
+                          id="st-upload"
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={String(draft.max_upload_size_mb)}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, max_upload_size_mb: Number(e.target.value) || 50 })}
+                        />
+                      </FormField>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <Checkbox
+                          id="st-yt"
+                          label="YouTube links"
+                          checked={draft.allow_youtube}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, allow_youtube: e.target.checked })}
+                        />
+                        <Checkbox
+                          id="st-direct"
+                          label="Direct video links"
+                          checked={draft.allow_direct_links}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, allow_direct_links: e.target.checked })}
+                        />
+                        <Checkbox
+                          id="st-file"
+                          label="File uploads"
+                          checked={draft.allow_file_uploads}
+                          disabled={!canEditPlatform}
+                          onChange={(e) => setDraft({ ...draft, allow_file_uploads: e.target.checked })}
+                        />
+                      </div>
+                    </div>
+                  </ChartContainer>
+
+                  <ChartContainer title="Features" subtitle="Toggle room capabilities">
+                    <div className="cw-service-list">
+                      <div className="cw-service-row">
+                        <span>Room Chat</span>
+                        <Switch
+                          checked={draft.enable_room_chat}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, enable_room_chat: checked })}
+                          label=""
+                        />
+                      </div>
+                      <div className="cw-service-row">
+                        <span>Reactions & Presence</span>
+                        <Switch
+                          checked={draft.enable_reactions}
+                          disabled={!canEditPlatform}
+                          onChange={(checked) => setDraft({ ...draft, enable_reactions: checked })}
+                          label=""
+                        />
+                      </div>
+                    </div>
+                  </ChartContainer>
+
+                  <ChartContainer title="Quick Actions" subtitle="Manage configuration">
+                    <div className="cw-quick-actions">
+                      <button type="button" className="cw-quick-action" onClick={exportSnapshot} disabled={!settings}>
+                        <span>Export Settings</span>
+                      </button>
+                      {canEditPlatform && (
+                        <button type="button" className="cw-quick-action" onClick={() => setResetOpen(true)}>
+                          <span>Reset to Defaults</span>
+                        </button>
+                      )}
+                      {canReadAudit && (
+                        <button type="button" className="cw-quick-action" onClick={() => navigate("/audit-logs")}>
+                          <span>View Change History</span>
+                        </button>
+                      )}
+                    </div>
+                  </ChartContainer>
+                </div>
+              )}
             </>
           )}
 
@@ -417,6 +645,16 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
           )}
         </div>
       </div>
+
+      <ConfirmationDialog
+        open={resetOpen}
+        tier="reversible"
+        title="Reset Settings to Defaults?"
+        description="Restore platform name, status switches, media rules, and feature flags back to default values?"
+        confirmLabel="Reset Settings"
+        onCancel={() => setResetOpen(false)}
+        onConfirm={() => void resetSettings()}
+      />
     </div>
   );
 };
@@ -458,6 +696,7 @@ const PUBLIC_AUTH_PATHS = new Set([
 
 const AdminAppContent: React.FC = () => {
   const { loading, principal, mfaPending, mfaEnrolled, isDenied, isRecovery, authError, signOut } = useAuth();
+  const { connected: realtimeConnected } = useAdminRealtimeStatus();
   const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
   const toast = useToast();
   const navigate = useNavigate();
@@ -573,7 +812,7 @@ const AdminAppContent: React.FC = () => {
         onOpenSearch={() => setSearchOpen(true)}
         notifications={
           <NotificationMenu
-            healthState="unknown"
+            healthState={realtimeConnected ? "healthy" : "degraded"}
             onViewHealth={
               principal.permissions.includes("system:read") ? () => navigate("/system") : undefined
             }
@@ -651,7 +890,9 @@ const AdminAppContent: React.FC = () => {
 
 export const App: React.FC = () => (
   <ToastProvider>
-    <AdminAppContent />
-    <AdminUpdateIndicator />
+    <AdminRealtimeProvider>
+      <AdminAppContent />
+      <AdminUpdateIndicator />
+    </AdminRealtimeProvider>
   </ToastProvider>
 );
