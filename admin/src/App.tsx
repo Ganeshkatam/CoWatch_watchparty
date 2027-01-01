@@ -125,6 +125,18 @@ const Protected: React.FC<{ perm: AdminPermission; label: string; children: Reac
   );
 };
 
+const PUBLIC_AUTH_PATHS = new Set([
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/setup-2fa",
+  "/verify-2fa",
+  "/recovery-codes",
+  "/session-expired",
+  "/access-denied",
+]);
+
 const AdminAppContent: React.FC = () => {
   const { loading, principal, mfaPending, mfaEnrolled, isDenied, isRecovery, authError, signOut } = useAuth();
   const { preference, resolvedTheme, setPreference, toggleTheme } = useTheme();
@@ -154,13 +166,13 @@ const AdminAppContent: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [principal]);
 
-  if (loading) {
+  if (loading && !PUBLIC_AUTH_PATHS.has(location.pathname)) {
     return (
-      <div className="cw-auth-screen">
-        <div className="cw-auth-card" style={{ textAlign: "center" }}>
-          <LoadingIndicator label="Verifying administrator session..." />
+      <AdminApplicationShell navEntries={[]} activePath={location.pathname} onNavigate={(to) => navigate(to)}>
+        <div style={{ display: "flex", justifyContent: "center", padding: "var(--space-10) var(--space-4)" }}>
+          <LoadingIndicator label="Loading..." />
         </div>
-      </div>
+      </AdminApplicationShell>
     );
   }
 

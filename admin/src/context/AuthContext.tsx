@@ -96,7 +96,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [loadPrincipal]);
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
-    setLoading(true);
     setAuthError(null);
     setIsDenied(false);
     try {
@@ -105,12 +104,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setMfaEnrolled(res.mfaEnrolled);
       if (!res.mfaPending) {
         await loadPrincipal();
-      } else {
-        setLoading(false);
       }
       return null;
     } catch (err) {
-      setLoading(false);
       return err instanceof Error ? err.message : "Unable to sign in.";
     }
   };
