@@ -1,12 +1,19 @@
 .footer {
-  background-color: transparent;
+  background-color: var(--bg-app);
   color: var(--text-secondary);
   padding: 20px 0 36px;
 }
 
+:global(html[data-color-scheme="light"]) .footer,
+:global([data-mantine-color-scheme="light"]) .footer {
+  background-color: #ffffff;
+}
+
 .container {
-  padding-top: 0;
-  padding-bottom: 0;
+  width: min(1480px, calc(100% - 48px));
+  max-width: none !important;
+  margin: 0 auto;
+  padding: 0 !important;
 }
 
 .footerCard {
@@ -346,6 +353,10 @@
 @media (max-width: 576px) {
   .footer {
     padding: 16px 0 28px;
+  }
+
+  .container {
+    width: calc(100% - 24px);
   }
 
   .footerCard {
