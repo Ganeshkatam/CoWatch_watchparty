@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import QRCode from "react-qr-code";
 import { ArrowLeft, CheckCircle2, Mail, Monitor, Moon, QrCode, Sun } from "lucide-react";
 import { adminConfirmTotp, adminEnrollTotp } from "../lib/auth";
 import { useAuth } from "../context/AuthContext";
@@ -189,21 +190,37 @@ export const TwoFactorSetupPage: React.FC = () => {
             >
               <FormError message={error} />
               <div className="cw-mfa-qr-card">
-                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", minWidth: 0, width: "100%" }}>
-                  <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                    Enter this setup key or <span className="cw-mono">otpauth://</span> URI in Google Authenticator, Authy, or 1Password (never sent to third-party QR generators):
+                <div className="cw-mfa-qr-frame" role="img" aria-label="Authenticator setup QR code">
+                  <QRCode
+                    value={enrollment.otpauthUri}
+                    size={156}
+                    level="M"
+                    bgColor="var(--qr-bg)"
+                    fgColor="var(--qr-fg)"
+                    style={{ display: "block", width: 156, height: 156 }}
+                  />
+                </div>
+                <div className="cw-mfa-qr-details">
+                  <div style={{ fontSize: "var(--text-sm)", fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>
+                    Scan with your authenticator app
+                  </div>
+                  <div style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                    Open Google Authenticator, Authy, 1Password, or Apple Passwords and scan the QR code. Generated locally in your browser — never sent to third parties.
+                  </div>
+                  <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: "var(--space-1)" }}>
+                    Or enter the setup key manually:
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                    <code className="cw-mono" style={{ wordBreak: "break-all", color: "var(--text-heading)", fontSize: "var(--text-xs)" }}>
+                      {enrollment.secret}
+                    </code>
+                    <CopyButton value={enrollment.secret} label="Copy setup key" />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
                     <code className="cw-mono" style={{ fontSize: "var(--text-xs)", wordBreak: "break-all", color: "var(--text-muted)" }}>
                       {enrollment.otpauthUri}
                     </code>
                     <CopyButton value={enrollment.otpauthUri} label="Copy otpauth URI" />
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                    <code className="cw-mono" style={{ wordBreak: "break-all", color: "var(--text-heading)" }}>
-                      {enrollment.secret}
-                    </code>
-                    <CopyButton value={enrollment.secret} label="Copy setup key" />
                   </div>
                 </div>
               </div>

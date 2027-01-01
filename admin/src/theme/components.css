@@ -719,6 +719,25 @@
   flex-wrap: wrap;
 }
 
+.cw-mfa-qr-frame {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--qr-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cw-mfa-qr-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 220px;
+  flex: 1;
+}
+
 @media (max-width: 900px) {
   .cw-mfa-content {
     align-items: center;

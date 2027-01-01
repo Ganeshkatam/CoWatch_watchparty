@@ -102,6 +102,8 @@
   --text-muted: #64748b;
   --text-disabled: #94a3b8;
   --text-inverse: #ffffff;
+  --qr-bg: #ffffff;
+  --qr-fg: #0f172a;
 
   /* Borders */
   --border: #dce3eb;
@@ -159,6 +161,8 @@
   --text-muted: #94a3b8;
   --text-disabled: #64748b;
   --text-inverse: #0f1115;
+  --qr-bg: #ffffff;
+  --qr-fg: #0f172a;
 
   /* Borders */
   --border: #374049;
