@@ -133,16 +133,40 @@ export interface AbuseReportRow {
   id: string;
   reporter_user_id: string;
   reporter_username: string | null;
+  reporter_display_name?: string | null;
   target_user_id: string | null;
   target_username: string | null;
+  target_display_name?: string | null;
+  target_rooms_enabled?: boolean | null;
   target_room_id: string | null;
+  target_room_title?: string | null;
+  target_room_status?: string | null;
+  target_room_policy?: string | null;
+  target_room_joining_id?: string | null;
+  target_room_live_participants?: number;
+  target_room_is_live?: boolean;
   category: string;
+  priority?: "high" | "medium" | "low";
   reason: string;
   context: Record<string, unknown> | null;
   status: string;
   created_at: string;
   resolved_at: string | null;
   resolved_by: string | null;
+}
+
+export interface ModerationSummary {
+  openReports: number;
+  openToday: number;
+  inReview: number;
+  resolved7d: number;
+  resolvedPrev7d: number;
+  resolvedChangePct: number | null;
+  activeRestrictions: number;
+  bansCount: number;
+  restrictedUsers: number;
+  totalReports: number;
+  feedbackCount: number;
 }
 
 export interface FeedbackRow {

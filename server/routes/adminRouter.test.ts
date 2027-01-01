@@ -211,6 +211,22 @@ async function runAdminRouterTests() {
       "Server-managed field rejected on broadcast -> 400",
       (await req("POST", "/api/admin/notifications/broadcast", SUPER, { title: "Notice", body: "Body text", reason: "audit", sentByAdmin: "spoof" })).status === 400,
     );
+    check(
+      "Unauthenticated moderation summary -> 401",
+      (await req("GET", "/api/admin/moderation/summary")).status === 401,
+    );
+    check(
+      "Analyst cannot bulk-update moderation reports -> 403",
+      (await req("POST", "/api/admin/moderation/reports/bulk", ANALYST, { ids: [REGULAR], status: "resolved" })).status === 403,
+    );
+    check(
+      "Server-managed field rejected on bulk report update -> 400",
+      (await req("POST", "/api/admin/moderation/reports/bulk", MOD, { ids: [REGULAR], status: "resolved", resolved_by: SUPER })).status === 400,
+    );
+    check(
+      "Server-managed field rejected on report warn -> 400",
+      (await req("POST", `/api/admin/moderation/reports/${REGULAR}/warn`, MOD, { message: "Please follow guidelines.", user_id: SUPER })).status === 400,
+    );
 
     // 7. Production Origin defense-in-depth check
     const prevEnv = process.env.NODE_ENV;

@@ -1184,6 +1184,73 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // ============================================================================
   // 5. MODERATION (ABUSE REPORTS & ROOM BANS; FEEDBACK REUSES operatorRouter)
   // ============================================================================
+  const REPORT_CATEGORIES = ["harassment", "spam", "hate_speech", "inappropriate_content", "copyright", "other"] as const;
+  const REPORT_PRIORITIES = ["high", "medium", "low"] as const;
+  const PRIORITY_SQL = `CASE
+    WHEN ar.category IN ('hate_speech', 'inappropriate_content', 'harassment') THEN 'high'
+    WHEN ar.category IN ('spam', 'copyright') THEN 'medium'
+    ELSE 'low'
+  END`;
+
+  router.get("/api/admin/moderation/summary", requirePerm("moderation:read"), async (_req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    try {
+      const [reportsRes, restrictionsRes, countsRes] = await Promise.all([
+        pool.query<{
+          open_reports: number;
+          open_today: number;
+          in_review: number;
+          resolved_7d: number;
+          resolved_prev_7d: number;
+          total_reports: number;
+        }>(`
+          SELECT
+            COUNT(*) FILTER (WHERE status = 'pending')::int AS open_reports,
+            COUNT(*) FILTER (WHERE status = 'pending' AND created_at::date = current_date)::int AS open_today,
+            COUNT(*) FILTER (WHERE status = 'investigating')::int AS in_review,
+            COUNT(*) FILTER (WHERE status IN ('resolved', 'dismissed') AND resolved_at >= clock_timestamp() - interval '7 days')::int AS resolved_7d,
+            COUNT(*) FILTER (WHERE status IN ('resolved', 'dismissed') AND resolved_at >= clock_timestamp() - interval '14 days' AND resolved_at < clock_timestamp() - interval '7 days')::int AS resolved_prev_7d,
+            COUNT(*)::int AS total_reports
+          FROM public.abuse_reports
+        `),
+        pool.query<{ bans_count: number; restricted_users: number }>(`
+          SELECT
+            (SELECT COUNT(*)::int FROM public.room_bans) AS bans_count,
+            (SELECT COUNT(*)::int FROM public.account_room_limits WHERE enabled = false) AS restricted_users
+        `),
+        pool.query<{ feedback_count: number }>(`
+          SELECT COUNT(*)::int AS feedback_count FROM public.feedback
+        `),
+      ]);
+      const r = reportsRes.rows[0] ?? {
+        open_reports: 0,
+        open_today: 0,
+        in_review: 0,
+        resolved_7d: 0,
+        resolved_prev_7d: 0,
+        total_reports: 0,
+      };
+      const rest = restrictionsRes.rows[0] ?? { bans_count: 0, restricted_users: 0 };
+      res.json({
+        openReports: r.open_reports,
+        openToday: r.open_today,
+        inReview: r.in_review,
+        resolved7d: r.resolved_7d,
+        resolvedPrev7d: r.resolved_prev_7d,
+        resolvedChangePct: computePctChange(r.resolved_7d, r.resolved_prev_7d),
+        activeRestrictions: rest.bans_count + rest.restricted_users,
+        bansCount: rest.bans_count,
+        restrictedUsers: rest.restricted_users,
+        totalReports: r.total_reports,
+        feedbackCount: countsRes.rows[0]?.feedback_count ?? 0,
+      });
+    } catch (err) {
+      console.error("[Admin] Moderation summary error:", err);
+      res.status(500).json({ error: "Failed to load moderation summary" });
+    }
+  });
+
   router.get("/api/admin/moderation/reports", requirePerm("moderation:read"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
@@ -1191,27 +1258,78 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const status = typeof req.query.status === "string" && (REPORT_STATUSES as readonly string[]).includes(req.query.status)
       ? req.query.status
       : null;
+    const category = typeof req.query.category === "string" && (REPORT_CATEGORIES as readonly string[]).includes(req.query.category)
+      ? req.query.category
+      : null;
+    const priority = typeof req.query.priority === "string" && (REPORT_PRIORITIES as readonly string[]).includes(req.query.priority)
+      ? req.query.priority
+      : null;
+    const rawDays = Number(req.query.days);
+    const days = Number.isFinite(rawDays) && rawDays >= 1 ? Math.min(365, Math.floor(rawDays)) : null;
+    const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120) : "";
+    const likePattern = search ? `%${search}%` : null;
+
+    const whereSql = `
+      ($1::text IS NULL OR ar.status = $1)
+      AND ($2::text IS NULL OR ar.category = $2)
+      AND ($3::text IS NULL OR (${PRIORITY_SQL}) = $3)
+      AND ($4::int IS NULL OR ar.created_at >= clock_timestamp() - make_interval(days => $4::int))
+      AND (
+        $5::text IS NULL
+        OR ar.reason ILIKE $5
+        OR ar.id::text ILIKE $5
+        OR COALESCE(rp.username, '') ILIKE $5
+        OR COALESCE(rp.display_name, '') ILIKE $5
+        OR COALESCE(tp.username, '') ILIKE $5
+        OR COALESCE(tp.display_name, '') ILIKE $5
+        OR COALESCE(ar.target_room_id, '') ILIKE $5
+        OR COALESCE(rm."roomTitle", '') ILIKE $5
+      )
+    `;
 
     try {
       const countRes = await pool.query<{ total: number }>(
-        `SELECT COUNT(*)::int AS total FROM public.abuse_reports WHERE ($1::text IS NULL OR status = $1)`,
-        [status],
+        `SELECT COUNT(*)::int AS total
+         FROM public.abuse_reports ar
+         LEFT JOIN public.profiles rp ON rp.id = ar.reporter_user_id
+         LEFT JOIN public.profiles tp ON tp.id = ar.target_user_id
+         LEFT JOIN public.rooms rm ON rm."roomId"::text = ar.target_room_id
+         WHERE ${whereSql}`,
+        [status, category, priority, days, likePattern],
       );
       const total = Number(countRes.rows[0]?.total) || 0;
 
       const itemsRes = await pool.query(
         `SELECT
-           ar.id, ar.reporter_user_id, rp.username AS reporter_username,
-           ar.target_user_id, tp.username AS target_username,
-           ar.target_room_id, ar.category, ar.reason, ar.context,
-           ar.status, ar.created_at, ar.resolved_at, ar.resolved_by
+           ar.id,
+           ar.reporter_user_id,
+           rp.username AS reporter_username,
+           rp.display_name AS reporter_display_name,
+           ar.target_user_id,
+           tp.username AS target_username,
+           tp.display_name AS target_display_name,
+           ar.target_room_id,
+           rm."roomTitle" AS target_room_title,
+           rm.status AS target_room_status,
+           ar.category,
+           (${PRIORITY_SQL}) AS priority,
+           ar.reason,
+           ar.context,
+           ar.status,
+           ar.created_at,
+           ar.resolved_at,
+           ar.resolved_by
          FROM public.abuse_reports ar
          LEFT JOIN public.profiles rp ON rp.id = ar.reporter_user_id
          LEFT JOIN public.profiles tp ON tp.id = ar.target_user_id
-         WHERE ($1::text IS NULL OR ar.status = $1)
-         ORDER BY (CASE WHEN ar.status = 'pending' THEN 0 WHEN ar.status = 'investigating' THEN 1 ELSE 2 END), ar.created_at DESC
-         LIMIT $2 OFFSET $3`,
-        [status, limit, offset],
+         LEFT JOIN public.rooms rm ON rm."roomId"::text = ar.target_room_id
+         WHERE ${whereSql}
+         ORDER BY
+           (CASE WHEN ar.status = 'pending' THEN 0 WHEN ar.status = 'investigating' THEN 1 ELSE 2 END),
+           (CASE WHEN (${PRIORITY_SQL}) = 'high' THEN 0 WHEN (${PRIORITY_SQL}) = 'medium' THEN 1 ELSE 2 END),
+           ar.created_at DESC
+         LIMIT $6 OFFSET $7`,
+        [status, category, priority, days, likePattern, limit, offset],
       );
 
       res.json({
@@ -1224,12 +1342,216 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     }
   });
 
+  router.post("/api/admin/moderation/reports/bulk", requirePerm("moderation:write"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, ["ids", "status", "notes"])) {
+      return;
+    }
+    const { ids, status, notes } = req.body || {};
+    if (typeof status !== "string" || !["investigating", "resolved", "dismissed"].includes(status)) {
+      res.status(400).json({ error: "Invalid target status" });
+      return;
+    }
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50) {
+      res.status(400).json({ error: "Select between 1 and 50 reports" });
+      return;
+    }
+    const validIds = Array.from(new Set(ids.filter((item): item is string => typeof item === "string" && UUID_RE.test(item))));
+    if (validIds.length === 0) {
+      res.status(400).json({ error: "No valid report IDs provided" });
+      return;
+    }
+    const cleanNotes = typeof notes === "string" ? notes.trim().slice(0, 500) : "";
+    const isTerminal = status === "resolved" || status === "dismissed";
+
+    try {
+      const updated = await pool.query<{ id: string }>(
+        `UPDATE public.abuse_reports
+         SET status = $1,
+             resolved_at = CASE WHEN $2 THEN clock_timestamp() ELSE NULL END,
+             resolved_by = CASE WHEN $2 THEN $3::uuid ELSE NULL END
+         WHERE id = ANY($4::uuid[])
+         RETURNING id`,
+        [status, isTerminal, req.admin!.userId, validIds],
+      );
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: `report.bulk_${status}`,
+        targetType: "abuse_report",
+        targetId: validIds[0],
+        afterState: { count: updated.rows.length, status, ids: updated.rows.map((r) => r.id) },
+        reason: cleanNotes || null,
+        req,
+      });
+      res.json({ success: true, updatedCount: updated.rows.length, status });
+    } catch (err) {
+      console.error("[Admin] Bulk report update error:", err);
+      res.status(500).json({ error: "Failed to update selected reports" });
+    }
+  });
+
+  router.get("/api/admin/moderation/reports/:id", requirePerm("moderation:read"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) {
+      res.status(400).json({ error: "Invalid report ID format" });
+      return;
+    }
+    try {
+      const reportRes = await pool.query(
+        `SELECT
+           ar.id,
+           ar.reporter_user_id,
+           rp.username AS reporter_username,
+           rp.display_name AS reporter_display_name,
+           ar.target_user_id,
+           tp.username AS target_username,
+           tp.display_name AS target_display_name,
+           arl.enabled AS target_rooms_enabled,
+           ar.target_room_id,
+           rm."roomTitle" AS target_room_title,
+           rm.status AS target_room_status,
+           rm.access_policy AS target_room_policy,
+           rm.joining_id AS target_room_joining_id,
+           ar.category,
+           (${PRIORITY_SQL}) AS priority,
+           ar.reason,
+           ar.context,
+           ar.status,
+           ar.created_at,
+           ar.resolved_at,
+           ar.resolved_by
+         FROM public.abuse_reports ar
+         LEFT JOIN public.profiles rp ON rp.id = ar.reporter_user_id
+         LEFT JOIN public.profiles tp ON tp.id = ar.target_user_id
+         LEFT JOIN public.account_room_limits arl ON arl.account_id = ar.target_user_id
+         LEFT JOIN public.rooms rm ON rm."roomId"::text = ar.target_room_id
+         WHERE ar.id = $1::uuid
+         LIMIT 1`,
+        [id],
+      );
+      if (reportRes.rows.length === 0) {
+        res.status(404).json({ error: "Report not found" });
+        return;
+      }
+      const report = reportRes.rows[0];
+      const liveRoom = report.target_room_id
+        ? rooms.get(report.target_room_id) || (report.target_room_joining_id ? rooms.get(report.target_room_joining_id) : undefined)
+        : undefined;
+      const liveParticipants = liveRoom && Array.isArray(liveRoom.roster)
+        ? liveRoom.roster.filter((p) => !p.isScreenShare).length
+        : 0;
+
+      const [historyRes, relatedRes] = await Promise.all([
+        pool.query(
+          `SELECT id, actor_label, actor_role, action, reason, before_state, after_state, created_at
+           FROM public.admin_audit_logs
+           WHERE target_type = 'abuse_report' AND target_id = $1
+           ORDER BY created_at DESC
+           LIMIT 25`,
+          [id],
+        ),
+        (report.target_user_id || report.target_room_id)
+          ? pool.query(
+            `SELECT
+               ar.id, ar.category, (${PRIORITY_SQL}) AS priority, ar.status, ar.reason, ar.created_at
+             FROM public.abuse_reports ar
+             WHERE ar.id <> $1::uuid
+               AND (
+                 ($2::uuid IS NOT NULL AND ar.target_user_id = $2::uuid)
+                 OR ($3::text IS NOT NULL AND ar.target_room_id = $3::text)
+               )
+             ORDER BY ar.created_at DESC
+             LIMIT 10`,
+            [id, report.target_user_id ?? null, report.target_room_id ?? null],
+          )
+          : Promise.resolve({ rows: [] }),
+      ]);
+
+      res.json({
+        report: {
+          ...report,
+          target_room_live_participants: liveParticipants,
+          target_room_is_live: Boolean(liveRoom),
+        },
+        history: historyRes.rows,
+        related: relatedRes.rows,
+      });
+    } catch (err) {
+      console.error("[Admin] Abuse report detail error:", err);
+      res.status(500).json({ error: "Failed to load report details" });
+    }
+  });
+
+  router.post("/api/admin/moderation/reports/:id/warn", requirePerm("moderation:write"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) {
+      res.status(400).json({ error: "Invalid report ID format" });
+      return;
+    }
+    if (rejectUnexpectedBodyKeys(req, res, ["message", "reason"])) {
+      return;
+    }
+    const cleanMessage = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 600) : "";
+    const cleanReason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 400) : "";
+    if (cleanMessage.length < 5) {
+      res.status(400).json({ error: "Warning message must be at least 5 characters" });
+      return;
+    }
+    try {
+      const reportRes = await pool.query<{ id: string; target_user_id: string | null; status: string }>(
+        `SELECT id, target_user_id, status FROM public.abuse_reports WHERE id = $1::uuid LIMIT 1`,
+        [id],
+      );
+      if (reportRes.rows.length === 0) {
+        res.status(404).json({ error: "Report not found" });
+        return;
+      }
+      const targetUserId = reportRes.rows[0].target_user_id;
+      if (!targetUserId) {
+        res.status(400).json({ error: "This report is not linked to a user account" });
+        return;
+      }
+      const eventId = `SYSTEM_ANNOUNCEMENT:${Date.now()}:${randomBytes(8).toString("hex")}`;
+      const metadata = JSON.stringify({ action: "go_home" });
+      const insertRes = await pool.query(
+        `INSERT INTO public.notifications (user_id, type, title, body, metadata, event_id)
+         VALUES ($1::uuid, 'SYSTEM_ANNOUNCEMENT', 'Community Guidelines Notice', $2, $3::jsonb, $4)
+         RETURNING id, user_id, type, title, body, metadata, event_id, read_at, created_at`,
+        [targetUserId, cleanMessage, metadata, eventId],
+      );
+      if (io && insertRes.rows[0]) {
+        emitNotificationCreated(io, targetUserId, insertRes.rows[0]);
+      }
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "report.user_warned",
+        targetType: "abuse_report",
+        targetId: id,
+        afterState: { targetUserId },
+        reason: cleanReason || cleanMessage,
+        req,
+      });
+      res.status(201).json({ success: true });
+    } catch (err) {
+      console.error("[Admin] Warn user error:", err);
+      res.status(500).json({ error: "Failed to send warning" });
+    }
+  });
+
   router.patch("/api/admin/moderation/reports/:id", requirePerm("moderation:write"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
     const { id } = req.params;
     if (!UUID_RE.test(id)) {
       res.status(400).json({ error: "Invalid report ID format" });
+      return;
+    }
+    if (rejectUnexpectedBodyKeys(req, res, ["status", "notes"])) {
       return;
     }
     const { status, notes } = req.body || {};
