@@ -127,7 +127,7 @@
     "dashjs": "^5.1.0",
     "eventemitter3": "^4.0.7",
     "hls.js": "^1.7.4",
-    "mediasoup-client": "^3.18.1",
+    "mediasoup-client": "^3.29.2",
     "node-ssh": "^13.2.1",
     "pm2": "^7.0.4",
     "react": "^18.3.1",
