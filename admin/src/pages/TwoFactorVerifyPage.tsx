@@ -11,7 +11,7 @@ import { Alert } from "../components/feedback";
 const DIGIT_COUNT = 6;
 
 export const TwoFactorVerifyPage: React.FC = () => {
-  const { refreshPrincipal, configured } = useAuth();
+  const { refreshPrincipal, configured, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
   const contentRef = useRef<HTMLElement>(null);
@@ -101,7 +101,7 @@ export const TwoFactorVerifyPage: React.FC = () => {
           aria-label="CoWatch Admin Panel"
           onClick={(e) => {
             e.preventDefault();
-            navigate("/login");
+            void signOut().catch(() => undefined).finally(() => navigate("/login"));
           }}
         >
           <img

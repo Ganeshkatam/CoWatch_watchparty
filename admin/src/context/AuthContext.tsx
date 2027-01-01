@@ -24,7 +24,7 @@ interface AuthContextValue {
   configured: boolean;
   hasPermission: (perm: AdminPermission) => boolean;
   refreshPrincipal: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<string | null>;
+  signIn: (email: string, password: string) => Promise<{ error: string | null; mfaPending?: boolean; mfaEnrolled?: boolean }>;
   requestPasswordReset: (email: string) => Promise<string | null>;
   resendVerification: (email: string) => Promise<string | null>;
   updatePassword: (newPassword: string) => Promise<string | null>;
@@ -95,7 +95,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void loadPrincipal();
   }, [loadPrincipal]);
 
-  const signIn = async (email: string, password: string): Promise<string | null> => {
+  const signIn = async (
+    email: string,
+    password: string,
+  ): Promise<{ error: string | null; mfaPending?: boolean; mfaEnrolled?: boolean }> => {
     setAuthError(null);
     setIsDenied(false);
     try {
@@ -105,9 +108,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!res.mfaPending) {
         await loadPrincipal();
       }
-      return null;
+      return { error: null, mfaPending: res.mfaPending, mfaEnrolled: res.mfaEnrolled };
     } catch (err) {
-      return err instanceof Error ? err.message : "Unable to sign in.";
+      return { error: err instanceof Error ? err.message : "Unable to sign in." };
     }
   };
 

@@ -94,7 +94,7 @@ export const TwoFactorSetupPage: React.FC = () => {
           aria-label="CoWatch Admin Panel"
           onClick={(e) => {
             e.preventDefault();
-            navigate(skipTarget);
+            void handleBackOrSkip();
           }}
         >
           <img

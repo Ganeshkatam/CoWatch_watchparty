@@ -200,6 +200,17 @@ const AdminAppContent: React.FC = () => {
     return <SessionExpiredPage />;
   }
 
+  if (location.pathname === "/login") {
+    if (principal && !mfaPending && !isDenied) {
+      return <Navigate to="/" replace />;
+    }
+    return <LoginPage />;
+  }
+
+  if (location.pathname === "/forgot-password") {
+    return <ForgotPasswordPage />;
+  }
+
   if (isDenied || location.pathname === "/access-denied") {
     return (
       <AccessDeniedPage
@@ -211,7 +222,7 @@ const AdminAppContent: React.FC = () => {
   }
 
   if (mfaPending && location.pathname !== "/setup-2fa" && location.pathname !== "/verify-2fa" && location.pathname !== "/recovery-codes") {
-    return mfaEnrolled ? <TwoFactorVerifyPage /> : <TwoFactorSetupPage />;
+    return <Navigate to={mfaEnrolled ? "/verify-2fa" : "/setup-2fa"} replace />;
   }
 
   if (!principal) {

@@ -45,9 +45,17 @@ export const LoginPage: React.FC = () => {
     if (nextErrors.email || nextErrors.password) return;
 
     setSubmitting(true);
-    const err = await signIn(trimmedEmail, password);
+    const result = await signIn(trimmedEmail, password);
     setSubmitting(false);
-    if (err) setError(err);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    if (result.mfaPending) {
+      navigate(result.mfaEnrolled ? "/verify-2fa" : "/setup-2fa");
+      return;
+    }
+    navigate("/");
   };
 
   return (
