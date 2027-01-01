@@ -122,8 +122,16 @@ export class NotificationService {
    */
   async notifyUser(params: NotifyUserParams): Promise<Notification | null> {
     try {
-      const prefs = await getPreferences(params.userId).catch(() => null);
-      const { sendInApp, sendEmail } = evaluateDelivery(params.type, prefs);
+      let prefsReadFailed = false;
+      const prefs = await getPreferences(params.userId).catch((prefErr) => {
+        prefsReadFailed = true;
+        console.warn(`[NotificationService] Failed to read preferences for ${params.userId}; failing closed for email:`, prefErr);
+        return null;
+      });
+      const evaluated = evaluateDelivery(params.type, prefs);
+      const sendInApp = evaluated.sendInApp;
+      // Fail closed for email on transient DB error so opted-out users are never emailed unexpectedly.
+      const sendEmail = prefsReadFailed ? false : evaluated.sendEmail;
 
       if (!sendInApp && !sendEmail) {
         return null;

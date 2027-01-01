@@ -189,18 +189,20 @@ export async function recordDispatchStarted(id: string, leaseToken: string, data
 export async function reclaimStalledOutboxJobs(
   stallThresholdSeconds = 600,
   database: Pool | undefined = postgres,
+  maxAttempts = 5,
 ): Promise<number> {
   if (!database) return 0;
 
-  // Stalled jobs where dispatch_started_at is NOT NULL indicate an in-flight crash
-  // We record 'AMBIGUOUS_CRASH_RECOVERY' if an in-flight job is reclaimed
+  // Stalled jobs where dispatch_started_at is NOT NULL indicate an in-flight crash.
+  // Cap retries at maxAttempts so crash-looping jobs terminate as FAILED instead of looping forever.
   const { rowCount } = await database.query(
     `UPDATE public.email_outbox
-     SET status = 'RETRY',
+     SET status = CASE WHEN attempt_count >= $2 THEN 'FAILED' ELSE 'RETRY' END,
          available_at = now(),
          locked_at = NULL,
          locked_by = NULL,
          last_error_code = CASE
+           WHEN attempt_count >= $2 THEN 'STALLED_MAX_ATTEMPTS'
            WHEN dispatch_started_at IS NOT NULL THEN 'AMBIGUOUS_CRASH_RECOVERY'
            ELSE last_error_code
          END,
@@ -208,7 +210,7 @@ export async function reclaimStalledOutboxJobs(
          updated_at = clock_timestamp()
      WHERE status = 'PROCESSING'
        AND (locked_at IS NULL OR locked_at < now() - ($1 || ' seconds')::interval)`,
-    [stallThresholdSeconds],
+    [stallThresholdSeconds, maxAttempts],
   );
 
   return rowCount ?? 0;
@@ -233,10 +235,11 @@ export async function recordEmailSuppression(
   emailHash: string,
   reason: 'bounced' | 'complained' | 'manual',
   source = 'provider_webhook',
+  database: Pick<Pool, 'query'> | undefined = postgres,
 ): Promise<void> {
-  if (!postgres || !emailHash) return;
+  if (!database || !emailHash) return;
 
-  await postgres.query(
+  await database.query(
     `INSERT INTO public.email_delivery_suppressions (email_hash, reason, source)
      VALUES ($1, $2, $3)
      ON CONFLICT (email_hash) DO NOTHING`,
@@ -250,14 +253,17 @@ export async function recordEmailSuppression(
 
 /**
  * Route provider webhook strictly via provider_message_id, never by email alone.
+ * Enforces monotonic transitions so late DELIVERED/DELIVERY_DELAYED events never
+ * overwrite terminal BOUNCED/COMPLAINED states.
  */
 export async function updateDeliveryStatusByProviderMessageId(
   providerMessageId: string,
   status: ProviderDeliveryStatus,
   timestamp: Date = new Date(),
   provider?: string,
+  database: Pick<Pool, 'query'> | undefined = postgres,
 ): Promise<boolean> {
-  if (!postgres || !providerMessageId) return false;
+  if (!database || !providerMessageId) return false;
 
   let extraColumnClause = '';
   if (status === 'DELIVERED') {
@@ -275,12 +281,17 @@ export async function updateDeliveryStatusByProviderMessageId(
 
   if (provider === 'zeptomail') {
     const providerParamIdx = params.length + 1;
-    whereClause += ` AND (provider = ${providerParamIdx} OR provider LIKE ${providerParamIdx + 1})`;
+    whereClause += ` AND (provider = $${providerParamIdx} OR provider LIKE $${providerParamIdx + 1})`;
     params.push(provider, provider + ':%');
   } else if (provider) {
     const providerParamIdx = params.length + 1;
-    whereClause += ` AND provider = ${providerParamIdx}`;
+    whereClause += ` AND provider = $${providerParamIdx}`;
     params.push(provider);
+  }
+
+  // Monotonic guard: terminal negative states (BOUNCED/COMPLAINED) cannot regress.
+  if (status === 'DELIVERED' || status === 'DELIVERY_DELAYED') {
+    whereClause += ` AND COALESCE(provider_delivery_status, '') NOT IN ('BOUNCED', 'COMPLAINED')`;
   }
 
   const query = `UPDATE public.email_outbox
@@ -289,7 +300,7 @@ export async function updateDeliveryStatusByProviderMessageId(
          ${extraColumnClause}
      ${whereClause}`;
 
-  const { rowCount } = await postgres.query(query, params);
+  const { rowCount } = await database.query(query, params);
   return Boolean(rowCount && rowCount > 0);
 }
 
@@ -301,10 +312,11 @@ export async function recordWebhookEventIdempotent(
   provider: string,
   eventId: string,
   eventType: string,
+  database: Pick<Pool, 'query'> | undefined = postgres,
 ): Promise<boolean> {
-  if (!postgres || !provider || !eventId) return false;
+  if (!database || !provider || !eventId) return false;
 
-  const { rowCount } = await postgres.query(
+  const { rowCount } = await database.query(
     `INSERT INTO public.webhook_events (provider, event_id, event_type)
      VALUES ($1, $2, $3)
      ON CONFLICT (provider, event_id) DO NOTHING`,

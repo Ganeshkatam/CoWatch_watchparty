@@ -10,6 +10,7 @@
  *   3. Deliverability suppression registration (SHA-256) on BOUNCED / COMPLAINED.
  */
 
+import { postgres } from '../utils/postgres.ts';
 import type { EmailDeliveryEvent } from './emailDeliveryEvent.ts';
 import type { ProviderDeliveryStatus } from './notificationTypes.ts';
 import {
@@ -52,13 +53,70 @@ const defaultDeliveryStateStore: DeliveryStateStore = {
 
 export class DeliveryStateService {
   private store: DeliveryStateStore;
+  private isDefaultStore: boolean;
 
   constructor(store: Partial<DeliveryStateStore> = {}) {
+    this.isDefaultStore = Object.keys(store).length === 0;
     this.store = { ...defaultDeliveryStateStore, ...store };
   }
 
   async processDeliveryEvent(event: EmailDeliveryEvent): Promise<ProcessEventResult> {
-    // 1. Idempotency check via minimal webhook_events schema
+    if (this.isDefaultStore && postgres && typeof postgres.connect === 'function') {
+      const client = await postgres.connect();
+      try {
+        await client.query('BEGIN');
+        const isNew = await recordWebhookEventIdempotent(
+          event.provider,
+          event.eventId,
+          event.eventType,
+          client,
+        );
+        if (!isNew) {
+          await client.query('COMMIT');
+          return { status: 'duplicate_ignored', updatedOutbox: false };
+        }
+
+        let updatedOutbox = false;
+        if (event.providerMessageId && event.normalizedStatus) {
+          updatedOutbox = await updateDeliveryStatusByProviderMessageId(
+            event.providerMessageId,
+            event.normalizedStatus,
+            event.occurredAt,
+            event.provider,
+            client,
+          );
+        }
+
+        let suppressedRecipient: string | undefined;
+        if (
+          (event.normalizedStatus === 'BOUNCED' || event.normalizedStatus === 'COMPLAINED') &&
+          event.recipientEmail &&
+          event.recipientEmail.includes('@')
+        ) {
+          const emailHash = computeEmailHash(event.recipientEmail);
+          const reason = event.normalizedStatus === 'BOUNCED' ? 'bounced' : 'complained';
+          await recordEmailSuppression(emailHash, reason, `${event.provider}_webhook`, client);
+          suppressedRecipient = emailHash;
+          console.warn(
+            `[DeliveryStateService] Suppressed recipient ${emailHash.slice(0, 8)}... (${reason}) via ${event.provider}`,
+          );
+        }
+
+        await client.query('COMMIT');
+        return {
+          status: 'processed',
+          updatedOutbox,
+          suppressedRecipient,
+        };
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    // Injectable store path (unit tests / custom adapters)
     const isNew = await this.store.recordWebhookEventIdempotent(
       event.provider,
       event.eventId,
@@ -69,7 +127,6 @@ export class DeliveryStateService {
       return { status: 'duplicate_ignored', updatedOutbox: false };
     }
 
-    // 2. State transition strictly via composite (provider, provider_message_id)
     let updatedOutbox = false;
     if (event.providerMessageId && event.normalizedStatus) {
       updatedOutbox = await this.store.updateDeliveryStatusByProviderMessageId(
@@ -80,7 +137,6 @@ export class DeliveryStateService {
       );
     }
 
-    // 3. Automated deliverability suppression on terminal negative events
     let suppressedRecipient: string | undefined;
     if (
       (event.normalizedStatus === 'BOUNCED' || event.normalizedStatus === 'COMPLAINED') &&

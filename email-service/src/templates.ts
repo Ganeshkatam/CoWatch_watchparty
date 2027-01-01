@@ -78,6 +78,10 @@ const DEFAULT_CONTACTS = {
   security: 'security@cowatch.grkone.in',
 } as const;
 
+function sanitizeSubject(input: string): string {
+  return input.replace(/[\r\n]+/g, ' ').trim();
+}
+
 export function renderEmailTemplate(
   key: string,
   payload: Payload,
@@ -94,7 +98,7 @@ export function renderEmailTemplate(
       const roomUrl = safeUrl(requiredText(payload, 'roomUrl', 2048), nodeEnv);
       const userName = optionalText(payload, 'userName', '');
       return {
-        subject: 'You\'ve been invited to join "' + escapeHtml(roomTitle) + '"',
+        subject: sanitizeSubject('You\'ve been invited to join "' + roomTitle + '"'),
         html: base('Room Invitation',
           '<p>Hi' + (userName ? ' ' + escapeHtml(userName) : '') + ',</p>' +
           '<p><strong>' + escapeHtml(inviterName) + '</strong> has invited you to watch together in the room ' +
@@ -109,7 +113,7 @@ export function renderEmailTemplate(
       const roomTitle = requiredText(payload, 'roomTitle', 200);
       const roomUrl = safeUrl(requiredText(payload, 'roomUrl', 2048), nodeEnv);
       return {
-        subject: '"' + escapeHtml(roomTitle) + '" is now live',
+        subject: sanitizeSubject('"' + roomTitle + '" is now live'),
         html: base('Room Started',
           '<p>The room <strong>"' + escapeHtml(roomTitle) + '"</strong> you belong to has started. Join now to watch together!</p>' +
           '<a href="' + escapeHtml(roomUrl) + '" class="cta">Join Room</a>',
@@ -126,7 +130,7 @@ export function renderEmailTemplate(
       const ctaLabel = optionalText(payload, 'ctaLabel', 'Learn more');
       const safeCta = ctaUrl ? safeUrl(ctaUrl, nodeEnv) : '';
       return {
-        subject,
+        subject: sanitizeSubject(subject),
         html: base(title, '<p>' + escapeHtml(body) + '</p>' +
           (safeCta ? '<a href="' + escapeHtml(safeCta) + '" class="cta">' + escapeHtml(ctaLabel) + '</a>' : ''),
           'Automated notice from CoWatch. Please do not reply directly — for assistance, contact <a href="mailto:' + escapeHtml(supportEmail) + '">' + escapeHtml(supportEmail) + '</a>.'),
@@ -169,7 +173,7 @@ export function renderEmailTemplate(
       const safeCta = ctaUrl ? safeUrl(ctaUrl, nodeEnv) : '';
       const securityEmail = contacts.security || DEFAULT_CONTACTS.security;
       return {
-        subject: 'CoWatch Security Notice: ' + eventTitle,
+        subject: sanitizeSubject('CoWatch Security Notice: ' + eventTitle),
         html: base('Security Notice',
           '<p><strong>' + escapeHtml(eventTitle) + '</strong></p>' +
           '<p>' + escapeHtml(message) + '</p>' +
