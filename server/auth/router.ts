@@ -439,8 +439,9 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
   });
 
   // ── MFA Routes (TOTP, WebAuthn Passkeys, Recovery Codes) ──────────────────
+  // Security boundary: never read auth audience from URL query parameters.
   const resolveMfaAudience = (req: Request): AuthAudience =>
-    req.body?.audience === "admin" || req.query.audience === "admin" ? "admin" : "customer";
+    req.body?.audience === "admin" ? "admin" : "customer";
 
   router.post("/api/auth/mfa/verify", async (req: Request, res: Response) => {
     if (!isOriginAllowed(req)) {

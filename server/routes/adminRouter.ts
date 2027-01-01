@@ -46,7 +46,7 @@ import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
 import { coreRedis, edgeRedis, metricsRedis, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   ADMIN_ROLES,
   ROLE_PERMISSIONS,
@@ -60,7 +60,22 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_HASH_RE = /^[0-9a-f]{64}$/i;
+const SAFE_KEY_RE = /^[a-z0-9._-]+$/i;
+const MAX_PAGINATION_PAGE = 10000;
 const REPORT_STATUSES = ["pending", "investigating", "resolved", "dismissed"] as const;
+
+function rejectUnexpectedBodyKeys(req: Request, res: Response, allowedKeys: readonly string[]): boolean {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return false;
+  }
+  const allow = new Set(allowedKeys);
+  const unexpected = Object.keys(req.body).filter((key) => !allow.has(key));
+  if (unexpected.length > 0) {
+    res.status(400).json({ error: "Payload contains unrecognized or server-managed fields" });
+    return true;
+  }
+  return false;
+}
 
 function getAuthSql() {
   const isCustom = config.AUTH_ENGINE === "custom";
@@ -81,7 +96,7 @@ type AuthedRequest = Request & { admin?: AdminPrincipal };
 function parsePagination(query: Request["query"], maxLimit = 50) {
   const rawPage = Number(query.page);
   const rawLimit = Number(query.limit);
-  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? Math.min(MAX_PAGINATION_PAGE, rawPage) : 1;
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(maxLimit, rawLimit) : 20;
   return { page, limit, offset: (page - 1) * limit };
 }
@@ -1153,7 +1168,8 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const pool = requireDb(res);
     if (!pool) return;
     const { page, limit, offset } = parsePagination(req.query);
-    const planId = typeof req.query.planId === "string" && req.query.planId.trim() ? req.query.planId.trim() : null;
+    const rawPlanId = typeof req.query.planId === "string" ? req.query.planId.trim().slice(0, 64) : "";
+    const planId = rawPlanId && SAFE_KEY_RE.test(rawPlanId) ? rawPlanId : null;
 
     try {
       const countRes = await pool.query<{ total: number }>(
@@ -1202,6 +1218,18 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       return;
     }
 
+    if (rejectUnexpectedBodyKeys(req, res, [
+      "plan_id",
+      "enabled",
+      "reason",
+      "override_total_rooms",
+      "override_watch_rooms",
+      "override_permanent_rooms",
+      "override_participant_capacity",
+      "override_room_duration_hours",
+    ])) {
+      return;
+    }
     const body = req.body || {};
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
     if (reason.length < 3) {
@@ -1302,6 +1330,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.post("/api/admin/announcements", requirePerm("announcements:write"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, ["title", "body", "level", "action_label", "action_url", "is_active"])) {
+      return;
+    }
     const { title, body, level, action_label, action_url, is_active } = req.body || {};
     if (typeof title !== "string" || title.trim().length < 2 || title.trim().length > 160) {
       res.status(400).json({ error: "Title must be 2-160 characters" });
@@ -1350,6 +1381,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const { id } = req.params;
     if (!UUID_RE.test(id)) {
       res.status(400).json({ error: "Invalid announcement ID" });
+      return;
+    }
+    if (rejectUnexpectedBodyKeys(req, res, ["title", "body", "level", "action_label", "action_url", "is_active"])) {
       return;
     }
     const body = req.body || {};
@@ -1446,6 +1480,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.post("/api/admin/notifications/broadcast", requirePerm("announcements:write"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, ["title", "body", "userIds", "actionUrl", "reason", "sendEmail"])) {
+      return;
+    }
     const { title, body, userIds, actionUrl, reason, sendEmail } = req.body || {};
     if (typeof title !== "string" || title.trim().length < 2 || title.trim().length > 160) {
       res.status(400).json({ error: "Title must be 2-160 characters" });
@@ -1476,11 +1513,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       targetIds = validIds.slice(0, 500);
     }
 
-    const eventId = `SYSTEM_ANNOUNCEMENT:${Date.now()}:${req.admin!.userId.slice(0, 8)}`;
+    const eventId = `SYSTEM_ANNOUNCEMENT:${Date.now()}:${randomBytes(8).toString("hex")}`;
     const metadata = JSON.stringify({
       action: safeActionUrl ? "open_external" : "go_home",
       ...(safeActionUrl ? { targetUrl: safeActionUrl } : {}),
-      sentByAdmin: req.admin!.userId,
     });
 
     try {
@@ -1825,8 +1861,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const pool = requireDb(res);
     if (!pool) return;
     const { page, limit, offset } = parsePagination(req.query, 100);
-    const action = typeof req.query.action === "string" && req.query.action.trim() ? req.query.action.trim() : null;
-    const targetType = typeof req.query.targetType === "string" && req.query.targetType.trim() ? req.query.targetType.trim() : null;
+    const rawAction = typeof req.query.action === "string" ? req.query.action.trim().slice(0, 80) : "";
+    const action = rawAction && SAFE_KEY_RE.test(rawAction) ? rawAction : null;
+    const rawTargetType = typeof req.query.targetType === "string" ? req.query.targetType.trim().slice(0, 80) : "";
+    const targetType = rawTargetType && SAFE_KEY_RE.test(rawTargetType) ? rawTargetType : null;
     const actorId = typeof req.query.actorId === "string" && UUID_RE.test(req.query.actorId) ? req.query.actorId : null;
 
     try {

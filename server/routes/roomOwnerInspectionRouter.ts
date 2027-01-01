@@ -85,11 +85,11 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
         return;
       }
       const hasPagination = req.query.limit !== undefined || req.query.page !== undefined;
-      const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
-      const limit = hasPagination ? Math.max(1, Math.min(100, parseInt(String(req.query.limit || "12"), 10) || 12)) : 0;
+      const page = Math.min(10000, Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1));
+      const limit = hasPagination ? Math.max(1, Math.min(50, parseInt(String(req.query.limit || "12"), 10) || 12)) : 0;
       const offset = (page - 1) * limit;
 
-      const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+      const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : "";
       const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
       const access = typeof req.query.access === "string" ? req.query.access.trim() : "";
       const chat = typeof req.query.chat === "string" ? req.query.chat.trim() : "";
@@ -213,13 +213,13 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
               : (r.isPasscodeProtected || r.owner_passcode ? "passcode" : "open");
         const isPasscodeProtected = accessPolicy === "passcode";
         const currentPasscode = (isEnded || !isPasscodeProtected || !r.owner_passcode) ? null : decryptPasscode(r.owner_passcode);
+        const { owner_passcode: _encryptedPasscode, ...safeRoom } = r;
         return {
           roomId: r.roomId,
           joiningId: r.joining_id,
-          ...r,
+          ...safeRoom,
           accessPolicy,
           isPasscodeProtected,
-          owner_passcode: undefined,
           currentPasscode,
           status: derivedStatus,
         };
@@ -332,15 +332,30 @@ export function createRoomOwnerInspectionRouter(options: RoomOwnerInspectionRout
       );
       const chatSummary = chatSummaryResult?.rows[0] || { messagesCount: 0, lastMessageAt: null };
 
+      const { owner_passcode: _encryptedPasscode, ...safeRoom } = room;
+      const redactedLifecycleEvents = (lifecycleResult?.rows ?? []).map((ev: any) => {
+        const rawActor = typeof ev.actor === "string" ? ev.actor : "";
+        let safeActor = "system";
+        if (rawActor === decoded.uid) {
+          safeActor = "owner";
+        } else if (/^admin:/i.test(rawActor)) {
+          safeActor = "administrator";
+        } else if (/^system|^scheduler|^auto/i.test(rawActor) || !rawActor) {
+          safeActor = "system";
+        } else if (rawActor.includes("@") || /^[0-9a-f-]{20,}$/i.test(rawActor)) {
+          safeActor = "administrator";
+        }
+        return { ...ev, actor: safeActor };
+      });
+
       res.json({
         roomId: room.roomId,
         joiningId: room.joining_id,
-        ...room,
+        ...safeRoom,
         accessPolicy,
         isPasscodeProtected,
-        owner_passcode: undefined,
         currentPasscode,
-        lifecycleEvents: lifecycleResult?.rows ?? [],
+        lifecycleEvents: redactedLifecycleEvents,
         recentMessages: messagesResult?.rows.reverse() ?? [],
         chatSummary: {
           messagesCount: chatSummary.messagesCount || 0,

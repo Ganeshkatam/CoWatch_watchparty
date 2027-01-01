@@ -196,9 +196,21 @@ async function runAdminRouterTests() {
     check("moderator can disable user rooms -> 200", accRes.status === 200);
     check("user.rooms_disabled recorded in audit logs", auditLogs.some((a) => a.action === "user.rooms_disabled" && a.target_id === REGULAR));
 
-    // 6. Strict input validation
+    // 6. Strict input validation & rejection of server-managed body fields
     check("Invalid UUID on room end -> 400", (await req("POST", "/api/admin/rooms/not-a-uuid/end", MOD, { reason: "bad id" })).status === 400);
     check("Missing reason on user access update -> 400", (await req("PATCH", `/api/admin/users/${REGULAR}/access`, MOD, { enabled: false, reason: "a" })).status === 400);
+    check(
+      "Server-managed field rejected on subscription patch -> 400",
+      (await req("PATCH", `/api/admin/subscriptions/accounts/${REGULAR}`, SUPER, { plan_id: "free", reason: "test", account_id: SUPER })).status === 400,
+    );
+    check(
+      "Server-managed field rejected on announcement create -> 400",
+      (await req("POST", "/api/admin/announcements", SUPER, { title: "Notice", body: "Body text", published_at: "2020-01-01" })).status === 400,
+    );
+    check(
+      "Server-managed field rejected on broadcast -> 400",
+      (await req("POST", "/api/admin/notifications/broadcast", SUPER, { title: "Notice", body: "Body text", reason: "audit", sentByAdmin: "spoof" })).status === 400,
+    );
 
     // 7. Production Origin defense-in-depth check
     const prevEnv = process.env.NODE_ENV;
