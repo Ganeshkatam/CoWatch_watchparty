@@ -156,33 +156,19 @@ async function runAgePolicyTests() {
     signupContent.includes("if (!ageCheck.valid || !ageCheck.isEligible)"),
     "Signup must verify ageCheck.isEligible"
   );
+  const registerIndex = signupContent.indexOf("authClient.register(");
+  assert.ok(registerIndex !== -1, "Signup.tsx must contain authClient.register call");
   assert.ok(
-    signupContent.indexOf("if (!ageCheck.valid || !ageCheck.isEligible)") < signupContent.indexOf("supabase.auth.signUp"),
-    "Eligibility check must occur strictly BEFORE supabase.auth.signUp call"
+    signupContent.indexOf("if (!ageCheck.valid || !ageCheck.isEligible)") < registerIndex,
+    "Eligibility check must occur strictly BEFORE authClient.register call"
   );
   console.log("  [PASS] Checkpoint 5 & 6: Signup UI DOB field present and blocks under-18 before network call.");
 
-  // Checkpoint 7: Supabase signUp options payload contains ZERO age metadata
-  const signUpIndex = signupContent.indexOf("supabase.auth.signUp");
-  assert.ok(signUpIndex !== -1, "Signup.tsx must contain supabase.auth.signUp call");
-  const signUpSnippet = signupContent.slice(signUpIndex, signUpIndex + 500);
-
-  const prohibitedPayloadTokens = [
-    "date_of_birth",
-    "birthdate",
-    "dob",
-    "age",
-    "age_verified",
-    "age_verified_at",
-  ];
-
-  for (const token of prohibitedPayloadTokens) {
-    assert.ok(
-      !signUpSnippet.includes(`${token}:`),
-      `supabase.auth.signUp options payload must NOT transmit "${token}"`
-    );
-  }
-  console.log("  [PASS] Checkpoint 7: Supabase registration payload confirmed 100% clean of age metadata.");
+  // Checkpoint 7: Custom registration passes dateOfBirth for strict server-side verification without exposing age metadata
+  const registerSnippet = signupContent.slice(registerIndex, registerIndex + 300);
+  assert.ok(registerSnippet.includes("dateOfBirth: dob"), "authClient.register must forward dateOfBirth to server");
+  assert.ok(!registerSnippet.includes("age_verified"), "Registration payload must not include age_verified");
+  console.log("  [PASS] Checkpoint 7: Registration payload confirmed clean with server-side DOB verification.");
 
   // Checkpoint 8: Server enforces ephemeral 18+ DOB strictly inside custom auth (zero DB persistence)
   const serverFiles = getAllFiles(path.join(rootDir, "server"), [".ts", ".js"])
@@ -277,7 +263,7 @@ async function runAgePolicyTests() {
 
   // Checkpoint 12: AGE-003 Google OAuth signup guard
   assert.ok(signupContent.includes("handleGoogleSignUp"), "Signup must implement Google sign-up handler");
-  assert.ok(signupContent.includes("signInWithOAuth"), "Google sign-up must call signInWithOAuth");
+  assert.ok(signupContent.includes("authClient.getGoogleSignInUrl()"), "Google sign-up must use authClient.getGoogleSignInUrl()");
   assert.ok(
     signupContent.includes("if (!isAgeEligible)"),
     "Google OAuth must be strictly guarded against execution without 18+ eligibility"

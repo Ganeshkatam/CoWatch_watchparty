@@ -97,13 +97,12 @@ async function runTests() {
     'Test 8 Failed: validateUserToken must check Supabase native user.email_confirmed_at'
   );
 
-  // Test 9: VerifyEmail uses pure Supabase Auth resend
+  // Test 9: VerifyEmail delegates email resend to custom authClient
   const verifyEmailSource = fs.readFileSync(path.resolve('web/src/components/Auth/VerifyEmail.tsx'), 'utf-8');
   assert(
-    verifyEmailSource.includes('supabase.auth.resend({') &&
-    verifyEmailSource.includes('type: "signup"') &&
+    verifyEmailSource.includes('authClient.resendVerification(') &&
     !verifyEmailSource.includes('/api/auth/send-google-confirmation'),
-    'Test 9 Failed: VerifyEmail must delegate email confirmation solely to Supabase native resend'
+    'Test 9 Failed: VerifyEmail must delegate email confirmation to authClient.resendVerification'
   );
 
   // Test 10: RequireVerifiedEmail guards protected routes based on Supabase email confirmation
