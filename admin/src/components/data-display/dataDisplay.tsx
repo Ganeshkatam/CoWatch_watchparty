@@ -75,7 +75,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   ariaLabel = "Search",
   inputRef,
 }) => (
-  <div className="cw-input-group" style={{ minWidth: 220, flex: "1 1 240px", maxWidth: 360 }}>
+  <div className="cw-input-group cw-search-input-wrap">
     <span className="cw-input-lead" aria-hidden="true">
       <Search size={14} />
     </span>

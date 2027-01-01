@@ -166,14 +166,14 @@ export const AuditLogsPage: React.FC = () => {
                     placeholder="Filter by action name"
                     value={actionFilter}
                     onChange={(e) => updateFilter("action", e.target.value)}
-                    style={{ maxWidth: 260 }}
+                    className="cw-toolbar-input"
                   />
                   <TextInput
                     aria-label="Filter by target type"
                     placeholder="Target type (e.g. user, room)"
                     value={targetTypeFilter}
                     onChange={(e) => updateFilter("targetType", e.target.value)}
-                    style={{ maxWidth: 220 }}
+                    className="cw-toolbar-input"
                   />
                 </>
               }

@@ -90,7 +90,7 @@ export const GlobalSearch: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
   >
     <span className="cw-global-search-lead">
       <Search size={14} aria-hidden="true" />
-      <span>Search...</span>
+      <span className="cw-global-search-label">Search...</span>
     </span>
     <kbd className="cw-global-search-kbd">Ctrl K</kbd>
   </button>
@@ -121,7 +121,7 @@ export const NotificationMenu: React.FC<{
     )}
   >
     {(close) => (
-      <div style={{ padding: "var(--space-3)", minWidth: 260, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+      <div style={{ padding: "var(--space-3)", minWidth: "min(260px, calc(100vw - 32px))", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", fontSize: "var(--text-sm)" }}>
             Platform Alerts
@@ -190,7 +190,7 @@ export const AdminProfileMenu: React.FC<AdminProfileMenuProps> = ({
     }}
   >
     {(close) => (
-      <div style={{ minWidth: 230, padding: "var(--space-1)" }}>
+      <div style={{ minWidth: "min(230px, calc(100vw - 32px))", padding: "var(--space-1)" }}>
         <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--divider)", marginBottom: "var(--space-1)" }}>
           <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--text-heading)", fontSize: "var(--text-sm)" }}>
             {name || email}

@@ -846,7 +846,7 @@ export const SubscriptionsPage: React.FC = () => {
               onChange={(e) => setPlanForm((f) => ({ ...f, description: e.target.value }))}
             />
           </FormField>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+          <div className="cw-form-grid-2">
             <FormField label="Total rooms" htmlFor="plan-total">
               <TextInput id="plan-total" type="number" min={0} max={500} value={planForm.max_total_rooms} onChange={(e) => setPlanForm((f) => ({ ...f, max_total_rooms: e.target.value }))} />
             </FormField>
@@ -910,7 +910,7 @@ export const SubscriptionsPage: React.FC = () => {
             <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 4 }}>
               Optional custom limits (leave blank to use the plan default):
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+            <div className="cw-form-grid-2">
               <FormField label="Total rooms" htmlFor="ov-total">
                 <TextInput id="ov-total" type="number" min={0} max={500} placeholder="Plan default" value={ovTotal} onChange={(e) => setOvTotal(e.target.value)} />
               </FormField>

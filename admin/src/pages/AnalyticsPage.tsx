@@ -377,37 +377,40 @@ const BucketedBarChart: React.FC<{ buckets: Array<{ label: string; count: number
   if (buckets.length === 0 || total === 0) {
     return <EmptyState title={`No ${unit} in this period`} description="Try switching to a wider date range." />;
   }
+  const minInnerWidth = buckets.length > 7 ? buckets.length * 44 : 0;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 10, alignItems: "end", height: 140, paddingTop: 12 }}>
-        {buckets.map((b, idx) => {
-          const pct = b.count > 0 ? Math.max(10, Math.round((b.count / maxVal) * 100)) : 4;
-          const isLast = idx === buckets.length - 1;
-          return (
-            <div key={b.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
-              <span className="cw-tabular" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontWeight: "var(--weight-semibold)" }}>
-                {b.count}
-              </span>
-              <div
-                style={{
-                  width: "100%",
-                  maxWidth: 48,
-                  height: `${pct}%`,
-                  borderRadius: "var(--radius-sm) var(--radius-sm) 2px 2px",
-                  background: b.count === 0 ? "var(--bg-elevated)" : isLast ? "var(--brand-primary)" : "var(--brand-primary-soft)",
-                  border: b.count > 0 && !isLast ? "1px solid var(--brand-primary)" : "none",
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 8 }}>
-        {buckets.map((b) => (
-          <span key={b.label} style={{ fontSize: "10px", color: "var(--text-muted)", textAlign: "center", lineHeight: 1.2 }}>
-            {b.label}
-          </span>
-        ))}
+    <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minWidth: minInnerWidth > 0 ? `${minInnerWidth}px` : undefined }}>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 10, alignItems: "end", height: 140, paddingTop: 12 }}>
+          {buckets.map((b, idx) => {
+            const pct = b.count > 0 ? Math.max(10, Math.round((b.count / maxVal) * 100)) : 4;
+            const isLast = idx === buckets.length - 1;
+            return (
+              <div key={b.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
+                <span className="cw-tabular" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontWeight: "var(--weight-semibold)" }}>
+                  {b.count}
+                </span>
+                <div
+                  style={{
+                    width: "100%",
+                    maxWidth: 48,
+                    height: `${pct}%`,
+                    borderRadius: "var(--radius-sm) var(--radius-sm) 2px 2px",
+                    background: b.count === 0 ? "var(--bg-elevated)" : isLast ? "var(--brand-primary)" : "var(--brand-primary-soft)",
+                    border: b.count > 0 && !isLast ? "1px solid var(--brand-primary)" : "none",
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`, gap: 8 }}>
+          {buckets.map((b) => (
+            <span key={b.label} style={{ fontSize: "10px", color: "var(--text-muted)", textAlign: "center", lineHeight: 1.2 }}>
+              {b.label}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
