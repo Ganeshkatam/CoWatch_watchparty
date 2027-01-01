@@ -29,7 +29,7 @@ function getAllFiles(dir: string, extFilter: string[]): string[] {
     const filePath = path.join(dir, file);
     const stat = fs.statSync(filePath);
     if (stat && stat.isDirectory()) {
-      if (file !== "node_modules" && file !== "build" && file !== ".git") {
+      if (file !== "node_modules" && file !== "build" && file !== "dist" && file !== ".git") {
         results = results.concat(getAllFiles(filePath, extFilter));
       }
     } else {

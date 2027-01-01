@@ -1,4 +1,4 @@
-import type MediasoupClient from "mediasoup-client";
+import type * as MediasoupClient from "mediasoup-client";
 import React from "react";
 import { Badge, Loader, Overlay, Title, Tabs, Text } from "@mantine/core";
 import io, { Socket } from "socket.io-client";
@@ -3090,7 +3090,7 @@ export class App extends React.Component<AppProps, AppState> {
           producerId,
           kind,
           rtpParameters,
-          //@ts-expect-error
+          //@ts-expect-error mediasoup-client ConsumerOptions omits codecOptions
           codecOptions,
         });
 
