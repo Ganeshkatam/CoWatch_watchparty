@@ -21,7 +21,7 @@ import { adminFetch, formatDate } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
 import { Button, CopyButton, IconButton, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
-import { Avatar, EmptyState, FilterDropdown, RelativeTime, SearchInput, StatusBadge } from "../components/data-display";
+import { Avatar, computeSharePct, EmptyState, FilterDropdown, KpiTrend, RelativeTime, SearchInput, StatusBadge, type KpiTrendProps } from "../components/data-display";
 import { ConfirmationDialog, ErrorState, Skeleton, useToast } from "../components/feedback";
 import type { AdminRoomRow, OverviewData, PaginatedResponse } from "../types";
 
@@ -62,10 +62,11 @@ interface RoomDetailPayload {
   }>;
 }
 
-const RoomsKpi: React.FC<{ icon: React.ReactNode; label: string; value: number | string }> = ({
+const RoomsKpi: React.FC<{ icon: React.ReactNode; label: string; value: number | string; trend?: KpiTrendProps }> = ({
   icon,
   label,
   value,
+  trend,
 }) => {
   const animated = useCountUp(value);
   return (
@@ -73,10 +74,11 @@ const RoomsKpi: React.FC<{ icon: React.ReactNode; label: string; value: number |
       <span className="cw-dash-kpi-icon" aria-hidden="true">
         {icon}
       </span>
-      <div style={{ minWidth: 0 }}>
+      <div className="cw-dash-kpi-body">
         <div className="cw-dash-kpi-label">{label}</div>
         <div className="cw-dash-kpi-value cw-tabular">{animated}</div>
       </div>
+      {trend && <KpiTrend {...trend} />}
     </div>
   );
 };
@@ -318,10 +320,62 @@ export const RoomsPage: React.FC = () => {
 
       {/* 4 Live KPI Cards */}
       <div ref={kpiRef} className="cw-dash-kpi-grid">
-        <RoomsKpi icon={<Play size={20} />} label="Active Rooms" value={overview?.rooms.active ?? "—"} />
-        <RoomsKpi icon={<Calendar size={20} />} label="Permanent Rooms" value={overview?.rooms.permanent ?? "—"} />
-        <RoomsKpi icon={<CheckCircle2 size={20} />} label="Ended / Expired" value={endedTotal} />
-        <RoomsKpi icon={<Users size={20} />} label="Live Participants" value={overview?.rooms.liveParticipants ?? "—"} />
+        <RoomsKpi
+          icon={<Play size={20} />}
+          label="Active Rooms"
+          value={overview?.rooms.active ?? "—"}
+          trend={
+            overview?.trends
+              ? {
+                  pct: overview.trends.rooms.changePct,
+                  label: "vs. last 7 days",
+                  fallbackText: overview.trends.rooms.current ? `+${overview.trends.rooms.current} new` : "—",
+                }
+              : undefined
+          }
+        />
+        <RoomsKpi
+          icon={<Calendar size={20} />}
+          label="Permanent Rooms"
+          value={overview?.rooms.permanent ?? "—"}
+          trend={
+            overview
+              ? {
+                  pct: computeSharePct(overview.rooms.permanent, overview.rooms.total),
+                  label: "of rooms",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
+        <RoomsKpi
+          icon={<CheckCircle2 size={20} />}
+          label="Ended / Expired"
+          value={endedTotal}
+          trend={
+            overview && typeof endedTotal === "number"
+              ? {
+                  pct: computeSharePct(endedTotal, overview.rooms.total),
+                  label: "of rooms",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
+        <RoomsKpi
+          icon={<Users size={20} />}
+          label="Live Participants"
+          value={overview?.rooms.liveParticipants ?? "—"}
+          trend={
+            overview
+              ? {
+                  pct: computeSharePct(overview.rooms.liveParticipants, overview.rooms.activeCapacity ?? 0),
+                  label: "of active cap",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
       </div>
 
       {/* Filters & View Switch */}

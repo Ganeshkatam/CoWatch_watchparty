@@ -112,6 +112,14 @@ function isSafeHttpUrl(value: unknown): value is string {
   }
 }
 
+function computePctChange(current: number, previous: number): number | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  if (previous <= 0) {
+    return current === 0 ? 0 : null;
+  }
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
 function parseOptionalBoundedInt(value: unknown, min: number, max: number): number | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
@@ -194,6 +202,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         emailsRes,
         announcementsRes,
         recentAuditRes,
+        trendsRes,
       ] = await Promise.all([
         pool.query<{ total: number; verified: number; unverified: number; disabled_rooms: number }>(`
           SELECT
@@ -203,14 +212,15 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
             (SELECT COUNT(*)::int FROM public.account_room_limits WHERE enabled = false) AS disabled_rooms
           FROM ${getAuthSql().table} u
         `),
-        pool.query<{ total: number; active: number; inactive: number; permanent: number; expired: number; ended: number }>(`
+        pool.query<{ total: number; active: number; inactive: number; permanent: number; expired: number; ended: number; active_capacity: number }>(`
           SELECT
             COUNT(*)::int AS total,
             COUNT(*) FILTER (WHERE status = 'active')::int AS active,
             COUNT(*) FILTER (WHERE status = 'inactive')::int AS inactive,
             COUNT(*) FILTER (WHERE "isPermanent" = true)::int AS permanent,
             COUNT(*) FILTER (WHERE status = 'expired')::int AS expired,
-            COUNT(*) FILTER (WHERE status = 'ended')::int AS ended
+            COUNT(*) FILTER (WHERE status = 'ended')::int AS ended,
+            COALESCE(SUM(max_participants) FILTER (WHERE status = 'active'), 0)::int AS active_capacity
           FROM public.rooms
         `),
         pool.query<{ pending: number; investigating: number; total: number }>(`
@@ -247,6 +257,26 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           ORDER BY created_at DESC
           LIMIT 8
         `),
+        pool.query<{
+          users_curr: number;
+          users_prev: number;
+          rooms_curr: number;
+          rooms_prev: number;
+          reports_curr: number;
+          reports_prev: number;
+          emails_failed_curr: number;
+          emails_failed_prev: number;
+        }>(`
+          SELECT
+            (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE created_at >= clock_timestamp() - interval '7 days') AS users_curr,
+            (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE created_at >= clock_timestamp() - interval '14 days' AND created_at < clock_timestamp() - interval '7 days') AS users_prev,
+            (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime" >= clock_timestamp() - interval '7 days') AS rooms_curr,
+            (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime" >= clock_timestamp() - interval '14 days' AND "creationTime" < clock_timestamp() - interval '7 days') AS rooms_prev,
+            (SELECT COUNT(*)::int FROM public.abuse_reports WHERE created_at >= clock_timestamp() - interval '7 days') AS reports_curr,
+            (SELECT COUNT(*)::int FROM public.abuse_reports WHERE created_at >= clock_timestamp() - interval '14 days' AND created_at < clock_timestamp() - interval '7 days') AS reports_prev,
+            (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at >= clock_timestamp() - interval '7 days') AS emails_failed_curr,
+            (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at >= clock_timestamp() - interval '14 days' AND created_at < clock_timestamp() - interval '7 days') AS emails_failed_prev
+        `),
       ]);
 
       const uniqueLiveRooms = Array.from(new Set(rooms.values()));
@@ -254,14 +284,54 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         (sum, r) => sum + (Array.isArray(r.roster) ? r.roster.filter((p) => !p.isScreenShare).length : 0),
         0,
       );
+      const t = trendsRes.rows[0] ?? {
+        users_curr: 0,
+        users_prev: 0,
+        rooms_curr: 0,
+        rooms_prev: 0,
+        reports_curr: 0,
+        reports_prev: 0,
+        emails_failed_curr: 0,
+        emails_failed_prev: 0,
+      };
+      const roomsRow = roomsRes.rows[0] ?? { total: 0, active: 0, inactive: 0, permanent: 0, expired: 0, ended: 0, active_capacity: 0 };
 
       res.json({
         generatedAt: new Date().toISOString(),
         users: usersRes.rows[0] ?? { total: 0, verified: 0, unverified: 0, disabled_rooms: 0 },
         rooms: {
-          ...(roomsRes.rows[0] ?? { total: 0, active: 0, inactive: 0, permanent: 0, expired: 0, ended: 0 }),
+          total: roomsRow.total,
+          active: roomsRow.active,
+          inactive: roomsRow.inactive,
+          permanent: roomsRow.permanent,
+          expired: roomsRow.expired,
+          ended: roomsRow.ended,
+          activeCapacity: roomsRow.active_capacity,
           liveInMemory: uniqueLiveRooms.length,
           liveParticipants,
+        },
+        trends: {
+          windowDays: 7,
+          users: {
+            current: t.users_curr,
+            previous: t.users_prev,
+            changePct: computePctChange(t.users_curr, t.users_prev),
+          },
+          rooms: {
+            current: t.rooms_curr,
+            previous: t.rooms_prev,
+            changePct: computePctChange(t.rooms_curr, t.rooms_prev),
+          },
+          reports: {
+            current: t.reports_curr,
+            previous: t.reports_prev,
+            changePct: computePctChange(t.reports_curr, t.reports_prev),
+          },
+          emailsFailed: {
+            current: t.emails_failed_curr,
+            previous: t.emails_failed_prev,
+            changePct: computePctChange(t.emails_failed_curr, t.emails_failed_prev),
+          },
         },
         moderation: {
           reports: reportsRes.rows[0] ?? { total: 0, pending: 0, investigating: 0 },
@@ -304,6 +374,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         feedbackSummaryRes,
         emailsByStatusRes,
         plansDistRes,
+        prevWindowRes,
       ] = await Promise.all([
         pool.query<{ day: string; count: number }>(
           `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(u.id)::int AS count
@@ -342,12 +413,49 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         pool.query<{ plan_id: string; count: number }>(
           `SELECT plan_id, COUNT(*)::int AS count FROM public.account_room_limits GROUP BY plan_id ORDER BY count DESC`,
         ),
+        pool.query<{
+          signups_curr: number;
+          signups_prev: number;
+          rooms_curr: number;
+          rooms_prev: number;
+          email_sent_curr: number;
+          email_failed_curr: number;
+          email_sent_prev: number;
+          email_failed_prev: number;
+          rating_curr: string | null;
+          rating_prev: string | null;
+        }>(
+          `SELECT
+             (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE created_at::date >= current_date - ($1::int - 1)) AS signups_curr,
+             (SELECT COUNT(*)::int FROM ${getAuthSql().table} WHERE created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS signups_prev,
+             (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime"::date >= current_date - ($1::int - 1)) AS rooms_curr,
+             (SELECT COUNT(*)::int FROM public.rooms WHERE "creationTime"::date >= current_date - ($1::int * 2 - 1) AND "creationTime"::date < current_date - ($1::int - 1)) AS rooms_prev,
+             (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int - 1)) AS email_sent_curr,
+             (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at::date >= current_date - ($1::int - 1)) AS email_failed_curr,
+             (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'SENT' AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS email_sent_prev,
+             (SELECT COUNT(*)::int FROM public.email_outbox WHERE UPPER(status) = 'FAILED' AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS email_failed_prev,
+             (SELECT ROUND(AVG(rating)::numeric, 2)::text FROM public.feedback WHERE rating IS NOT NULL AND created_at::date >= current_date - ($1::int - 1)) AS rating_curr,
+             (SELECT ROUND(AVG(rating)::numeric, 2)::text FROM public.feedback WHERE rating IS NOT NULL AND created_at::date >= current_date - ($1::int * 2 - 1) AND created_at::date < current_date - ($1::int - 1)) AS rating_prev`,
+          [days],
+        ),
       ]);
 
       const emailMap = new Map(emailsByStatusRes.rows.map((r) => [r.status, r.count]));
       const sent = emailMap.get("SENT") || 0;
       const failed = emailMap.get("FAILED") || 0;
       const emailDeliveryRate = sent + failed > 0 ? Math.round((sent / (sent + failed)) * 1000) / 10 : null;
+      const pw = prevWindowRes.rows[0];
+      const currEmailRate = pw && pw.email_sent_curr + pw.email_failed_curr > 0
+        ? Math.round((pw.email_sent_curr / (pw.email_sent_curr + pw.email_failed_curr)) * 1000) / 10
+        : null;
+      const prevEmailRate = pw && pw.email_sent_prev + pw.email_failed_prev > 0
+        ? Math.round((pw.email_sent_prev / (pw.email_sent_prev + pw.email_failed_prev)) * 1000) / 10
+        : null;
+      const emailRateChangePts = currEmailRate !== null && prevEmailRate !== null
+        ? Math.round((currEmailRate - prevEmailRate) * 10) / 10
+        : null;
+      const ratingCurrNum = pw?.rating_curr ? Number(pw.rating_curr) : null;
+      const ratingPrevNum = pw?.rating_prev ? Number(pw.rating_prev) : null;
 
       res.json({
         generatedAt: new Date().toISOString(),
@@ -355,6 +463,30 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         series: {
           signups: signupsSeriesRes.rows,
           roomsCreated: roomsSeriesRes.rows,
+        },
+        trends: {
+          signups: {
+            current: pw?.signups_curr ?? 0,
+            previous: pw?.signups_prev ?? 0,
+            changePct: pw ? computePctChange(pw.signups_curr, pw.signups_prev) : null,
+          },
+          roomsCreated: {
+            current: pw?.rooms_curr ?? 0,
+            previous: pw?.rooms_prev ?? 0,
+            changePct: pw ? computePctChange(pw.rooms_curr, pw.rooms_prev) : null,
+          },
+          emailDeliveryRate: {
+            current: currEmailRate,
+            previous: prevEmailRate,
+            changePts: emailRateChangePts,
+          },
+          feedbackAvgRating: {
+            current: ratingCurrNum,
+            previous: ratingPrevNum,
+            changePct: ratingCurrNum !== null && ratingPrevNum !== null
+              ? computePctChange(ratingCurrNum, ratingPrevNum)
+              : null,
+          },
         },
         breakdowns: {
           roomsByStatus: roomsByStatusRes.rows,

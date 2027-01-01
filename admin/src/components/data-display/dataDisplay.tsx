@@ -1,5 +1,5 @@
 import React from "react";
-import { Inbox, Search, X } from "lucide-react";
+import { Inbox, Minus, Search, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useCountUp } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
 import { Skeleton } from "../feedback/feedback";
@@ -264,23 +264,95 @@ export function DataTable<T>({
   );
 }
 
-/* ── MetricCard, ChartContainer, DataSummary ─────────────────────────────── */
+/* ── KpiTrend, MetricCard, ChartContainer, DataSummary ───────────────────── */
+export function computeSharePct(part: number, total: number): number | null {
+  if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return null;
+  return Math.round((part / total) * 1000) / 10;
+}
+
+export interface KpiTrendProps {
+  pct?: number | null;
+  label: string;
+  /** When true, positive deltas render as danger and negative deltas as success (e.g., failed emails). */
+  invert?: boolean;
+  /** When true, renders neutral share percentage without directional arrows (e.g., "84.6% of users"). */
+  isShare?: boolean;
+  /** Shown when pct is null/undefined (e.g., "New" when previous period was 0 and current > 0). */
+  fallbackText?: string;
+}
+
+export const KpiTrend: React.FC<KpiTrendProps> = ({
+  pct,
+  label,
+  invert = false,
+  isShare = false,
+  fallbackText = "—",
+}) => {
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) {
+    return (
+      <div className="cw-kpi-trend">
+        <span className="cw-kpi-trend-val is-flat cw-tabular">{fallbackText}</span>
+        <span className="cw-kpi-trend-sub">{label}</span>
+      </div>
+    );
+  }
+
+  if (isShare) {
+    return (
+      <div className="cw-kpi-trend">
+        <span className="cw-kpi-trend-val is-flat cw-tabular">{`${pct.toFixed(1)}%`}</span>
+        <span className="cw-kpi-trend-sub">{label}</span>
+      </div>
+    );
+  }
+
+  const isZero = Math.abs(pct) < 0.05;
+  const isPositive = pct > 0;
+  const toneClass = isZero
+    ? "is-flat"
+    : (isPositive ? !invert : invert)
+      ? "is-up"
+      : "is-down";
+  const sign = isPositive ? "+" : "";
+  const formatted = `${sign}${pct.toFixed(1)}%`;
+
+  return (
+    <div className="cw-kpi-trend">
+      <span className={`cw-kpi-trend-val ${toneClass} cw-tabular`}>
+        {isZero ? (
+          <Minus size={13} aria-hidden="true" />
+        ) : isPositive ? (
+          <TrendingUp size={13} aria-hidden="true" />
+        ) : (
+          <TrendingDown size={13} aria-hidden="true" />
+        )}
+        <span>{formatted}</span>
+      </span>
+      <span className="cw-kpi-trend-sub">{label}</span>
+    </div>
+  );
+};
+
 export interface MetricCardProps {
   label: string;
   value: string | number;
   meta?: string;
+  trend?: KpiTrendProps;
   loading?: boolean;
 }
 
-export const MetricCard: React.FC<MetricCardProps> = ({ label, value, meta, loading }) => {
+export const MetricCard: React.FC<MetricCardProps> = ({ label, value, meta, trend, loading }) => {
   const animatedValue = useCountUp(value);
   return (
     <div className="cw-metric">
-      <div className="cw-metric-label">{label}</div>
-      <div className="cw-metric-value">
-        {loading ? <Skeleton height={26} width={72} /> : animatedValue}
+      <div className="cw-metric-main">
+        <div className="cw-metric-label">{label}</div>
+        <div className="cw-metric-value">
+          {loading ? <Skeleton height={26} width={72} /> : animatedValue}
+        </div>
+        {meta && <div className="cw-metric-meta">{meta}</div>}
       </div>
-      {meta && <div className="cw-metric-meta">{meta}</div>}
+      {!loading && trend && <KpiTrend {...trend} />}
     </div>
   );
 };

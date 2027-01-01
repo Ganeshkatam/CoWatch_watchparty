@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { useStaggerChildren } from "../theme/motion";
 import { Button, Pagination, Tabs } from "../components/ui/index";
 import { Breadcrumbs, PageHeader } from "../components/navigation";
-import { DataTable, EmptyState, FilterDropdown, MetricCard, StatusBadge, TableToolbar, type ColumnDef } from "../components/data-display";
+import { computeSharePct, DataTable, EmptyState, FilterDropdown, MetricCard, StatusBadge, TableToolbar, type ColumnDef } from "../components/data-display";
 import { ConfirmationDialog, ErrorState, useToast } from "../components/feedback";
 import type { EmailOutboxRow, EmailSuppressionRow, PaginatedResponse } from "../types";
 
@@ -124,6 +124,12 @@ export const EmailsPage: React.FC = () => {
       .filter((x) => x.status.toUpperCase() === s.toUpperCase())
       .reduce((acc, x) => acc + x.count, 0) ?? 0;
 
+  const totalOutboxCount = summary?.byStatus.reduce((acc, x) => acc + x.count, 0) ?? 0;
+  const pendingRetryCount = countFor("PENDING") + countFor("RETRY");
+  const processingCount = countFor("PROCESSING");
+  const sentCount = countFor("SENT");
+  const failedCount = countFor("FAILED");
+
   const outboxColumns = useMemo<ColumnDef<EmailOutboxRow>[]>(() => {
     const cols: ColumnDef<EmailOutboxRow>[] = [
       {
@@ -217,14 +223,30 @@ export const EmailsPage: React.FC = () => {
 
       <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-4)" }}>
-          <MetricCard label="Pending / Retry" value={countFor("PENDING") + countFor("RETRY")} loading={loading && !summary} />
-          <MetricCard label="Processing" value={countFor("PROCESSING")} loading={loading && !summary} />
-          <MetricCard label="Sent" value={countFor("SENT")} loading={loading && !summary} />
+          <MetricCard
+            label="Pending / Retry"
+            value={pendingRetryCount}
+            loading={loading && !summary}
+            trend={summary ? { pct: computeSharePct(pendingRetryCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+          />
+          <MetricCard
+            label="Processing"
+            value={processingCount}
+            loading={loading && !summary}
+            trend={summary ? { pct: computeSharePct(processingCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+          />
+          <MetricCard
+            label="Sent"
+            value={sentCount}
+            loading={loading && !summary}
+            trend={summary ? { pct: computeSharePct(sentCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+          />
           <MetricCard
             label="Failed"
-            value={countFor("FAILED")}
+            value={failedCount}
             meta={`${summary?.suppressionsCount ?? 0} suppressed`}
             loading={loading && !summary}
+            trend={summary ? { pct: computeSharePct(failedCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
           />
         </div>
 

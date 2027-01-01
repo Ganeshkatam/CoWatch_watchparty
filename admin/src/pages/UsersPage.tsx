@@ -19,7 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatRoleLabel } from "../lib/permissions";
 import { useCountUp, useOverlayAnimation, useStaggerChildren } from "../theme/motion";
 import { Button, CopyButton, IconButton, Pagination, SegmentedControl, Tabs } from "../components/ui/index";
-import { Avatar, EmptyState, FilterDropdown, RelativeTime, SearchInput, StatusBadge } from "../components/data-display";
+import { Avatar, computeSharePct, EmptyState, FilterDropdown, KpiTrend, RelativeTime, SearchInput, StatusBadge, type KpiTrendProps } from "../components/data-display";
 import { FormError, FormField, Textarea, TextInput } from "../components/forms";
 import { ConfirmationDialog, ErrorState, Modal, Skeleton, useToast } from "../components/feedback";
 import type { AdminUserRow, OverviewData, PaginatedResponse } from "../types";
@@ -31,10 +31,11 @@ interface UserDetailPayload {
   roomBans: Array<{ id: string; roomId: string; reason: string | null; created_at: string }>;
 }
 
-const UsersKpi: React.FC<{ icon: React.ReactNode; label: string; value: number | string }> = ({
+const UsersKpi: React.FC<{ icon: React.ReactNode; label: string; value: number | string; trend?: KpiTrendProps }> = ({
   icon,
   label,
   value,
+  trend,
 }) => {
   const animated = useCountUp(value);
   return (
@@ -42,10 +43,11 @@ const UsersKpi: React.FC<{ icon: React.ReactNode; label: string; value: number |
       <span className="cw-dash-kpi-icon" aria-hidden="true">
         {icon}
       </span>
-      <div style={{ minWidth: 0 }}>
+      <div className="cw-dash-kpi-body">
         <div className="cw-dash-kpi-label">{label}</div>
         <div className="cw-dash-kpi-value cw-tabular">{animated}</div>
       </div>
+      {trend && <KpiTrend {...trend} />}
     </div>
   );
 };
@@ -313,10 +315,62 @@ export const UsersPage: React.FC = () => {
 
       {/* 4 Live KPI Cards */}
       <div ref={kpiRef} className="cw-dash-kpi-grid">
-        <UsersKpi icon={<Users size={20} />} label="Total Users" value={overview?.users.total ?? pagination.total} />
-        <UsersKpi icon={<ShieldCheck size={20} />} label="Verified" value={overview?.users.verified ?? "—"} />
-        <UsersKpi icon={<Shield size={20} />} label="Admins" value={adminCount ?? "—"} />
-        <UsersKpi icon={<Ban size={20} />} label="Restricted" value={overview?.users.disabled_rooms ?? "—"} />
+        <UsersKpi
+          icon={<Users size={20} />}
+          label="Total Users"
+          value={overview?.users.total ?? pagination.total}
+          trend={
+            overview?.trends
+              ? {
+                  pct: overview.trends.users.changePct,
+                  label: "vs. last 7 days",
+                  fallbackText: overview.trends.users.current ? `+${overview.trends.users.current} new` : "—",
+                }
+              : undefined
+          }
+        />
+        <UsersKpi
+          icon={<ShieldCheck size={20} />}
+          label="Verified"
+          value={overview?.users.verified ?? "—"}
+          trend={
+            overview
+              ? {
+                  pct: computeSharePct(overview.users.verified, overview.users.total),
+                  label: "of users",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
+        <UsersKpi
+          icon={<Shield size={20} />}
+          label="Admins"
+          value={adminCount ?? "—"}
+          trend={
+            overview && adminCount !== null
+              ? {
+                  pct: computeSharePct(adminCount, overview.users.total),
+                  label: "of users",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
+        <UsersKpi
+          icon={<Ban size={20} />}
+          label="Restricted"
+          value={overview?.users.disabled_rooms ?? "—"}
+          trend={
+            overview
+              ? {
+                  pct: computeSharePct(overview.users.disabled_rooms, overview.users.total),
+                  label: "of users",
+                  isShare: true,
+                }
+              : undefined
+          }
+        />
       </div>
 
       {/* Filters & View Switch */}

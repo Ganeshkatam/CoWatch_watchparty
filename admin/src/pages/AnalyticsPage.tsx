@@ -20,6 +20,12 @@ interface AnalyticsPayload {
     signups: DailyPoint[];
     roomsCreated: DailyPoint[];
   };
+  trends?: {
+    signups: { current: number; previous: number; changePct: number | null };
+    roomsCreated: { current: number; previous: number; changePct: number | null };
+    emailDeliveryRate: { current: number | null; previous: number | null; changePts: number | null };
+    feedbackAvgRating: { current: number | null; previous: number | null; changePct: number | null };
+  };
   breakdowns: {
     roomsByStatus: Array<{ status: string; count: number }>;
     roomsByPolicy: Array<{ policy: string; count: number }>;
@@ -160,19 +166,63 @@ export const AnalyticsPage: React.FC = () => {
       {!error && (
         <div ref={gridRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
-            <MetricCard label={`New Users (${days}d)`} value={signupsTotal} meta="Verified & pending signups" loading={loading} />
-            <MetricCard label={`Rooms Created (${days}d)`} value={roomsTotal} meta="All room kinds" loading={loading} />
+            <MetricCard
+              label={`New Users (${days}d)`}
+              value={signupsTotal}
+              meta="Verified & pending signups"
+              loading={loading}
+              trend={
+                data?.trends
+                  ? {
+                      pct: data.trends.signups.changePct,
+                      label: `vs. prev ${days}d`,
+                      fallbackText: data.trends.signups.current ? `+${data.trends.signups.current} new` : "—",
+                    }
+                  : undefined
+              }
+            />
+            <MetricCard
+              label={`Rooms Created (${days}d)`}
+              value={roomsTotal}
+              meta="All room kinds"
+              loading={loading}
+              trend={
+                data?.trends
+                  ? {
+                      pct: data.trends.roomsCreated.changePct,
+                      label: `vs. prev ${days}d`,
+                      fallbackText: data.trends.roomsCreated.current ? `+${data.trends.roomsCreated.current} new` : "—",
+                    }
+                  : undefined
+              }
+            />
             <MetricCard
               label="Email Delivery Rate"
               value={data?.emailDeliveryRate !== null && data?.emailDeliveryRate !== undefined ? `${data.emailDeliveryRate}%` : "N/A"}
               meta="Sent / (Sent + Failed)"
               loading={loading}
+              trend={
+                data?.trends
+                  ? {
+                      pct: data.trends.emailDeliveryRate.changePts,
+                      label: `vs. prev ${days}d`,
+                    }
+                  : undefined
+              }
             />
             <MetricCard
               label="Avg Feedback Rating"
               value={data?.feedback.avgRating !== null && data?.feedback.avgRating !== undefined ? `${data.feedback.avgRating} / 5` : "N/A"}
               meta={`${data?.feedback.total ?? 0} total submissions`}
               loading={loading}
+              trend={
+                data?.trends
+                  ? {
+                      pct: data.trends.feedbackAvgRating.changePct,
+                      label: `vs. prev ${days}d`,
+                    }
+                  : undefined
+              }
             />
           </div>
 

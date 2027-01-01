@@ -18,7 +18,7 @@ import { adminFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCountUp, useStaggerChildren } from "../theme/motion";
 import { Button, IconButton } from "../components/ui/index";
-import { EmptyState, RelativeTime, StatusBadge } from "../components/data-display";
+import { EmptyState, KpiTrend, RelativeTime, StatusBadge, type KpiTrendProps } from "../components/data-display";
 import { ErrorState, Skeleton } from "../components/feedback";
 import type { AdminRoomRow, OverviewData, PaginatedResponse } from "../types";
 
@@ -37,18 +37,20 @@ const OverviewKpi: React.FC<{
   label: string;
   value: number;
   meta: string;
-}> = ({ icon, label, value, meta }) => {
+  trend?: KpiTrendProps;
+}> = ({ icon, label, value, meta, trend }) => {
   const animated = useCountUp(value);
   return (
     <div className="cw-dash-kpi">
       <span className="cw-dash-kpi-icon" aria-hidden="true">
         {icon}
       </span>
-      <div style={{ minWidth: 0 }}>
+      <div className="cw-dash-kpi-body">
         <div className="cw-dash-kpi-label">{label}</div>
         <div className="cw-dash-kpi-value cw-tabular">{animated}</div>
         <div className="cw-dash-kpi-meta">{meta}</div>
       </div>
+      {trend && <KpiTrend {...trend} />}
     </div>
   );
 };
@@ -177,24 +179,46 @@ export const OverviewPage: React.FC = () => {
               label="Total Users"
               value={data.users.total}
               meta={`${data.users.verified} verified · ${data.users.unverified} unverified`}
+              trend={{
+                pct: data.trends?.users.changePct,
+                label: "vs. last 7 days",
+                fallbackText: data.trends?.users.current ? `+${data.trends.users.current} new` : "—",
+              }}
             />
             <OverviewKpi
               icon={<Tv size={20} />}
               label="Active Rooms"
               value={data.rooms.active}
               meta={`${data.rooms.liveParticipants} live watching`}
+              trend={{
+                pct: data.trends?.rooms.changePct,
+                label: "vs. last 7 days",
+                fallbackText: data.trends?.rooms.current ? `+${data.trends.rooms.current} new` : "—",
+              }}
             />
             <OverviewKpi
               icon={<AlertTriangle size={20} />}
               label="Pending Reports"
               value={data.moderation.reports.pending}
               meta={`${data.moderation.reports.investigating} investigating · ${data.moderation.feedback.new_count} feedback`}
+              trend={{
+                pct: data.trends?.reports.changePct,
+                label: "vs. last 7 days",
+                invert: true,
+                fallbackText: data.trends?.reports.current ? `+${data.trends.reports.current} new` : "—",
+              }}
             />
             <OverviewKpi
               icon={<Mail size={20} />}
               label="Failed Emails"
               value={data.emails.failed}
               meta={`${data.emails.sent} sent · ${data.emails.suppressions} suppressed`}
+              trend={{
+                pct: data.trends?.emailsFailed.changePct,
+                label: "vs. last 7 days",
+                invert: true,
+                fallbackText: data.trends?.emailsFailed.current ? `+${data.trends.emailsFailed.current} new` : "—",
+              }}
             />
           </div>
 

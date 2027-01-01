@@ -9,6 +9,8 @@ export {
   EmptyState,
   DataTable,
   MetricCard,
+  KpiTrend,
+  computeSharePct,
   ChartContainer,
   DataSummary,
   FilterChip,
@@ -25,5 +27,6 @@ export type {
   ColumnDef,
   DataTableProps,
   MetricCardProps,
+  KpiTrendProps,
   DataSummaryItem,
 } from "./dataDisplay";

@@ -38,6 +38,12 @@ export interface PaginatedResponse<T> {
   pagination: Pagination;
 }
 
+export interface KpiTrendMetric {
+  current: number;
+  previous: number;
+  changePct: number | null;
+}
+
 export interface OverviewData {
   generatedAt: string;
   users: { total: number; verified: number; unverified: number; disabled_rooms: number };
@@ -48,8 +54,16 @@ export interface OverviewData {
     permanent: number;
     expired: number;
     ended: number;
+    activeCapacity?: number;
     liveInMemory: number;
     liveParticipants: number;
+  };
+  trends?: {
+    windowDays: number;
+    users: KpiTrendMetric;
+    rooms: KpiTrendMetric;
+    reports: KpiTrendMetric;
+    emailsFailed: KpiTrendMetric;
   };
   moderation: {
     reports: { total: number; pending: number; investigating: number };

@@ -1074,8 +1074,53 @@
   border-radius: var(--radius-lg);
   padding: var(--space-4);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
+}
+
+.cw-dash-kpi-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.cw-kpi-trend {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  align-self: flex-end;
+  gap: 2px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.cw-kpi-trend-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cw-kpi-trend-val.is-up {
+  color: var(--status-success-fg);
+}
+
+.cw-kpi-trend-val.is-down {
+  color: var(--status-danger-fg);
+}
+
+.cw-kpi-trend-val.is-flat {
+  color: var(--text-muted);
+}
+
+.cw-kpi-trend-sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .cw-dash-kpi-icon {
@@ -2010,6 +2055,14 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.cw-metric-main {
+  min-width: 0;
+  flex: 1;
 }
 .cw-metric-label {
   font-size: var(--text-xs);
