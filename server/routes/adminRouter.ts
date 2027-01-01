@@ -3222,20 +3222,100 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get("/api/admin/access/members", requirePerm("access:manage"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    const isCustom = getAuthSql().isCustom;
 
     try {
       const membersRes = await pool.query(`
         SELECT am.user_id, u.email, p.username, p.display_name, am.role,
-               am.granted_by, am.granted_at, am.revoked_at, am.notes
+               am.granted_by, am.granted_at, am.revoked_at, am.notes,
+               ${isCustom
+                 ? `(SELECT COUNT(*)::int FROM app_auth.user_authenticators ua WHERE ua.user_id = am.user_id AND ua.kind = 'totp' AND ua.verified_at IS NOT NULL AND ua.revoked_at IS NULL) > 0 AS mfa_enabled,
+                    (SELECT COUNT(*)::int FROM app_auth.user_sessions s WHERE s.user_id = am.user_id AND s.audience = 'admin' AND s.revoked_at IS NULL AND s.idle_expires_at > clock_timestamp()) AS active_sessions,
+                    (SELECT MAX(s.last_seen_at) FROM app_auth.user_sessions s WHERE s.user_id = am.user_id AND s.audience = 'admin') AS last_seen_at`
+                 : `false AS mfa_enabled, 0::int AS active_sessions, u.last_sign_in_at AS last_seen_at`}
         FROM public.admin_members am
         LEFT JOIN ${getAuthSql().table} u ON u.id = am.user_id
         LEFT JOIN public.profiles p ON p.id = am.user_id
         ORDER BY (CASE WHEN am.revoked_at IS NULL THEN 0 ELSE 1 END), am.granted_at ASC
       `);
+
+      let sessions: unknown[] = [];
+      let recentActivity: unknown[] = [];
+      if (isCustom) {
+        try {
+          const sessRes = await pool.query(`
+            SELECT s.id, s.user_id, u.email, p.display_name, p.username, am.role,
+                   s.ip_address, s.user_agent, s.created_at, s.last_seen_at, s.idle_expires_at
+            FROM app_auth.user_sessions s
+            JOIN public.admin_members am ON am.user_id = s.user_id AND am.revoked_at IS NULL
+            LEFT JOIN app_auth.users u ON u.id = s.user_id
+            LEFT JOIN public.profiles p ON p.id = s.user_id
+            WHERE s.audience = 'admin'
+              AND s.revoked_at IS NULL
+              AND s.idle_expires_at > clock_timestamp()
+            ORDER BY s.last_seen_at DESC NULLS LAST
+            LIMIT 50
+          `);
+          sessions = sessRes.rows;
+        } catch {
+          sessions = [];
+        }
+      }
+
+      try {
+        const actRes = await pool.query(`
+          (SELECT id::text, 'audit' AS kind, action AS title, actor_label AS actor, reason AS detail, created_at::text
+           FROM public.admin_audit_logs
+           WHERE target_type = 'admin_member' OR action LIKE 'admin%'
+           ORDER BY created_at DESC LIMIT 8)
+          ${isCustom ? `
+          UNION ALL
+          (SELECT ae.id::text, 'session' AS kind, ae.event_type AS title,
+                  COALESCE(NULLIF(p.display_name, ''), NULLIF(p.username, ''), u.email, 'Administrator') AS actor,
+                  NULL::text AS detail, ae.created_at::text
+           FROM app_auth.auth_events ae
+           LEFT JOIN app_auth.users u ON u.id = ae.user_id
+           LEFT JOIN public.profiles p ON p.id = ae.user_id
+           WHERE ae.audience = 'admin'
+           ORDER BY ae.created_at DESC LIMIT 8)` : ""}
+          ORDER BY created_at DESC LIMIT 12
+        `);
+        recentActivity = actRes.rows;
+      } catch {
+        recentActivity = [];
+      }
+
+      const activeMembers = membersRes.rows.filter((m) => !m.revoked_at);
+      const mfaEnabledCount = activeMembers.filter((m) => Boolean(m.mfa_enabled)).length;
+      const totalActiveSessions = activeMembers.reduce((sum, m) => sum + (Number(m.active_sessions) || 0), 0);
+      const allPerms = new Set<string>();
+      for (const perms of Object.values(ROLE_PERMISSIONS)) {
+        for (const p of perms) allPerms.add(p);
+      }
+
       res.json({
         roles: ADMIN_ROLES,
         rolePermissions: ROLE_PERMISSIONS,
         members: membersRes.rows,
+        sessions,
+        recentActivity,
+        summary: {
+          totalAdmins: membersRes.rows.length,
+          activeAdmins: activeMembers.length,
+          revokedAdmins: membersRes.rows.length - activeMembers.length,
+          rolesCount: ADMIN_ROLES.length,
+          permissionsCount: allPerms.size,
+          activeSessions: totalActiveSessions,
+          mfaEnabledCount,
+          compliancePct: activeMembers.length > 0 ? Math.round((mfaEnabledCount / activeMembers.length) * 100) : 100,
+        },
+        policies: [
+          { id: "verified_email", label: "Verified Email Required", description: "Only accounts with verified email addresses can access admin tools.", enforced: true },
+          { id: "admin_mfa", label: "Two-Step Verification for Admins", description: "Administrators must verify with an authenticator app on sign-in.", enforced: true },
+          { id: "role_access", label: "Role-Based Access Enforcement", description: "Every action is checked against the assigned role on the server.", enforced: true },
+          { id: "last_owner", label: "Last Super Admin Protected", description: "The final active Super Administrator cannot be demoted or removed.", enforced: true },
+          { id: "audit_trail", label: "Activity History Recorded", description: "Role changes, revocations, and sensitive actions are logged automatically.", enforced: true },
+        ],
       });
     } catch (err) {
       console.error("[Admin] Access members list error:", err);
@@ -3243,9 +3323,51 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     }
   });
 
+  router.delete("/api/admin/access/sessions/:sessionId", requirePerm("access:manage"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (!getAuthSql().isCustom) {
+      res.status(409).json({ error: "Session revocation is not available in this mode" });
+      return;
+    }
+    const { sessionId } = req.params;
+    if (!UUID_RE.test(sessionId)) {
+      res.status(400).json({ error: "Invalid session ID" });
+      return;
+    }
+    try {
+      const revoked = await pool.query(
+        `UPDATE app_auth.user_sessions
+         SET revoked_at = clock_timestamp(), revoked_reason = 'admin_revoked'
+         WHERE id = $1::uuid AND audience = 'admin' AND revoked_at IS NULL
+         RETURNING id, user_id`,
+        [sessionId],
+      );
+      if (revoked.rows.length === 0) {
+        res.status(404).json({ error: "Active session not found" });
+        return;
+      }
+      await recordAdminAuditLog(pool, {
+        actor: req.admin!,
+        action: "admin_session.revoked",
+        targetType: "admin_member",
+        targetId: revoked.rows[0].user_id,
+        afterState: { sessionId },
+        req,
+      });
+      res.json({ success: true });
+    } catch (err) {
+      console.error("[Admin] Revoke admin session error:", err);
+      res.status(500).json({ error: "Failed to revoke session" });
+    }
+  });
+
   router.post("/api/admin/access/members", requirePerm("access:manage"), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
+    if (rejectUnexpectedBodyKeys(req, res, ["email", "userId", "role", "notes"])) {
+      return;
+    }
     const { email, userId, role, notes } = req.body || {};
     if (!isValidAdminRole(role)) {
       res.status(400).json({ error: "Invalid admin role" });
@@ -3307,6 +3429,9 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const { userId } = req.params;
     if (!UUID_RE.test(userId)) {
       res.status(400).json({ error: "Invalid user ID format" });
+      return;
+    }
+    if (rejectUnexpectedBodyKeys(req, res, ["role", "notes"])) {
       return;
     }
     const { role, notes } = req.body || {};
@@ -3434,6 +3559,133 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       res.status(500).json({ error: "Failed to revoke admin member" });
     } finally {
       if (client) client.release();
+    }
+  });
+
+  // ============================================================================
+  // 12. SETTINGS & ACCOUNT SECURITY (NON-SECRET REAL CONFIGURATION)
+  // ============================================================================
+  router.get("/api/admin/settings", requirePerm(), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const isCustom = getAuthSql().isCustom;
+    const userId = req.admin!.userId;
+
+    try {
+      const [planRes, countsRes, notifTypesRes, mfaRes, sessionsRes] = await Promise.all([
+        pool.query(`
+          SELECT id, display_name, description, max_total_rooms, max_watch_rooms,
+                 max_permanent_rooms, max_participant_capacity, max_room_duration_hours
+          FROM public.subscription_plans
+          WHERE is_default = true
+          LIMIT 1
+        `),
+        pool.query<{ total_users: number; total_rooms: number; total_audit: number; active_announcements: number }>(`
+          SELECT
+            (SELECT COUNT(*)::int FROM ${getAuthSql().table}) AS total_users,
+            (SELECT COUNT(*)::int FROM public.rooms) AS total_rooms,
+            (SELECT COUNT(*)::int FROM public.admin_audit_logs) AS total_audit,
+            (SELECT COUNT(*)::int FROM public.announcements WHERE is_active = true) AS active_announcements
+        `),
+        pool.query(`
+          SELECT type, description, category, email_eligible, in_app_eligible
+          FROM public.notification_type_registry
+          ORDER BY category ASC, type ASC
+        `).catch(() => ({ rows: [] })),
+        isCustom
+          ? pool.query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM app_auth.user_authenticators
+             WHERE user_id = $1::uuid AND kind = 'totp' AND verified_at IS NOT NULL AND revoked_at IS NULL`,
+            [userId],
+          )
+          : Promise.resolve({ rows: [{ cnt: 0 }] }),
+        isCustom
+          ? pool.query(
+            `SELECT id, ip_address, user_agent, created_at, last_seen_at, idle_expires_at
+             FROM app_auth.user_sessions
+             WHERE user_id = $1::uuid AND audience = 'admin' AND revoked_at IS NULL AND idle_expires_at > clock_timestamp()
+             ORDER BY last_seen_at DESC NULLS LAST`,
+            [userId],
+          )
+          : Promise.resolve({ rows: [] }),
+      ]);
+
+      const defaultPlan = planRes.rows[0] ?? null;
+      const counts = countsRes.rows[0] ?? { total_users: 0, total_rooms: 0, total_audit: 0, active_announcements: 0 };
+      const mfaCount = mfaRes.rows[0]?.cnt ?? 0;
+
+      res.json({
+        platform: {
+          name: "CoWatch",
+          tagline: "Watch Together, Anywhere",
+          appUrl: config.APP_URL || "https://cowatch.grkone.in",
+          defaultLanguage: "English",
+          timezone: "Asia/Kolkata",
+        },
+        defaults: defaultPlan
+          ? {
+            planId: defaultPlan.id,
+            planName: defaultPlan.display_name,
+            maxTotalRooms: defaultPlan.max_total_rooms,
+            maxWatchRooms: defaultPlan.max_watch_rooms,
+            maxPermanentRooms: defaultPlan.max_permanent_rooms,
+            maxParticipants: defaultPlan.max_participant_capacity,
+            maxDurationHours: defaultPlan.max_room_duration_hours,
+          }
+          : null,
+        security: {
+          mfaEnrolled: mfaCount > 0,
+          mfaCount,
+          activeSessionsCount: sessionsRes.rows.length,
+          yourSessions: sessionsRes.rows,
+        },
+        status: {
+          emailServiceConfigured: Boolean(config.EMAIL_SERVICE_URL),
+          videoRelayConfigured: Boolean(config.TURN_HOST && config.TURN_SHARED_SECRET),
+          activeAnnouncements: counts.active_announcements,
+        },
+        stats: {
+          totalUsers: counts.total_users,
+          totalRooms: counts.total_rooms,
+          totalAuditEvents: counts.total_audit,
+          notificationTypesCount: notifTypesRes.rows.length,
+        },
+        notificationTypes: notifTypesRes.rows,
+      });
+    } catch (err) {
+      console.error("[Admin] Settings load error:", err);
+      res.status(500).json({ error: "Failed to load settings" });
+    }
+  });
+
+  router.delete("/api/admin/settings/sessions/:sessionId", requirePerm(), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    if (!getAuthSql().isCustom) {
+      res.status(409).json({ error: "Session revocation is not available in this mode" });
+      return;
+    }
+    const { sessionId } = req.params;
+    if (!UUID_RE.test(sessionId)) {
+      res.status(400).json({ error: "Invalid session ID" });
+      return;
+    }
+    try {
+      const revoked = await pool.query(
+        `UPDATE app_auth.user_sessions
+         SET revoked_at = clock_timestamp(), revoked_reason = 'user_revoked'
+         WHERE id = $1::uuid AND user_id = $2::uuid AND audience = 'admin' AND revoked_at IS NULL
+         RETURNING id`,
+        [sessionId, req.admin!.userId],
+      );
+      if (revoked.rows.length === 0) {
+        res.status(404).json({ error: "Session not found" });
+        return;
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error("[Admin] Self session revoke error:", err);
+      res.status(500).json({ error: "Failed to revoke session" });
     }
   });
 

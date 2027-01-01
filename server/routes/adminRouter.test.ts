@@ -250,6 +250,19 @@ async function runAdminRouterTests() {
     const badEmailRetry = await req("POST", "/api/admin/emails/outbox/bulk-retry", SUPER, { ids: ["00000000-0000-4000-8000-000000000099"], actor_id: SUPER });
     check("Server-managed field rejected on bulk email retry -> 400", badEmailRetry.status === 400);
 
+    // 6c. Access Control & Settings auth and allowlist checks
+    const unauthSettings = await req("GET", "/api/admin/settings", "");
+    check("Unauthenticated settings -> 401", unauthSettings.status === 401);
+
+    const analystSessionRevoke = await req("DELETE", "/api/admin/access/sessions/00000000-0000-4000-8000-000000000099", ANALYST);
+    check("Analyst cannot revoke admin sessions -> 403", analystSessionRevoke.status === 403);
+
+    const badGrant = await req("POST", "/api/admin/access/members", SUPER, { email: "test@example.com", role: "moderator", granted_by: SUPER });
+    check("Server-managed field rejected on admin grant -> 400", badGrant.status === 400);
+
+    const badRolePatch = await req("PATCH", `/api/admin/access/members/${MOD}`, SUPER, { role: "support", revoked_at: null });
+    check("Server-managed field rejected on admin role update -> 400", badRolePatch.status === 400);
+
     // 7. Production Origin defense-in-depth check
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";

@@ -374,6 +374,101 @@ export interface AdminMemberRow {
   granted_at: string;
   revoked_at: string | null;
   notes: string | null;
+  mfa_enabled?: boolean;
+  active_sessions?: number;
+  last_seen_at?: string | null;
+}
+
+export interface AccessSessionRow {
+  id: string;
+  user_id: string;
+  email: string | null;
+  display_name: string | null;
+  username: string | null;
+  role: AdminRole;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+  last_seen_at: string | null;
+  idle_expires_at: string;
+}
+
+export interface AccessActivityRow {
+  id: string;
+  kind: string;
+  title: string;
+  actor: string;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface AccessOverviewPayload {
+  roles: AdminRole[];
+  rolePermissions: Record<string, AdminPermission[]>;
+  members: AdminMemberRow[];
+  sessions?: AccessSessionRow[];
+  recentActivity?: AccessActivityRow[];
+  summary?: {
+    totalAdmins: number;
+    activeAdmins: number;
+    revokedAdmins: number;
+    rolesCount: number;
+    permissionsCount: number;
+    activeSessions: number;
+    mfaEnabledCount: number;
+    compliancePct: number;
+  };
+  policies?: Array<{ id: string; label: string; description: string; enforced: boolean }>;
+}
+
+export interface AdminSettingsPayload {
+  platform: {
+    name: string;
+    tagline: string;
+    appUrl: string;
+    defaultLanguage: string;
+    timezone: string;
+  };
+  defaults: {
+    planId: string;
+    planName: string;
+    maxTotalRooms: number;
+    maxWatchRooms: number;
+    maxPermanentRooms: number;
+    maxParticipants: number;
+    maxDurationHours: number;
+  } | null;
+  security: {
+    mfaEnrolled: boolean;
+    mfaCount: number;
+    activeSessionsCount: number;
+    yourSessions: Array<{
+      id: string;
+      ip_address: string | null;
+      user_agent: string | null;
+      created_at: string;
+      last_seen_at: string | null;
+      idle_expires_at: string;
+    }>;
+  };
+  status: {
+    emailServiceConfigured: boolean;
+    videoRelayConfigured: boolean;
+    activeAnnouncements: number;
+  };
+  stats: {
+    totalUsers: number;
+    totalRooms: number;
+    totalAuditEvents: number;
+    notificationTypesCount: number;
+  };
+  notificationTypes: Array<{
+    type: string;
+    description: string | null;
+    category: string | null;
+    email_eligible: boolean;
+    in_app_eligible: boolean;
+  }>;
 }
 
 export interface SystemHealthData {
