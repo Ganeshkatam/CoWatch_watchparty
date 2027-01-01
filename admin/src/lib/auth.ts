@@ -166,7 +166,7 @@ export async function adminResendVerification(email: string): Promise<void> {
   });
 }
 
-export async function adminEnrollTotp(deviceName = "CoWatch Admin Authenticator") {
+export async function adminEnrollTotp(deviceName = "CoWatch Admin") {
   return authRequest<{ authenticatorId: string; secret: string; otpauthUri: string }>(
     "/api/auth/mfa/totp/enroll",
     { method: "POST", body: { audience: "admin", deviceName } },

@@ -886,10 +886,11 @@ export function createAuthService(deps: AuthServiceDeps) {
         keyVersion: 1,
       });
       await logEvent("mfa_totp_enroll_started", { userId: user.id });
+      const issuer = session?.audience === "admin" ? "CoWatch Admin" : config.rpName;
       return {
         authenticatorId: auth.id,
         secret,
-        otpauthUri: buildOtpauthUri(secret, user.email, config.rpName),
+        otpauthUri: buildOtpauthUri(secret, user.email, issuer),
       };
     },
 

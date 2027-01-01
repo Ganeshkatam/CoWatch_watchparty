@@ -57,7 +57,7 @@ export const TwoFactorSetupPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const data = await adminEnrollTotp("CoWatch Admin Authenticator");
+      const data = await adminEnrollTotp("CoWatch Admin");
       setEnrollment({
         authenticatorId: data.authenticatorId,
         otpauthUri: data.otpauthUri,
