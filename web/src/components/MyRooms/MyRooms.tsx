@@ -5,7 +5,6 @@ import { apiFetch } from "../../utils/utils";
 import { MetadataContext } from "../../MetadataContext";
 import styles from "./MyRooms.module.css";
 import { Hero } from "./Hero";
-import { RoomStats } from "./RoomStats";
 import { RoomsToolbar } from "./RoomsToolbar";
 import { RoomCard } from "./RoomCard";
 import { RoomPagination } from "./RoomPagination";
@@ -255,7 +254,6 @@ export const MyRooms = () => {
   const {
     rooms,
     totalCount,
-    stats,
     loading,
     isRefreshing,
     error,
@@ -315,17 +313,7 @@ export const MyRooms = () => {
 
   return (
     <div className={styles.page}>
-      <Hero>
-        {!error && (
-          <RoomStats
-            rooms={rooms}
-            loading={loading && totalCount === 0}
-            selectedStatus={filterOption}
-            onSelectStatus={setFilterOption}
-            statsOverride={stats}
-          />
-        )}
-      </Hero>
+      <Hero />
 
       <div className={styles.container}>
         {loading && totalCount === 0 ? (

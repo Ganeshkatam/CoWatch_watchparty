@@ -45,9 +45,9 @@
 
 :global([data-color-scheme="light"]) .authCard,
 :global(html[data-color-scheme="light"]) .authCard {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.08), 0 4px 16px rgba(139, 92, 246, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.14), 0 4px 18px rgba(139, 92, 246, 0.12);
 }
 
 .authBgImage {
@@ -78,16 +78,18 @@
   transition: background 0.3s ease;
 }
 
-:global([data-color-scheme="light"]) .authBgImage {
-  opacity: 0.12;
-  filter: brightness(1.02) saturate(0.85);
+:global([data-color-scheme="light"]) .authBgImage,
+:global(html[data-color-scheme="light"]) .authBgImage {
+  opacity: 0.68;
+  filter: brightness(1.06) contrast(1.05) saturate(1.08);
 }
 
-:global([data-color-scheme="light"]) .authBgOverlay {
+:global([data-color-scheme="light"]) .authBgOverlay,
+:global(html[data-color-scheme="light"]) .authBgOverlay {
   background:
-    radial-gradient(ellipse at 85% 15%, rgba(139, 92, 246, 0.08) 0%, transparent 55%),
-    radial-gradient(ellipse at 15% 85%, rgba(20, 184, 166, 0.06) 0%, transparent 55%),
-    linear-gradient(135deg, rgba(248, 250, 252, 0.94) 0%, rgba(241, 245, 249, 0.88) 45%, rgba(248, 250, 252, 0.96) 100%);
+    radial-gradient(ellipse at 82% 20%, rgba(139, 92, 246, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse at 18% 85%, rgba(20, 184, 166, 0.1) 0%, transparent 55%),
+    linear-gradient(110deg, rgba(248, 250, 252, 0.82) 0%, rgba(244, 246, 252, 0.64) 36%, rgba(241, 245, 249, 0.34) 68%, rgba(248, 250, 252, 0.48) 100%);
 }
 
 /* Ambient glow effects matching the Midnight Violet design system */
@@ -141,7 +143,8 @@
 
 :global([data-color-scheme="light"]) .brandTitle,
 :global(html[data-color-scheme="light"]) .brandTitle {
-  text-shadow: none;
+  color: #0f172a;
+  text-shadow: 0 1px 16px rgba(255, 255, 255, 0.92), 0 0 28px rgba(255, 255, 255, 0.72);
 }
 
 .brandDescription {
@@ -153,7 +156,9 @@
 
 :global([data-color-scheme="light"]) .brandDescription,
 :global(html[data-color-scheme="light"]) .brandDescription {
-  text-shadow: none;
+  color: #1e293b;
+  font-weight: 500;
+  text-shadow: 0 1px 14px rgba(255, 255, 255, 0.95), 0 0 24px rgba(255, 255, 255, 0.75);
 }
 
 .brandFeatures {
@@ -174,7 +179,9 @@
 
 :global([data-color-scheme="light"]) .featureItem,
 :global(html[data-color-scheme="light"]) .featureItem {
-  text-shadow: none;
+  color: #1e293b;
+  font-weight: 500;
+  text-shadow: 0 1px 12px rgba(255, 255, 255, 0.92), 0 0 20px rgba(255, 255, 255, 0.72);
 }
 
 .featureCheck {

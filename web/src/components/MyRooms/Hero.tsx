@@ -82,8 +82,8 @@ export const Hero: React.FC<{ children?: React.ReactNode }> = ({ children }) => 
           <img
             src="/my_rooms_hero.webp"
             alt=""
-            width={1952}
-            height={653}
+            width={1200}
+            height={601}
             decoding="async"
             fetchPriority="high"
             className={styles.heroIllustration}
