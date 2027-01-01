@@ -17,6 +17,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { calculateAge, MINIMUM_SIGNUP_AGE } from "../web/src/utils/age.ts";
+import { assertMinimumSignupAge } from "./auth/service.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -183,7 +184,7 @@ async function runAgePolicyTests() {
   }
   console.log("  [PASS] Checkpoint 7: Supabase registration payload confirmed 100% clean of age metadata.");
 
-  // Checkpoint 8: Server-side codebase contains ZERO age admission checks or tokens
+  // Checkpoint 8: Server enforces ephemeral 18+ DOB strictly inside custom auth (zero DB persistence)
   const serverFiles = getAllFiles(path.join(rootDir, "server"), [".ts", ".js"])
     .filter((f) => !f.endsWith(".test.ts") && !f.endsWith(".spec.ts"));
 
@@ -197,22 +198,33 @@ async function runAgePolicyTests() {
 
   for (const filePath of serverFiles) {
     const content = fs.readFileSync(filePath, "utf-8");
-    const relativePath = path.relative(rootDir, filePath);
+    const relativePath = path.relative(rootDir, filePath).replace(/\\/g, "/");
     for (const token of serverProhibitedTokens) {
       if ((token === "age_verified_at" || token === "age_verified") &&
-          (relativePath.replace(/\\/g, "/").includes("repositories/profileRepository.ts") ||
-           relativePath.replace(/\\/g, "/").includes("validation/profileSchemas.ts"))) {
-        // Legitimate PostgreSQL schema mapping and protected field validation in profile subsystem
+          (relativePath.includes("repositories/profileRepository.ts") ||
+           relativePath.includes("validation/profileSchemas.ts"))) {
+        continue;
+      }
+      if (token === "MINIMUM_SIGNUP_AGE" && relativePath.endsWith("auth/service.ts")) {
         continue;
       }
       if (content.includes(token)) {
         throw new Error(
-          `Server file "${relativePath}" must not contain age token: "${token}"`
+          `Server file "${relativePath}" must not persist or reference age token: "${token}"`
         );
       }
     }
   }
-  console.log("  [PASS] Checkpoint 8: Server codebase verified free of age admission checks or metadata.");
+  // Verify deterministic UTC boundary checks on server-side assertMinimumSignupAge
+  const utcRef = new Date(Date.UTC(2026, 8, 13));
+  assert.throws(() => assertMinimumSignupAge(undefined, utcRef), /date of birth/i);
+  assert.throws(() => assertMinimumSignupAge("2024-02-31", utcRef), /Invalid calendar date/i);
+  assert.throws(() => assertMinimumSignupAge("2026-09-14", utcRef), /future/i);
+  assert.throws(() => assertMinimumSignupAge("2008-09-14", utcRef), /18 years of age/i);
+  assert.throws(() => assertMinimumSignupAge("2008-02-29", new Date(Date.UTC(2026, 1, 28))), /18 years of age/i);
+  assert.doesNotThrow(() => assertMinimumSignupAge("2008-09-13", utcRef));
+  assert.doesNotThrow(() => assertMinimumSignupAge("2008-02-29", new Date(Date.UTC(2026, 2, 1))));
+  console.log("  [PASS] Checkpoint 8: Server enforces ephemeral 18+ DOB in custom auth with zero DB persistence.");
 
   // Checkpoint 9: Core routes and rooms have zero age dependencies
   const serverPath = path.join(rootDir, "server", "server.ts");

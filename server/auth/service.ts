@@ -157,6 +157,60 @@ function buildActionUrl(baseUrl: string, path: string, token: string): string {
   return url.toString();
 }
 
+export const MINIMUM_SIGNUP_AGE = 18;
+
+/**
+ * Validates an ephemeral YYYY-MM-DD date of birth for 18+ signup eligibility.
+ * Uses calendar-date math in UTC so server timezone never shifts the boundary.
+ * Never persist or log the returned/input date of birth.
+ */
+export function assertMinimumSignupAge(dateOfBirth: string | null | undefined, referenceDate: Date = new Date()): void {
+  if (!dateOfBirth || typeof dateOfBirth !== "string") {
+    throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Please enter your date of birth.");
+  }
+  const trimmed = dateOfBirth.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Invalid date of birth format. Please use YYYY-MM-DD.");
+  }
+  const [birthYear, birthMonth, birthDay] = trimmed.split("-").map(Number);
+  if (birthMonth < 1 || birthMonth > 12 || birthYear < 1900) {
+    throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Please enter a valid date of birth.");
+  }
+  const calendarCheck = new Date(Date.UTC(birthYear, birthMonth - 1, birthDay));
+  if (
+    calendarCheck.getUTCFullYear() !== birthYear ||
+    calendarCheck.getUTCMonth() !== birthMonth - 1 ||
+    calendarCheck.getUTCDate() !== birthDay
+  ) {
+    throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Invalid calendar date.");
+  }
+
+  const refYear = referenceDate.getUTCFullYear();
+  const refMonth = referenceDate.getUTCMonth() + 1;
+  const refDay = referenceDate.getUTCDate();
+
+  if (
+    birthYear > refYear ||
+    (birthYear === refYear && birthMonth > refMonth) ||
+    (birthYear === refYear && birthMonth === refMonth && birthDay > refDay)
+  ) {
+    throw new AuthServiceError(400, "INVALID_DATE_OF_BIRTH", "Date of birth cannot be in the future.");
+  }
+
+  let age = refYear - birthYear;
+  const hasHadBirthdayThisYear = refMonth > birthMonth || (refMonth === birthMonth && refDay >= birthDay);
+  if (!hasHadBirthdayThisYear) {
+    age -= 1;
+  }
+  if (age < MINIMUM_SIGNUP_AGE) {
+    throw new AuthServiceError(
+      400,
+      "AGE_REQUIREMENT_NOT_MET",
+      `You must be at least ${MINIMUM_SIGNUP_AGE} years of age to create an account.`,
+    );
+  }
+}
+
 export function createAuthService(deps: AuthServiceDeps) {
   const { repo, config } = deps;
   const sendAuthEmail = deps.sendAuthEmail ?? (async () => undefined);
@@ -376,12 +430,15 @@ export function createAuthService(deps: AuthServiceDeps) {
     async register(input: {
       email: string;
       password: string;
+      dateOfBirth?: string | null;
       displayName?: string;
       username?: string;
       termsAgreed?: boolean;
       ipAddress?: string | null;
       userAgent?: string | null;
     }): Promise<{ status: "verification_sent" }> {
+      // Enforce 18+ eligibility server-side without persisting or logging DOB.
+      assertMinimumSignupAge(input.dateOfBirth);
       const email = normalizeEmail(input.email || "");
       if (!email || !isAllowedEmailDomain(email)) {
         throw new AuthServiceError(400, "UNSUPPORTED_EMAIL_DOMAIN", "Email provider is not supported.");

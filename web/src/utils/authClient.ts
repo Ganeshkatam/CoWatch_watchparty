@@ -147,7 +147,14 @@ export async function authFetch<T>(
 }
 
 export const authClient = {
-  async register(input: { email: string; password: string; displayName?: string; username?: string; termsAgreed?: boolean }) {
+  async register(input: {
+    email: string;
+    password: string;
+    dateOfBirth: string;
+    displayName?: string;
+    username?: string;
+    termsAgreed?: boolean;
+  }) {
     return authFetch<{ status: "verification_sent" }>("/api/auth/register", {
       method: "POST",
       body: input,

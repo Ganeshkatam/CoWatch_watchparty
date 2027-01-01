@@ -256,6 +256,7 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
       const result = await svc.register({
         email: String(req.body?.email || ""),
         password: String(req.body?.password || ""),
+        dateOfBirth: typeof req.body?.dateOfBirth === "string" ? req.body.dateOfBirth : undefined,
         displayName: typeof req.body?.displayName === "string" ? req.body.displayName : undefined,
         username: typeof req.body?.username === "string" ? req.body.username : undefined,
         termsAgreed: Boolean(req.body?.termsAgreed),

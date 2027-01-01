@@ -436,10 +436,10 @@ await test("test_register_verify_login_and_audience_isolation", async () => {
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
 
   await assert.rejects(
-    () => svc.register({ email: "bad@evil.xyz", password: "BrightOrbit!7492" }),
+    () => svc.register({ email: "bad@evil.xyz", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" }),
     (err: unknown) => err instanceof AuthServiceError && err.code === "UNSUPPORTED_EMAIL_DOMAIN",
   );
-  await svc.register({ email: "alice@gmail.com", password: "BrightOrbit!7492" });
+  await svc.register({ email: "alice@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" });
   await assert.rejects(
     () => svc.loginCustomer({ email: "alice@gmail.com", password: "BrightOrbit!7492" }),
     (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED",
@@ -460,7 +460,7 @@ await test("test_admin_mandatory_mfa_totp_replay_recovery_and_last_authenticator
   const emails: AuthEmailEvent[] = [];
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
 
-  await svc.register({ email: "owner@gmail.com", password: "StrongAdmin!9482" });
+  await svc.register({ email: "owner@gmail.com", password: "StrongAdmin!9482", dateOfBirth: "1998-05-15" });
   await svc.verifyEmail(extractToken(emails[0].actionUrl));
   const user = await repo.findUserByEmail("owner@gmail.com");
   assert.ok(user);
@@ -518,7 +518,7 @@ await test("test_password_reset_revokes_existing_sessions", async () => {
   const emails: AuthEmailEvent[] = [];
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
 
-  await svc.register({ email: "frank@gmail.com", password: "OldPassword!8392" });
+  await svc.register({ email: "frank@gmail.com", password: "OldPassword!8392", dateOfBirth: "1998-05-15" });
   await svc.verifyEmail(extractToken(emails[0].actionUrl));
   const s1 = await svc.loginCustomer({ email: "frank@gmail.com", password: "OldPassword!8392" });
   await svc.forgotPassword("frank@gmail.com");
@@ -536,7 +536,7 @@ await test("test_google_links_only_verified_email", async () => {
     config: BASE_CONFIG,
     exchangeGoogleCode: async () => ({ sub: "g-sub-77", email: "eve@gmail.com", emailVerified: true, name: "Eve" }),
   });
-  await svc.register({ email: "eve@gmail.com", password: "BrightOrbit!7492" });
+  await svc.register({ email: "eve@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" });
   await assert.rejects(
     () => svc.completeGoogleLogin({ code: "c", codeVerifier: "v", redirectUri: "r" }),
     (err: unknown) => err instanceof AuthServiceError && err.code === "EMAIL_NOT_VERIFIED_COLLISION",
@@ -560,7 +560,7 @@ await test("test_admin_mfa_enrollment_bypass_blocked_when_already_enrolled", asy
   const emails: AuthEmailEvent[] = [];
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
 
-  await svc.register({ email: "secadmin@gmail.com", password: "StrongAdmin!9482" });
+  await svc.register({ email: "secadmin@gmail.com", password: "StrongAdmin!9482", dateOfBirth: "1998-05-15" });
   await svc.verifyEmail(extractToken(emails[0].actionUrl));
   const user = await repo.findUserByEmail("secadmin@gmail.com");
   assert.ok(user);
@@ -596,7 +596,7 @@ await test("test_customer_login_enforces_mfa_pending_when_enrolled", async () =>
   const emails: AuthEmailEvent[] = [];
   const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
 
-  await svc.register({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  await svc.register({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" });
   await svc.verifyEmail(extractToken(emails[0].actionUrl));
   const user = await repo.findUserByEmail("mfaplayer@gmail.com");
   assert.ok(user);
@@ -654,11 +654,11 @@ await test("Router enforces CSRF on customer/admin logout and passkey verify wit
   });
 
   // Seed verified customer + verified admin user (with TOTP enrolled for admin)
-  await svc.register({ email: "csrfuser@gmail.com", password: "StrongPassword!123", displayName: "Csrf User", termsAgreed: true });
+  await svc.register({ email: "csrfuser@gmail.com", password: "StrongPassword!123", dateOfBirth: "1998-05-15", displayName: "Csrf User", termsAgreed: true });
   await svc.verifyEmail(extractToken(emails[0].actionUrl));
   const custLogin = await svc.loginCustomer({ email: "csrfuser@gmail.com", password: "StrongPassword!123" });
 
-  await svc.register({ email: "csrfadmin@gmail.com", password: "StrongPassword!456", displayName: "Csrf Admin", termsAgreed: true });
+  await svc.register({ email: "csrfadmin@gmail.com", password: "StrongPassword!456", dateOfBirth: "1998-05-15", displayName: "Csrf Admin", termsAgreed: true });
   await svc.verifyEmail(extractToken(emails[1].actionUrl));
   const adminUser = (await repo.findUserByEmail("csrfadmin@gmail.com"))!;
   adminRoles.set(adminUser.id, "super_admin");
@@ -718,6 +718,37 @@ await test("Router enforces CSRF on customer/admin logout and passkey verify wit
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
+});
+
+await test("test_register_enforces_server_side_18_plus_dob_without_persisting", async () => {
+  const { repo, events } = createFakeRepo();
+  const emails: AuthEmailEvent[] = [];
+  const svc = createAuthService({ repo, config: BASE_CONFIG, sendAuthEmail: async (e) => { emails.push(e); } });
+
+  // Missing / malformed / underage DOBs rejected before user creation
+  await assert.rejects(
+    () => svc.register({ email: "missing@gmail.com", password: "BrightOrbit!7492" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_DATE_OF_BIRTH",
+  );
+  await assert.rejects(
+    () => svc.register({ email: "bad@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "2024-02-31" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_DATE_OF_BIRTH",
+  );
+  await assert.rejects(
+    () => svc.register({ email: "minor@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "2015-06-01" }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "AGE_REQUIREMENT_NOT_MET",
+  );
+  assert.equal(await repo.findUserByEmail("minor@gmail.com"), null);
+  assert.equal(emails.length, 0);
+
+  // Valid adult DOB creates account with ZERO DOB stored in metadata or auth events
+  await svc.register({ email: "adult@gmail.com", password: "BrightOrbit!7492", dateOfBirth: "1998-05-15" });
+  const user = await repo.findUserByEmail("adult@gmail.com");
+  assert.ok(user);
+  const metaJson = JSON.stringify(user.raw_user_meta_data);
+  const eventsJson = JSON.stringify(events);
+  assert.ok(!metaJson.includes("1998-05-15") && !metaJson.includes("dateOfBirth") && !metaJson.includes("date_of_birth"));
+  assert.ok(!eventsJson.includes("1998-05-15"));
 });
 
 console.log(`\nCUSTOM AUTH PHASE 3 SUITE COMPLETE: ${passed} passed, ${failed} failed.`);

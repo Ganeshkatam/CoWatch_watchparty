@@ -351,6 +351,7 @@ export const Signup = () => {
         await authClient.register({
           email: cleanEmail,
           password,
+          dateOfBirth: dob,
           displayName: name.trim(),
           username: autoUsername,
           termsAgreed: true,
