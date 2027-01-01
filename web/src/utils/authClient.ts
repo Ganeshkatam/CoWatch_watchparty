@@ -156,10 +156,27 @@ export const authClient = {
   },
 
   async login(email: string, password: string) {
-    const res = await authFetch<{ user: CustomAuthUser; csrfToken: string }>("/api/auth/login", {
+    const res = await authFetch<{
+      user: CustomAuthUser;
+      csrfToken: string;
+      mfaPending?: boolean;
+      mfaEnrolled?: boolean;
+    }>("/api/auth/login", {
       method: "POST",
       body: { email: email.trim(), password },
       csrf: false,
+    });
+    setCsrfToken(res.csrfToken);
+    if (!res.mfaPending) {
+      broadcastAuthEvent("login");
+    }
+    return res;
+  },
+
+  async verifyMfa(method: "totp" | "recovery_code", code: string) {
+    const res = await authFetch<{ user: CustomAuthUser; csrfToken: string; mfaPending: false }>("/api/auth/mfa/verify", {
+      method: "POST",
+      body: { method, code: code.trim() },
     });
     setCsrfToken(res.csrfToken);
     broadcastAuthEvent("login");

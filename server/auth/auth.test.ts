@@ -612,6 +612,35 @@ await test("test_customer_login_enforces_mfa_pending_when_enrolled", async () =>
   assert.equal(login2.mfaEnrolled, true);
   assert.equal(await svc.validateSession(login2.sessionToken, "customer"), null);
   assert.ok(await svc.validateSession(login2.sessionToken, "customer", { allowMfaPending: true }));
+
+  // Verify TOTP step completion rotates into full customer session
+  const nextStep = step + 1;
+  const nextTotp = computeTotpCode(enrolled.secret, nextStep);
+  const completed = await svc.completeCustomerMfa({
+    pendingSession: login2.session,
+    user,
+    method: "totp",
+    code: nextTotp,
+  });
+  assert.equal(completed.mfaPending, false);
+  assert.equal(await svc.validateSession(login2.sessionToken, "customer", { allowMfaPending: true }), null);
+  assert.ok(await svc.validateSession(completed.sessionToken, "customer"));
+
+  // Recovery code works once for customer MFA, fails on replay
+  const login3 = await svc.loginCustomer({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  const rc = enrolled ? (await svc.regenerateRecoveryCodes(user.id)).recoveryCodes[0] : "";
+  const viaRc = await svc.completeCustomerMfa({
+    pendingSession: login3.session,
+    user,
+    method: "recovery_code",
+    code: rc,
+  });
+  assert.ok(await svc.validateSession(viaRc.sessionToken, "customer"));
+  const login4 = await svc.loginCustomer({ email: "mfaplayer@gmail.com", password: "BrightOrbit!7492" });
+  await assert.rejects(
+    () => svc.completeCustomerMfa({ pendingSession: login4.session, user, method: "recovery_code", code: rc }),
+    (err: unknown) => err instanceof AuthServiceError && err.code === "INVALID_RECOVERY_CODE",
+  );
 });
 
 console.log(`\nCUSTOM AUTH PHASE 3 SUITE COMPLETE: ${passed} passed, ${failed} failed.`);

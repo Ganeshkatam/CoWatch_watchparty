@@ -615,6 +615,41 @@ export function createAuthService(deps: AuthServiceDeps) {
       return issued;
     },
 
+    async completeCustomerMfa(input: {
+      pendingSession: AppAuthSession;
+      user: AppAuthUser;
+      method: "totp" | "recovery_code";
+      code: string;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    }): Promise<IssuedSession> {
+      if (input.pendingSession.audience !== "customer") {
+        throw new AuthServiceError(403, "INVALID_AUDIENCE", "Customer session required.");
+      }
+      if (!input.pendingSession.mfa_pending || input.pendingSession.revoked_at) {
+        throw new AuthServiceError(400, "MFA_NOT_PENDING", "This session does not require MFA verification.");
+      }
+      const verified = await verifyUserMfaFactor(input.user.id, { kind: input.method, code: input.code });
+      const issued = await rotateToVerifiedSession({
+        current: input.pendingSession,
+        user: input.user,
+        audience: "customer",
+        reason: "mfa_completed",
+        mfaVerifiedAt: new Date(),
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+      });
+      await logEvent("customer_mfa_verified", {
+        userId: input.user.id,
+        sessionId: issued.session.id,
+        audience: "customer",
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        metadata: { method: verified.method },
+      });
+      return issued;
+    },
+
     async validateSession(
       rawToken: string,
       audience: AuthAudience,

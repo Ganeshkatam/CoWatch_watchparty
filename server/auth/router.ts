@@ -432,6 +432,33 @@ export function createAuthRouter(deps: AuthRouterDeps = {}): Router {
   const resolveMfaAudience = (req: Request): AuthAudience =>
     req.body?.audience === "admin" || req.query.audience === "admin" ? "admin" : "customer";
 
+  router.post("/api/auth/mfa/verify", async (req: Request, res: Response) => {
+    if (!isOriginAllowed(req)) {
+      res.status(403).json({ error: "Origin not allowed.", code: "ORIGIN_FORBIDDEN" });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!(await enforceRateLimit(res, `customer:mfa:ip:${ip}`, 10, 10 * 60))) return;
+    const ctx = await requireSession(req, res, "customer", { allowMfaPending: true, requireCsrf: true });
+    if (!ctx) return;
+    if (!(await enforceRateLimit(res, `customer:mfa:uid:${ctx.user.id}`, 10, 10 * 60))) return;
+    const method = req.body?.method === "recovery_code" ? "recovery_code" : "totp";
+    try {
+      const issued = await ctx.svc.completeCustomerMfa({
+        pendingSession: ctx.session,
+        user: ctx.user,
+        method,
+        code: String(req.body?.code || ""),
+        ipAddress: ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+      });
+      setSessionCookies(res, "customer", issued);
+      res.json({ user: issued.user, csrfToken: issued.csrfToken, mfaPending: false });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
   router.post("/api/auth/mfa/totp/enroll", async (req: Request, res: Response) => {
     if (!isOriginAllowed(req)) { res.status(403).json({ error: "Origin not allowed." }); return; }
     const ctx = await requireSession(req, res, resolveMfaAudience(req), { allowMfaPending: true, requireCsrf: true });

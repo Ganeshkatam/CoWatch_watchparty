@@ -23,6 +23,9 @@ import { USER_MESSAGES } from "../../utils/userMessages";
 export const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaPending, setMfaPending] = useState(false);
+  const [mfaMethod, setMfaMethod] = useState<"totp" | "recovery_code">("totp");
+  const [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -63,7 +66,13 @@ export const Login = () => {
     setSubmitting(true);
     try {
       if (isCustomAuthEnabled()) {
-        await authClient.login(email, password);
+        const res = await authClient.login(email, password);
+        if (res.mfaPending) {
+          setMfaPending(true);
+          setMfaMethod("totp");
+          setMfaCode("");
+          return;
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email,
@@ -83,6 +92,37 @@ export const Login = () => {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleMfaVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const clean = mfaCode.trim();
+    if (!clean) {
+      setError(mfaMethod === "totp" ? "Enter your 6-digit authenticator code." : "Enter a recovery code.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await authClient.verifyMfa(mfaMethod, clean);
+      const params = new URLSearchParams(location.search);
+      history.push(getSafeRedirectUrl(params.get("redirect") || params.get("next"), "/"));
+    } catch (err: any) {
+      setError(err?.message || "Invalid verification code. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelMfa = async () => {
+    setError("");
+    setMfaPending(false);
+    setMfaCode("");
+    try {
+      await authClient.logout();
+    } catch {
+      // ignore
     }
   };
 
@@ -153,47 +193,87 @@ export const Login = () => {
         )}
 
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          {enabledOptions.includes("google") && (
-            <Button
-              leftSection={<IconBrandGoogleFilled />}
-              onClick={handleGoogleSignIn}
-              variant="default"
-              fullWidth
-              loading={googleLoading}
-            >
-              Continue with Google
-            </Button>
-          )}
-
-          {enabledOptions.includes("email") && enabledOptions.includes("google") && (
-            <Divider label="Or continue with email" labelPosition="center" my="xs" />
-          )}
-
-          {enabledOptions.includes("email") && (
-            <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+          {mfaPending ? (
+            <form onSubmit={handleMfaVerify} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+              <Text size="sm" c="dimmed">
+                {mfaMethod === "totp"
+                  ? "Enter the 6-digit verification code from your authenticator app."
+                  : "Enter one of your single-use recovery codes."}
+              </Text>
               <TextInput
-                label="Email"
-                placeholder="your@email.com"
+                label={mfaMethod === "totp" ? "Verification Code" : "Recovery Code"}
+                placeholder={mfaMethod === "totp" ? "123456" : "XXXXX-XXXXX"}
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
               />
-              <PasswordInput
-                label="Password"
-                placeholder="Your password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <Link to="/forgot-password" style={{ color: "var(--color-violet)", fontSize: "14px", textDecoration: "underline", fontWeight: 500 }}>
-                  Forgot password?
-                </Link>
-              </div>
               <Button fullWidth type="submit" loading={submitting}>
-                Sign in
+                Verify &amp; Sign in
               </Button>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="compact-sm"
+                  onClick={() => {
+                    setError("");
+                    setMfaCode("");
+                    setMfaMethod(mfaMethod === "totp" ? "recovery_code" : "totp");
+                  }}
+                >
+                  {mfaMethod === "totp" ? "Use recovery code" : "Use authenticator code"}
+                </Button>
+                <Button type="button" variant="subtle" color="gray" size="compact-sm" onClick={handleCancelMfa}>
+                  Back to sign in
+                </Button>
+              </div>
             </form>
+          ) : (
+            <>
+              {enabledOptions.includes("google") && (
+                <Button
+                  leftSection={<IconBrandGoogleFilled />}
+                  onClick={handleGoogleSignIn}
+                  variant="default"
+                  fullWidth
+                  loading={googleLoading}
+                >
+                  Continue with Google
+                </Button>
+              )}
+
+              {enabledOptions.includes("email") && enabledOptions.includes("google") && (
+                <Divider label="Or continue with email" labelPosition="center" my="xs" />
+              )}
+
+              {enabledOptions.includes("email") && (
+                <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+                  <TextInput
+                    label="Email"
+                    placeholder="your@email.com"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <PasswordInput
+                    label="Password"
+                    placeholder="Your password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <Link to="/forgot-password" style={{ color: "var(--color-violet)", fontSize: "14px", textDecoration: "underline", fontWeight: 500 }}>
+                      Forgot password?
+                    </Link>
+                  </div>
+                  <Button fullWidth type="submit" loading={submitting}>
+                    Sign in
+                  </Button>
+                </form>
+              )}
+            </>
           )}
         </div>
       </Paper>
