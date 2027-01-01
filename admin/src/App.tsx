@@ -10,7 +10,7 @@ import { DataSummary, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider, useToast } from "./components/feedback";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
-import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
+import { buildAdminNavEntries, buildSearchDestinations, formatPermissionLabel, formatRoleLabel } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
@@ -56,12 +56,12 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
               { label: "Display Name", value: principal.displayName || "—" },
               { label: "Role", value: <StatusBadge value={principal.role} label={formatRoleLabel(principal.role)} /> },
               {
-                label: "Granted Permissions",
+                label: "Access & Permissions",
                 value: (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)" }}>
                     {principal.permissions.map((p) => (
-                      <span key={p} className="cw-badge cw-badge-neutral cw-mono">
-                        {p}
+                      <span key={p} className="cw-badge cw-badge-neutral">
+                        {formatPermissionLabel(p)}
                       </span>
                     ))}
                   </div>
@@ -115,8 +115,8 @@ const Protected: React.FC<{ perm: AdminPermission; label: string; children: Reac
       grantedPermissions={principal?.permissions ?? []}
       fallback={
         <div className="cw-card">
-          <Alert tone="warning" title="Permission denied">
-            Your role does not grant <span className="cw-mono">{perm}</span> required to view {label}.
+          <Alert tone="warning" title="Access restricted">
+            You don&apos;t have access to view {label}. Ask a super admin if you need permission.
           </Alert>
         </div>
       }

@@ -134,7 +134,7 @@ export const AuditLogsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Audit Logs"
-        subtitle="Immutable, append-only record of all privileged administrative actions"
+        subtitle="Permanent record of administrator actions across the platform"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Audit Logs" }]} />}
         actions={
           <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(activePage)} disabled={loading}>
@@ -158,7 +158,7 @@ export const AuditLogsPage: React.FC = () => {
                 <>
                   <TextInput
                     aria-label="Filter by exact action"
-                    placeholder="Exact action (e.g. room.ended)"
+                    placeholder="Filter by action name"
                     value={actionFilter}
                     onChange={(e) => updateFilter("action", e.target.value)}
                     style={{ maxWidth: 260 }}

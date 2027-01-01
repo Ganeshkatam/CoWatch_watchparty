@@ -130,10 +130,10 @@ export const OverviewPage: React.FC = () => {
   const services = data
     ? [
         { name: "Database", ...mapServicePill(data.services.database) },
-        { name: "Redis Core", ...mapServicePill(data.services.redisCore) },
-        { name: "Redis Edge", ...mapServicePill(data.services.redisEdge) },
-        { name: "Email Worker", ...mapServicePill(data.services.emailServiceConfigured) },
-        { name: "WebRTC Media", ...mapServicePill(data.services.turnMode) },
+        { name: "Live Cache", ...mapServicePill(data.services.redisCore) },
+        { name: "Edge Cache", ...mapServicePill(data.services.redisEdge) },
+        { name: "Email Service", ...mapServicePill(data.services.emailServiceConfigured) },
+        { name: "Video & Audio", ...mapServicePill(data.services.turnMode) },
       ]
     : [];
 

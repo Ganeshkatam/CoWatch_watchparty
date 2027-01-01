@@ -12,10 +12,10 @@ import { Checkbox, FormActions, FormField, Select, Textarea, TextInput } from ".
 import type { AnnouncementRow } from "../types";
 
 const LEVEL_OPTIONS = [
-  { value: "info", label: "info" },
-  { value: "warning", label: "warning" },
-  { value: "maintenance", label: "maintenance" },
-  { value: "critical", label: "critical" },
+  { value: "info", label: "Info" },
+  { value: "warning", label: "Warning" },
+  { value: "maintenance", label: "Maintenance" },
+  { value: "critical", label: "Critical" },
 ];
 
 export const NotificationsPage: React.FC = () => {
@@ -273,7 +273,7 @@ export const NotificationsPage: React.FC = () => {
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
           <Alert tone="warning">
-            Creates a <span className="cw-mono">SYSTEM_ANNOUNCEMENT</span> notification for every verified user account.
+            Sends a platform announcement notification to every verified member.
           </Alert>
           <FormField label="Title" htmlFor="bc-title" required>
             <TextInput id="bc-title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} />

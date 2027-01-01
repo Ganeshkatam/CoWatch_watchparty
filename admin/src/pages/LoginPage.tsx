@@ -133,9 +133,8 @@ export const LoginPage: React.FC = () => {
 
         {!configured && (
           <div style={{ marginBottom: "var(--space-4)" }}>
-            <Alert tone="warning" title="Authentication not configured">
-              Missing <span className="cw-mono">VITE_API_URL</span> in{" "}
-              <span className="cw-mono">admin/.env</span>.
+            <Alert tone="warning" title="Sign-in unavailable">
+              Sign-in is temporarily unavailable. Please try again later.
             </Alert>
           </div>
         )}

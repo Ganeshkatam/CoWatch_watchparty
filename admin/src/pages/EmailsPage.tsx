@@ -11,12 +11,11 @@ import { ConfirmationDialog, ErrorState, useToast } from "../components/feedback
 import type { EmailOutboxRow, EmailSuppressionRow, PaginatedResponse } from "../types";
 
 const OUTBOX_STATUS_OPTIONS = [
-  { value: "", label: "All statuses" },
-  { value: "PENDING", label: "PENDING" },
-  { value: "RETRY", label: "RETRY" },
-  { value: "PROCESSING", label: "PROCESSING" },
-  { value: "SENT", label: "SENT" },
-  { value: "FAILED", label: "FAILED" },
+  { value: "PENDING", label: "Pending" },
+  { value: "RETRY", label: "Retrying" },
+  { value: "PROCESSING", label: "Sending" },
+  { value: "SENT", label: "Sent" },
+  { value: "FAILED", label: "Failed" },
 ];
 
 const VALID_EMAIL_TABS = new Set(["outbox", "suppressions"]);
@@ -210,7 +209,7 @@ export const EmailsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Email Operations"
-        subtitle="Outbox queue, delivery failures, retries, and recipient suppressions"
+        subtitle="Email queue, failed deliveries, retries, and blocked recipients"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Emails" }]} />}
         actions={
           <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load()} disabled={loading}>
@@ -227,26 +226,26 @@ export const EmailsPage: React.FC = () => {
             label="Pending / Retry"
             value={pendingRetryCount}
             loading={loading && !summary}
-            trend={summary ? { pct: computeSharePct(pendingRetryCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+            trend={summary ? { pct: computeSharePct(pendingRetryCount, totalOutboxCount), label: "of total", isShare: true } : undefined}
           />
           <MetricCard
             label="Processing"
             value={processingCount}
             loading={loading && !summary}
-            trend={summary ? { pct: computeSharePct(processingCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+            trend={summary ? { pct: computeSharePct(processingCount, totalOutboxCount), label: "of total", isShare: true } : undefined}
           />
           <MetricCard
             label="Sent"
             value={sentCount}
             loading={loading && !summary}
-            trend={summary ? { pct: computeSharePct(sentCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+            trend={summary ? { pct: computeSharePct(sentCount, totalOutboxCount), label: "of total", isShare: true } : undefined}
           />
           <MetricCard
             label="Failed"
             value={failedCount}
             meta={`${summary?.suppressionsCount ?? 0} suppressed`}
             loading={loading && !summary}
-            trend={summary ? { pct: computeSharePct(failedCount, totalOutboxCount), label: "of outbox", isShare: true } : undefined}
+            trend={summary ? { pct: computeSharePct(failedCount, totalOutboxCount), label: "of total", isShare: true } : undefined}
           />
         </div>
 
@@ -255,14 +254,14 @@ export const EmailsPage: React.FC = () => {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "outbox", label: "Outbox" },
+            { value: "outbox", label: "Queue" },
             { value: "suppressions", label: "Suppressions", count: summary?.suppressionsCount ?? 0 },
           ]}
         />
 
         {tab === "outbox" && (
           <DataTable
-            ariaLabel="Email outbox"
+            ariaLabel="Email queue"
             columns={outboxColumns}
             rows={outbox}
             rowKey={(j) => j.id}
@@ -285,7 +284,7 @@ export const EmailsPage: React.FC = () => {
                 }}
               />
             }
-            empty={<EmptyState icon={<Mail size={20} />} title="Email outbox is empty" description={statusFilter ? "No jobs match the selected status." : "Queued transactional and broadcast emails will appear here."} />}
+            empty={<EmptyState icon={<Mail size={20} />} title="No emails in queue" description={statusFilter ? "No emails match the selected status." : "Queued emails will appear here."} />}
             footer={
               <Pagination
                 page={outboxPage.page}

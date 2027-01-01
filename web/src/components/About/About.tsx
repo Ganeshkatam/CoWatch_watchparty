@@ -50,67 +50,56 @@ const PILLARS = [
   {
     num: "03",
     title: "Spatial Human Presence",
-    badge: "WebRTC Mesh",
+    badge: "Live Video",
     explanation:
-      "Media without reaction is just lonely streaming. CoWatch integrates peer-to-peer WebRTC cameras, voice feeds, and floating reactions directly alongside the video display, capturing authentic living-room presence without obscuring the content.",
-    specs: ["Low-Latency WebRTC Video & Voice", "Dynamic Reaction Streams", "In-Room Synchronized Text Chat"],
+      "Media without reaction is just lonely streaming. CoWatch puts live cameras, voice chat, and floating reactions right beside the video player, capturing real living-room presence without blocking what you are watching.",
+    specs: ["Instant Video & Voice Chat", "Live Reaction Streams", "Synchronized Room Chat"],
   },
   {
     num: "04",
     title: "Host Sovereignty & Protection",
     badge: "Access Guard",
     explanation:
-      "A room belongs to its creator. Hosts maintain uncompromising authority over door locking (PARTICIPANTS_LOCKED), passcode admission, playback control locks, and moderation tools, backed by strict server-side authorization checks.",
-    specs: ["One-Click Door Locking", "Granular Playback Lock Permissions", "Server-Side Role Verification"],
+      "A room belongs to its host. You stay in complete control of locking the door, passcode entry, playback controls, and guest moderation—all verified safely behind the scenes.",
+    specs: ["One-Click Door Locking", "Flexible Playback Controls", "Protected Host Permissions"],
   },
 ];
 
 const ARCHITECTURE_NODES = {
   sync: {
-    title: "Real-Time Synchronization Protocol",
+    title: "Shared Playback Timing",
     description:
-      "A stateful event coordination pipeline that harmonizes video playback, client playheads, and user interactions across distributed networks with low overhead.",
-    terminalTitle: "protocols/drift-correction.ts",
+      "Every pause, play, and seek stays lined up automatically across everyone's screens, even on uneven internet connections.",
+    terminalTitle: "How playback stays in sync",
     lines: [
-      { text: "// Authoritative timecode alignment loop", type: "comment" },
-      { text: "const clientNow = performance.now();", type: "code" },
-      { text: "const calculatedServerTime = clientNow + clockSkewOffset;", type: "code" },
-      { text: "const currentDrift = Math.abs(player.currentTime - roomTimecode);", type: "code" },
-      { text: "if (currentDrift > DRIFT_TOLERANCE_MS) {", type: "keyword" },
-      { text: "  player.smoothSeek(roomTimecode);", type: "function" },
-      { text: "  telemetry.recordAdjustment(currentDrift);", type: "string" },
-      { text: "}", type: "keyword" },
+      { text: "• Host presses play, pause, or jumps ahead", type: "comment" },
+      { text: "• CoWatch measures each screen's current timing", type: "code" },
+      { text: "• Any slight lag is nudged back gently", type: "function" },
+      { text: "• Everyone experiences the exact same moment", type: "string" },
     ],
   },
   webrtc: {
-    title: "Peer-to-Peer WebRTC Media Fabric",
+    title: "Direct Live Video & Voice",
     description:
-      "Direct mesh audio and video topologies that connect room members with minimal latency. Microphone echo cancellation and bandwidth-adaptive downscaling preserve stream clarity.",
-    terminalTitle: "webrtc/mesh-signaling.ts",
+      "Clear, low-delay camera and microphone calls built right into the room, with smart echo cancellation and automatic quality tuning.",
+    terminalTitle: "How live calls feel effortless",
     lines: [
-      { text: "// WebRTC peer connection negotiation", type: "comment" },
-      { text: "const peer = new RTCPeerConnection(rtcConfiguration);", type: "code" },
-      { text: "peer.ontrack = (event) => attachRemoteMediaStream(event);", type: "function" },
-      { text: "peer.onconnectionstatechange = () => {", type: "keyword" },
-      { text: "  if (peer.connectionState === 'connected') {", type: "keyword" },
-      { text: "    monitorPeerBitrate(peer.getStats());", type: "function" },
-      { text: "  }", type: "keyword" },
-      { text: "};", type: "code" },
+      { text: "• Join with your camera or mic straight in the browser", type: "comment" },
+      { text: "• Direct connection keeps delay barely noticeable", type: "code" },
+      { text: "• Quality adapts smoothly when networks fluctuate", type: "function" },
+      { text: "• Echo cancellation keeps movie audio crisp", type: "string" },
     ],
   },
   security: {
-    title: "Hardened Relational Database & Row Security",
+    title: "Private Rooms & Built-In Safety",
     description:
-      "Enterprise PostgreSQL architecture enforcing Row Level Security (RLS) across 100% of tables, token-driven admission gateways, and ephemeral 30-second vacancy cleanup.",
-    terminalTitle: "database/row-level-security.sql",
+      "Strict access rules protect every room and account, passcodes are never placed in links, and empty rooms close automatically.",
+    terminalTitle: "How your rooms stay private",
     lines: [
-      { text: "-- Hardened Row Level Security boundary", type: "comment" },
-      { text: "ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;", type: "keyword" },
-      { text: "CREATE POLICY 'rooms_owner_access' ON public.rooms", type: "code" },
-      { text: "  FOR ALL USING (", type: "keyword" },
-      { text: "    owner_id = (SELECT auth.uid())", type: "function" },
-      { text: "  );", type: "keyword" },
-      { text: "-- Auto-purges inactive sessions after 30s vacancy", type: "comment" },
+      { text: "• Every room checks host & guest access automatically", type: "comment" },
+      { text: "• Passcodes stay hidden from URLs and link previews", type: "code" },
+      { text: "• Only the host can lock doors or manage guests", type: "function" },
+      { text: "• Empty watch rooms close cleanly after 30 seconds", type: "string" },
     ],
   },
 };
@@ -261,9 +250,8 @@ export const About: React.FC = () => {
                 protected video.
               </p>
               <p>
-                I believed there was a better way: build directly on the open web&rsquo;s modern primitives
-                (WebRTC, HTML5 Media, WebSockets) to create a pure browser-native theater that requires zero
-                installs and zero compromises.
+                I believed there was a better way: build directly for the modern web browser to create a
+                clean, fast theater that needs zero installs and zero compromises.
               </p>
             </div>
 
@@ -289,8 +277,8 @@ export const About: React.FC = () => {
                   <h3 className={styles.frictionCardTitle}>The CoWatch Standard</h3>
                 </div>
                 <p className={styles.frictionCardDesc}>
-                  Sub-50ms continuous drift compensation, peer-to-peer WebRTC video, pristine system audio
-                  forwarding, and instant guest entry with zero downloads.
+                  Tightly synced playback, live video chat right beside the screen, crisp audio sharing,
+                  and instant guest entry with zero downloads.
                 </p>
               </div>
             </div>
@@ -377,7 +365,7 @@ export const About: React.FC = () => {
                   onClick={() => setActiveLabNode("webrtc")}
                 >
                   <IconVideo size={16} />
-                  <span>WebRTC Mesh</span>
+                  <span>Live Video Chat</span>
                 </button>
                 <button
                   type="button"
@@ -387,7 +375,7 @@ export const About: React.FC = () => {
                   onClick={() => setActiveLabNode("security")}
                 >
                   <IconShieldLock size={16} />
-                  <span>PostgreSQL RLS</span>
+                  <span>Privacy & Safety</span>
                 </button>
               </div>
 
@@ -399,7 +387,7 @@ export const About: React.FC = () => {
 
                 <div className={styles.labTerminalWindow}>
                   <div style={{ color: "#64748b", marginBottom: 8, fontSize: 11 }}>
-                    // Source: {currentLab.terminalTitle}
+                    {currentLab.terminalTitle}
                   </div>
                   {currentLab.lines.map((line, lIdx) => (
                     <div key={lIdx}>
@@ -474,11 +462,11 @@ export const About: React.FC = () => {
                   <div className={styles.pledgeIconOrb}>
                     <IconShieldLock size={18} />
                   </div>
-                  <h3 className={styles.pledgeTitle}>Defense-in-Depth Relational RLS</h3>
+                  <h3 className={styles.pledgeTitle}>Strict Private Access</h3>
                 </div>
                 <p className={styles.pledgeDesc}>
-                  100% of our database tables enforce strict PostgreSQL Row Level Security. Data is isolated by tenant
-                  and role, with zero reliance on client-side security trust.
+                  Your rooms and account details stay strictly separated and protected. Every action is verified
+                  privately on our servers before it happens.
                 </p>
               </div>
             </div>
@@ -515,10 +503,10 @@ export const About: React.FC = () => {
                   conversations with people I love across time zones.
                 </p>
                 <p>
-                  Every line of TypeScript, every database migration, every WebRTC renegotiation check, and every
-                  subtle animation has been tuned with deep craftsmanship. I wanted software that felt fast,
-                  respectful, and completely transparent—where you can send a link to a friend, see their smile
-                  in WebRTC, and lose yourself in a great story together without wrestling with tech.
+                  Every detail—from how smoothly playback lines up to how quick a video call feels—has been
+                  crafted with care. I wanted software that felt fast, respectful, and effortless: send a link
+                  to a friend, see their smile on screen, and lose yourself in a great story together without
+                  wrestling with tech.
                 </p>
                 <p>
                   CoWatch remains a proud, independent platform. Thank you for hosting your movie nights here,

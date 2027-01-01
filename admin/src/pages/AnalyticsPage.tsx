@@ -469,7 +469,7 @@ export const AnalyticsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Analytics"
-        subtitle="Real-time PostgreSQL rollups for growth, engagement, rooms, and delivery"
+        subtitle="Live insights for growth, engagement, rooms, and email delivery"
         breadcrumbs={<Breadcrumbs items={[{ label: "Analytics" }]} />}
         actions={
           <>
@@ -781,12 +781,12 @@ export const AnalyticsPage: React.FC = () => {
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
-                <ChartContainer title="Email Outbox Breakdown">
+                <ChartContainer title="Email Delivery Breakdown">
                   {loading ? (
                     <Skeleton height={130} />
                   ) : (
                     <BreakdownBars
-                      emptyTitle="No outbox jobs"
+                      emptyTitle="No queued emails"
                       rows={(data?.breakdowns.emailsByStatus ?? []).map((e) => ({
                         label: e.status.toLowerCase(),
                         count: e.count,

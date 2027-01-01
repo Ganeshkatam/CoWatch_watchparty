@@ -19,10 +19,10 @@ const ALLOWED_FEEDBACK_TRANSITIONS: Record<string, string[]> = {
 };
 
 const REPORT_STATUS_OPTIONS = [
-  { value: "pending", label: "pending" },
-  { value: "investigating", label: "investigating" },
-  { value: "resolved", label: "resolved" },
-  { value: "dismissed", label: "dismissed" },
+  { value: "pending", label: "Pending" },
+  { value: "investigating", label: "Investigating" },
+  { value: "resolved", label: "Resolved" },
+  { value: "dismissed", label: "Dismissed" },
 ];
 
 const VALID_MOD_TABS = new Set(["reports", "feedback", "bans"]);

@@ -136,8 +136,8 @@ export const VerifyEmailPage: React.FC = () => {
           </p>
 
           {!configured && (
-            <Alert tone="warning" title="Authentication not configured">
-              Missing <span className="cw-mono">VITE_API_URL</span> in <span className="cw-mono">admin/.env</span>.
+            <Alert tone="warning" title="Verification unavailable">
+              Email verification is temporarily unavailable. Please try again later.
             </Alert>
           )}
           {error && <Alert tone="danger">{error}</Alert>}
@@ -178,7 +178,7 @@ export const VerifyEmailPage: React.FC = () => {
             <li>Check your spam, junk, or promotions folder.</li>
             <li>Confirm your email address matches an invited CoWatch administrator account.</li>
             <li>Wait 60 seconds and click <strong style={{ color: "var(--text-heading)" }}>Resend Verification Link</strong>.</li>
-            <li>If delivery still fails, contact the Platform Owner to inspect email outbox logs.</li>
+            <li>If the email still doesn&apos;t arrive, contact your team administrator for help.</li>
           </ul>
         </div>
       </Modal>

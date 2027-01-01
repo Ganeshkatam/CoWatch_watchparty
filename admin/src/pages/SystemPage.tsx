@@ -58,8 +58,8 @@ export const SystemPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="System Operations"
-        subtitle={`Live API, PostgreSQL, Redis, email service, TURN, and cron status${data ? ` · Checked ${formatDate(data.checkedAt)}` : ""}`}
+        title="System Health"
+        subtitle={`Live status for services, database, caching, email, and scheduled tasks${data ? ` · Checked ${formatDate(data.checkedAt)}` : ""}`}
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "System" }]} />}
         actions={
           <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(true)} disabled={loading}>
@@ -82,73 +82,71 @@ export const SystemPage: React.FC = () => {
       {data && (
         <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
-            <ServiceStatus name="API Runtime" state={toHealthState(data.api.status)} detail={`Node ${data.api.nodeVersion}`} />
+            <ServiceStatus name="App Server" state={toHealthState(data.api.status)} detail="Core service" />
             <ServiceStatus
-              name="PostgreSQL"
+              name="Database"
               state={toHealthState(data.database.status)}
               latencyMs={data.database.latencyMs ?? null}
-              detail={data.database.connections !== undefined ? `${data.database.connections} connections` : undefined}
+              detail={data.database.connections !== undefined ? `${data.database.connections} active connections` : undefined}
             />
-            <ServiceStatus name="Redis Core" state={toHealthState(data.redis.core)} detail={`Edge: ${data.redis.edge} · Metrics: ${data.redis.metrics}`} />
+            <ServiceStatus name="Live Cache" state={toHealthState(data.redis.core)} detail={`Edge: ${data.redis.edge} · Metrics: ${data.redis.metrics}`} />
             <ServiceStatus
               name="Email Service"
               state={toHealthState(data.emailService.status)}
               latencyMs={data.emailService.latencyMs ?? null}
-              detail={data.emailService.httpStatus !== undefined ? `HTTP ${data.emailService.httpStatus}` : undefined}
+              detail={data.emailService.status === "healthy" ? "Delivering normally" : undefined}
             />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
             <section className="cw-card">
               <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
-                API & Runtime
+                App Server
               </h2>
               <DataSummary
                 items={[
                   { label: "Status", value: <StatusBadge value={data.api.status} /> },
-                  { label: "Node.js", value: <span className="cw-mono">{data.api.nodeVersion}</span> },
-                  { label: "Uptime", value: <span className="cw-mono cw-tabular">{data.api.uptimeSeconds}s</span> },
+                  { label: "Uptime", value: <span className="cw-tabular">{data.api.uptimeSeconds}s</span> },
                   {
-                    label: "RSS / Heap Used",
+                    label: "Memory Usage",
                     value: (
-                      <span className="cw-mono cw-tabular">
-                        {formatBytes(data.memory.rss)} / {formatBytes(data.memory.heapUsed)}
+                      <span className="cw-tabular">
+                        {formatBytes(data.memory.rss)} total / {formatBytes(data.memory.heapUsed)} active
                       </span>
                     ),
                   },
-                  { label: "Rooms in Memory", value: <span className="cw-mono cw-tabular">{data.roomsInMemory}</span> },
-                  { label: "WebRTC Mode", value: <StatusBadge value={data.turn.status} /> },
+                  { label: "Live Rooms", value: <span className="cw-tabular">{data.roomsInMemory}</span> },
+                  { label: "Video & Audio", value: <StatusBadge value={data.turn.status} /> },
                 ]}
               />
             </section>
 
             <section className="cw-card">
               <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
-                PostgreSQL
+                Database
               </h2>
               <DataSummary
                 items={[
                   { label: "Status", value: <StatusBadge value={data.database.status} /> },
-                  { label: "Version", value: <span className="cw-mono">{data.database.version || "—"}</span> },
                   {
-                    label: "Latency",
-                    value: <span className="cw-mono cw-tabular">{data.database.latencyMs !== undefined ? `${data.database.latencyMs} ms` : "—"}</span>,
+                    label: "Response Time",
+                    value: <span className="cw-tabular">{data.database.latencyMs !== undefined ? `${data.database.latencyMs} ms` : "—"}</span>,
                   },
-                  { label: "Database Size", value: <span className="cw-mono cw-tabular">{formatBytes(data.database.sizeBytes)}</span> },
-                  { label: "Connections", value: <span className="cw-mono cw-tabular">{data.database.connections ?? "—"}</span> },
+                  { label: "Storage Used", value: <span className="cw-tabular">{formatBytes(data.database.sizeBytes)}</span> },
+                  { label: "Active Connections", value: <span className="cw-tabular">{data.database.connections ?? "—"}</span> },
                 ]}
               />
             </section>
 
             <section className="cw-card">
               <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
-                Redis Instances
+                Cache Services
               </h2>
               <DataSummary
                 items={[
-                  { label: "Redis Core", value: <StatusBadge value={data.redis.core} /> },
-                  { label: "Redis Edge", value: <StatusBadge value={data.redis.edge} /> },
-                  { label: "Redis Metrics", value: <StatusBadge value={data.redis.metrics} /> },
+                  { label: "Live Cache", value: <StatusBadge value={data.redis.core} /> },
+                  { label: "Edge Cache", value: <StatusBadge value={data.redis.edge} /> },
+                  { label: "Metrics Cache", value: <StatusBadge value={data.redis.metrics} /> },
                 ]}
               />
             </section>
@@ -160,14 +158,13 @@ export const SystemPage: React.FC = () => {
               <DataSummary
                 items={[
                   { label: "Status", value: <StatusBadge value={data.emailService.status} /> },
-                  { label: "HTTP Status", value: <span className="cw-mono cw-tabular">{data.emailService.httpStatus ?? "—"}</span> },
                   {
-                    label: "Latency",
-                    value: <span className="cw-mono cw-tabular">{data.emailService.latencyMs !== undefined ? `${data.emailService.latencyMs} ms` : "—"}</span>,
+                    label: "Response Time",
+                    value: <span className="cw-tabular">{data.emailService.latencyMs !== undefined ? `${data.emailService.latencyMs} ms` : "—"}</span>,
                   },
                 ]}
               />
-              {data.emailService.error && <Alert tone="danger">{data.emailService.error}</Alert>}
+              {data.emailService.error && <Alert tone="danger">Email service is currently unreachable.</Alert>}
             </section>
           </div>
 
@@ -175,11 +172,11 @@ export const SystemPage: React.FC = () => {
             <section className="cw-card" style={{ padding: 0, overflow: "hidden" }}>
               <div style={{ padding: "var(--space-4) var(--space-5)", borderBottom: "1px solid var(--border)" }}>
                 <h2 style={{ margin: 0, fontSize: "var(--text-md)", color: "var(--text-heading)" }}>
-                  Scheduled Jobs (pg_cron)
+                  Scheduled Tasks
                 </h2>
               </div>
               <DataTable
-                ariaLabel="Scheduled pg_cron jobs"
+                ariaLabel="Scheduled tasks"
                 columns={CRON_COLUMNS}
                 rows={data.database.cronJobs}
                 rowKey={(j) => String(j.jobid)}

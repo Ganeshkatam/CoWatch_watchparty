@@ -36,6 +36,29 @@ export function formatRoleLabel(role: AdminRole | string): string {
   return ROLE_LABELS[role as AdminRole] ?? role;
 }
 
+const PERMISSION_LABELS: Readonly<Record<AdminPermission, string>> = {
+  "overview:read": "View Home & Analytics",
+  "users:read": "View Users",
+  "users:write": "Manage Users",
+  "rooms:read": "View Rooms",
+  "rooms:moderate": "Moderate Rooms",
+  "moderation:read": "View Reports & Feedback",
+  "moderation:write": "Manage Moderation",
+  "subscriptions:read": "View Plans & Limits",
+  "subscriptions:write": "Manage Plans & Limits",
+  "announcements:read": "View Announcements",
+  "announcements:write": "Send Announcements",
+  "emails:read": "View Email Status",
+  "emails:write": "Manage Email Queue",
+  "system:read": "View System Health",
+  "audit:read": "View Activity History",
+  "access:manage": "Manage Team Access",
+};
+
+export function formatPermissionLabel(permission: AdminPermission | string): string {
+  return PERMISSION_LABELS[permission as AdminPermission] ?? permission;
+}
+
 export function hasBackendPermission(
   granted: readonly AdminPermission[],
   permission: AdminPermission,

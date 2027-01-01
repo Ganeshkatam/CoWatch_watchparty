@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { adminFetch, formatDate } from "../lib/api";
+import { formatPermissionLabel, formatRoleLabel } from "../lib/permissions";
 import { useStaggerChildren } from "../theme/motion";
 import { Button } from "../components/ui/index";
 import { Breadcrumbs, PageHeader } from "../components/navigation";
@@ -106,7 +107,7 @@ export const AccessControlPage: React.FC = () => {
     }
   };
 
-  const roleOptions = useMemo(() => roles.map((r) => ({ value: r, label: r })), [roles]);
+  const roleOptions = useMemo(() => roles.map((r) => ({ value: r, label: formatRoleLabel(r) })), [roles]);
 
   const memberColumns = useMemo<ColumnDef<AdminMemberRow>[]>(() => [
     {
@@ -126,7 +127,7 @@ export const AccessControlPage: React.FC = () => {
       header: "Role",
       render: (m) =>
         m.revoked_at ? (
-          <StatusBadge value={m.role} tone="neutral" />
+          <StatusBadge value={m.role} label={formatRoleLabel(m.role)} tone="neutral" />
         ) : (
           <Select
             aria-label={`Role for ${m.email || m.user_id}`}
@@ -174,16 +175,16 @@ export const AccessControlPage: React.FC = () => {
       key: "role",
       header: "Role",
       width: 160,
-      render: (r) => <StatusBadge value={r} tone="brand" />,
+      render: (r) => <StatusBadge value={r} label={formatRoleLabel(r)} tone="brand" />,
     },
     {
       key: "perms",
-      header: "Granted Permissions",
+      header: "What This Role Can Do",
       render: (r) => (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)" }}>
           {(rolePermissions[r] || []).map((perm) => (
-            <span className="cw-badge cw-badge-neutral cw-mono" key={perm}>
-              {perm}
+            <span className="cw-badge cw-badge-neutral" key={perm}>
+              {formatPermissionLabel(perm)}
             </span>
           ))}
         </div>
@@ -195,7 +196,7 @@ export const AccessControlPage: React.FC = () => {
     <div>
       <PageHeader
         title="Admin Access Control"
-        subtitle="Authoritative server-side RBAC membership and permission matrix"
+        subtitle="Manage administrator roles and what each team member can do"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Access Control" }]} />}
         actions={
           <>

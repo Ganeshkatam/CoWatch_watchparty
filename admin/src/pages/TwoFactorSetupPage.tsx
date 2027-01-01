@@ -53,7 +53,7 @@ export const TwoFactorSetupPage: React.FC = () => {
   const handleContinue = async () => {
     setError(null);
     if (method === "email_otp") {
-      setError("Email OTP is not permitted as an independent MFA factor when email is also the recovery channel. Use Authenticator App (TOTP).");
+      setError("Please use an authenticator app for stronger two-step security.");
       return;
     }
     setSubmitting(true);
@@ -171,8 +171,8 @@ export const TwoFactorSetupPage: React.FC = () => {
           </p>
 
           {!configured && (
-            <Alert tone="warning" title="Authentication not configured">
-              Missing <span className="cw-mono">VITE_API_URL</span> in <span className="cw-mono">admin/.env</span>.
+            <Alert tone="warning" title="Sign-in unavailable">
+              Two-step setup is temporarily unavailable. Please try again later.
             </Alert>
           )}
 
@@ -226,10 +226,10 @@ export const TwoFactorSetupPage: React.FC = () => {
                     <CopyButton value={enrollment.secret} label="Copy setup key" />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                    <code className="cw-mono" style={{ fontSize: "var(--text-xs)", wordBreak: "break-all", color: "var(--text-muted)" }}>
-                      {enrollment.otpauthUri}
-                    </code>
-                    <CopyButton value={enrollment.otpauthUri} label="Copy otpauth URI" />
+                    <CopyButton value={enrollment.otpauthUri} label="Copy setup link" />
+                    <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
+                      Copy setup link for your authenticator app
+                    </span>
                   </div>
                 </div>
               </div>
@@ -306,9 +306,9 @@ export const TwoFactorSetupPage: React.FC = () => {
 
               {method === "email_otp" && (
                 <Alert tone="info">
-                  Email OTP second-factor is planned for the future <span className="cw-mono">app_auth</span>{" "}
-                  phase. Choose <strong style={{ color: "var(--text-heading)" }}>Authenticator App</strong> to
-                  enable real TOTP 2FA now.
+                  Email code verification isn&apos;t available yet. Choose{" "}
+                  <strong style={{ color: "var(--text-heading)" }}>Authenticator App</strong> to
+                  protect your account now.
                 </Alert>
               )}
 

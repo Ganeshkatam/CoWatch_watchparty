@@ -52,10 +52,10 @@ const PILLARS: Pillar[] = [
   {
     id: "security",
     icon: <IconShieldLock size={24} />,
-    title: "Zero-Trust Authorization & Privacy",
+    title: "Built-In Privacy & Host Protection",
     description:
-      "Engineered secure role-based room boundaries with host-only privileges, masked passcodes, strict server-side command validation, and PostgreSQL Row Level Security.",
-    tags: ["Supabase RLS", "PostgreSQL", "Role Auth", "Room Isolation"],
+      "Designed clear host-only controls, private passcodes, strict action verification behind the scenes, and complete separation between watch rooms.",
+    tags: ["Private Rooms", "Host Controls", "Access Protection", "Room Isolation"],
   },
   {
     id: "frontend",
@@ -76,10 +76,10 @@ const PILLARS: Pillar[] = [
   {
     id: "infra",
     icon: <IconBolt size={24} />,
-    title: "Low-Latency Scalable Infrastructure",
+    title: "Fast, Reliable Infrastructure",
     description:
-      "Dockerized micro-service pipeline with Redis caching, Node.js concurrency handling, and optimized zero-downtime production deployment.",
-    tags: ["Node.js", "Docker", "Vite", "PM2"],
+      "Streamlined cloud services built for low delay, smooth performance during busy watch nights, and seamless zero-downtime updates.",
+    tags: ["Cloud Ready", "Fast Caching", "Live Updates", "High Availability"],
   },
 ];
 
@@ -192,11 +192,11 @@ export const Creator: React.FC = () => {
                 <div className={styles.creatorCardFocus}>
                   <span className={styles.creatorCardFocusLabel}>Core Engineering Focus</span>
                   <div className={styles.creatorCardTags}>
-                    <span className={styles.techTag}>Systems Architecture</span>
-                    <span className={styles.techTag}>WebRTC &amp; SFU</span>
-                    <span className={styles.techTag}>Clock Synchronization</span>
-                    <span className={styles.techTag}>PostgreSQL RLS</span>
-                    <span className={styles.techTag}>Node.js Concurrency</span>
+                    <span className={styles.techTag}>Product Architecture</span>
+                    <span className={styles.techTag}>Live Video &amp; Audio</span>
+                    <span className={styles.techTag}>Playback Sync</span>
+                    <span className={styles.techTag}>Room Privacy</span>
+                    <span className={styles.techTag}>Performance</span>
                   </div>
                 </div>
 
@@ -326,15 +326,14 @@ export const Creator: React.FC = () => {
                 <IconShieldLock size={14} />
                 <span>Strict Security Boundaries</span>
               </div>
-              <h3 className={styles.storyTitle}>Host Authority &amp; Data Hygiene</h3>
+              <h3 className={styles.storyTitle}>Host Authority &amp; Room Privacy</h3>
               <p className={styles.storyBody}>
-                Every room action is verified by cryptographically signed host sessions and PostgreSQL Row Level
-                Security. Non-hosts are strictly prevented from unmasking passcodes, altering room locks, or accessing
-                moderation controls. Rooms auto-purge when abandoned.
+                Every room action is checked privately on our servers. Guests can never view passcodes, change room
+                locks, or touch host moderation tools. Empty rooms close and clean up automatically.
               </p>
               <div className={styles.codeSnippetBox}>
                 <code>
-                  {`-- Host Authorization Verification\nCREATE POLICY "Host authority check" ON room_members\nFOR ALL USING (\n  EXISTS (SELECT 1 FROM rooms WHERE id = room_id AND host_id = auth.uid())\n);`}
+                  {`Host-Only Guarantee\n• Passcodes stay hidden from guests and links\n• Only the host can lock doors or manage playback\n• Empty rooms close cleanly after inactivity`}
                 </code>
               </div>
             </div>

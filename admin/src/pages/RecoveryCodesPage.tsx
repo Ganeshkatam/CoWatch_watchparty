@@ -117,7 +117,7 @@ export const RecoveryCodesPage: React.FC = () => {
               <div style={{ padding: "var(--space-2) 0" }}>
                 <Alert tone="info" title="No newly issued recovery codes">
                   Recovery codes are shown once when you enroll an authenticator app or regenerate them.
-                  Store them safely — each code is hashed in PostgreSQL and can be used only once.
+                  Save these codes somewhere safe — each code can only be used once.
                 </Alert>
               </div>
             )}

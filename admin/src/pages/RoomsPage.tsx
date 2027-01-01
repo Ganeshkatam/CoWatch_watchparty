@@ -389,7 +389,7 @@ export const RoomsPage: React.FC = () => {
               next.delete("page");
             }, true)
           }
-          placeholder="Search rooms by title, UUID, or joining ID..."
+          placeholder="Search rooms by title, ID, or joining code..."
           ariaLabel="Search rooms"
         />
         <FilterDropdown
@@ -661,8 +661,8 @@ export const RoomsPage: React.FC = () => {
                 <span className="cw-mono" style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
                   {selected.joining_id || selected.roomId.slice(0, 8)}
                 </span>
-                <CopyButton value={selected.roomId} label="Copy room UUID" />
-                {selected.liveInMemory && <StatusBadge tone="success" value="ok" label="In Memory" />}
+                <CopyButton value={selected.roomId} label="Copy room ID" />
+                {selected.liveInMemory && <StatusBadge tone="success" value="ok" label="Live now" />}
               </div>
             </div>
 

@@ -619,7 +619,7 @@ export const UsersPage: React.FC = () => {
                           value={selectedSuspended ? "suspended" : !selected.rooms_enabled ? "disabled" : selected.email_confirmed_at ? "active" : "pending"}
                           label={selectedSuspended ? "Suspended" : !selected.rooms_enabled ? "Restricted" : selected.email_confirmed_at ? "Active" : "Unverified"}
                         />
-                        <CopyButton value={selected.id} label="Copy user UUID" />
+                        <CopyButton value={selected.id} label="Copy user ID" />
                       </div>
                     </div>
                   </div>
@@ -791,7 +791,7 @@ export const UsersPage: React.FC = () => {
               />
             </FormField>
           )}
-          <FormField label="Reason (recorded in immutable audit log)" htmlFor="suspend-reason" required>
+          <FormField label="Reason (saved to activity history)" htmlFor="suspend-reason" required>
             <Textarea
               id="suspend-reason"
               value={suspendReason}

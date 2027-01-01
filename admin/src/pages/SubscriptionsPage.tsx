@@ -117,7 +117,7 @@ export const SubscriptionsPage: React.FC = () => {
       { key: "plan", header: "Plan", render: (a) => <StatusBadge value={a.plan_id} tone="brand" /> },
       {
         key: "usage",
-        header: "Usage (Total / Watch / Perm)",
+        header: "Usage (Total / Watch / Permanent)",
         render: (a) => (
           <span className="cw-mono cw-tabular">
             {a.usage_total_rooms} / {a.usage_watch_rooms} / {a.usage_permanent_rooms}
@@ -149,7 +149,7 @@ export const SubscriptionsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Subscriptions & Entitlements"
-        subtitle="Database-backed plans and account room quotas (no payment gateway connected)"
+        subtitle="Manage plans and room limits for each account"
         breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Subscriptions" }]} />}
         actions={
           <Button size="sm" variant="secondary" leftIcon={<RefreshCw size={14} />} onClick={() => void load(activePage)} disabled={loading}>
@@ -241,7 +241,7 @@ export const SubscriptionsPage: React.FC = () => {
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            <FormField label="Reason (recorded in immutable audit log)" htmlFor="sub-reason-input" required>
+            <FormField label="Reason (saved to activity history)" htmlFor="sub-reason-input" required>
               <Textarea id="sub-reason-input" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
             </FormField>
           </div>
