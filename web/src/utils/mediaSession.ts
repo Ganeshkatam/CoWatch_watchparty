@@ -29,7 +29,7 @@ export interface MediaSessionPlaylistState {
   hasPrevious?: boolean;
 }
 
-const DEFAULT_ARTWORK = "/screenshot_full.png";
+const DEFAULT_ARTWORK = "/screenshot_full.webp";
 
 const REGISTERED_ACTIONS: MediaSessionAction[] = [
   "play",
@@ -94,7 +94,11 @@ export function resolveArtwork(
     {
       src: resolvedSrc,
       sizes: "512x512",
-      type: resolvedSrc.endsWith(".svg") ? "image/svg+xml" : "image/png",
+      type: resolvedSrc.endsWith(".svg")
+        ? "image/svg+xml"
+        : resolvedSrc.endsWith(".webp")
+          ? "image/webp"
+          : "image/png",
     },
   ];
 }

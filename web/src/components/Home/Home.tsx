@@ -286,7 +286,7 @@ export const Home: React.FC = () => {
 
             <div className={styles.studioImageContainer}>
               <img
-                src="/screenshot_full.png"
+                src="/screenshot_full.webp"
                 alt="CoWatch watch party live room with synchronized video playback, active friends, and live reactions"
                 className={styles.studioScreenshot}
               />
@@ -315,7 +315,7 @@ export const Home: React.FC = () => {
 
             <div className={styles.sharedMediaFrame}>
               <img
-                src="/cinema_theater_bg.jpg"
+                src="/cinema_theater_bg.webp"
                 alt="Friends watching together in a CoWatch cinema room"
                 loading="lazy"
                 className={styles.sharedMediaImg}
@@ -565,7 +565,7 @@ export const Home: React.FC = () => {
                     <div className={styles.sourceBrowserBody}>
                       <div className={styles.sourcePreviewVisual}>
                         <img
-                          src="/previews/youtube.jpg"
+                          src="/previews/youtube.webp"
                           alt="YouTube streaming interface"
                           className={styles.sourcePreviewImage}
                         />
@@ -620,7 +620,7 @@ export const Home: React.FC = () => {
                     <div className={styles.sourceBrowserBody}>
                       <div className={styles.sourcePreviewVisual}>
                         <img
-                          src="/previews/spring.jpg"
+                          src="/previews/spring.webp"
                           alt="Screen sharing showcase"
                           className={styles.sourcePreviewImage}
                         />
@@ -675,7 +675,7 @@ export const Home: React.FC = () => {
                     <div className={styles.sourceBrowserBody}>
                       <div className={styles.sourcePreviewVisual}>
                         <img
-                          src="/previews/sintel.jpg"
+                          src="/previews/sintel.webp"
                           alt="Direct video file playback"
                           className={styles.sourcePreviewImage}
                         />
@@ -730,7 +730,7 @@ export const Home: React.FC = () => {
                     <div className={styles.sourceBrowserBody}>
                       <div className={styles.sourcePreviewVisual}>
                         <img
-                          src="/previews/bunny.jpg"
+                          src="/previews/bunny.webp"
                           alt="WebTorrent streaming player"
                           className={styles.sourcePreviewImage}
                         />
@@ -1011,7 +1011,7 @@ export const Home: React.FC = () => {
           <div className={styles.securityLayout} aria-labelledby="security-heading">
             <div className={styles.securityArtWrap} aria-hidden="true">
               <img
-                src="/security_shield.png"
+                src="/security_shield.webp"
                 alt=""
                 width={150}
                 height={150}

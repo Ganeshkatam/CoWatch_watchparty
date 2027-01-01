@@ -36,11 +36,11 @@ import { calculateAge } from "../../utils/age";
 import { PremiumDatePicker } from "./PremiumDatePicker";
 
 export const SIGNUP_AVATAR_PRESETS = [
-  { id: "avatar-1", label: "Cosmic", url: "/avatars/avatar_2.jpg" },
-  { id: "avatar-2", label: "Neon Pop", url: "/avatars/avatar_1.jpg" },
-  { id: "avatar-3", label: "Cyberpunk", url: "/avatars/avatar_3.jpg" },
-  { id: "avatar-4", label: "Anime Chill", url: "/avatars/avatar_4.jpg" },
-  { id: "avatar-5", label: "Retro Synth", url: "/avatars/avatar_5.jpg" },
+  { id: "avatar-1", label: "Cosmic", url: "/avatars/avatar_2.webp" },
+  { id: "avatar-2", label: "Neon Pop", url: "/avatars/avatar_1.webp" },
+  { id: "avatar-3", label: "Cyberpunk", url: "/avatars/avatar_3.webp" },
+  { id: "avatar-4", label: "Anime Chill", url: "/avatars/avatar_4.webp" },
+  { id: "avatar-5", label: "Retro Synth", url: "/avatars/avatar_5.webp" },
 ];
 
 const ALLOWED_EMAIL_DOMAINS = new Set([
@@ -120,7 +120,7 @@ export const Signup = () => {
     [name, email, usernameSuffix]
   );
 
-  const activeAvatarPreview = customAvatarPreview || selectedAvatarUrl || "/avatars/avatar_1.jpg";
+  const activeAvatarPreview = customAvatarPreview || selectedAvatarUrl || "/avatars/avatar_1.webp";
 
   useEffect(() => {
     return () => {

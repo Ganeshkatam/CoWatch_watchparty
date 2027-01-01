@@ -61,7 +61,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({ children }) => {
   return (
     <div className={styles.authPage}>
       <img
-        src="/auth_bg.jpg"
+        src="/auth_bg.webp"
         alt="Cinema watch party background"
         className={styles.authBgImage}
       />

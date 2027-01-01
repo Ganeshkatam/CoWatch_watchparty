@@ -53,7 +53,7 @@ export const UpdatePrompt: React.FC = () => {
           title: (
             <Group gap={10} wrap="nowrap">
               <img
-                src="/update_rocket.png"
+                src="/update_rocket.webp"
                 alt=""
                 width={44}
                 height={44}

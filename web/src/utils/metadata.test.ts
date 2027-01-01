@@ -175,7 +175,7 @@ assert.equal(artworkWithCoverOnly[0].src, "https://example.com/cover.jpg");
 
 const artworkDefault = resolveArtwork(null, null);
 assert.equal(artworkDefault.length, 1);
-assert.equal(artworkDefault[0].src, "https://cowatch.me/screenshot_full.png");
+assert.equal(artworkDefault[0].src, "https://cowatch.me/screenshot_full.webp");
 
 // ----------------------------------------------------
 // Test 5: MediaSession position validation

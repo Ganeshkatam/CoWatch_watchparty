@@ -11,7 +11,7 @@ export const Hero: React.FC<{ children?: React.ReactNode }> = ({ children }) => 
     <section className={styles.hero} aria-label="My Rooms Overview">
       <div className={styles.heroArtworkWrap} aria-hidden="true">
         <img
-          src="/hero_bg.png"
+          src="/hero_bg.webp"
           alt=""
           width={1200}
           height={540}

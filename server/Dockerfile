@@ -1,13 +1,13 @@
 # Self-contained backend Dockerfile (build context: server/)
 # Stage 1: Production dependencies only
-FROM node:24.20.0-alpine AS deps
+FROM node:24.22.3-alpine AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Stage 2: Compile backend TypeScript to JavaScript
-FROM node:24.20.0-alpine AS build
+FROM node:24.22.3-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -17,7 +17,7 @@ COPY . .
 RUN npm run build
 
 # Stage 3: Minimal non-root production runtime
-FROM node:24.20.0-alpine AS runtime
+FROM node:24.22.3-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \

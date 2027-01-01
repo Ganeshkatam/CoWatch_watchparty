@@ -1,6 +1,6 @@
 # CoWatch
 
-![CoWatch Preview](./public/screenshot_full.png)
+![CoWatch Preview](./web/public/screenshot_full.webp)
 
 CoWatch is a private, real-time synchronized video streaming and collaborative watch party platform built with React 18, TypeScript, Vite 7, Node.js (v20+ / v24 LTS), Express 5, Socket.IO 4, and PostgreSQL via Supabase. Watch movies, YouTube videos, live streams, torrents, or browse the web together with sub-second synchronization, low-latency WebRTC video and audio chat, persistent room management, and an enterprise transactional notification and email subsystem.
 
@@ -58,7 +58,7 @@ CoWatch is a private, real-time synchronized video streaming and collaborative w
 - **Moderation Tools**: In-room host capability to mute, kick, or ban disruptive participants by user ID and session.
 
 ### 7. User Accounts, Authentication & Safety
-- **Supabase Authentication**: Secure email and password registration, session management, and password reset flows.
+- **Custom First-Party Auth (default) & Supabase Compatibility**: `AUTH_ENGINE=custom` (default) uses Argon2id passwords, opaque PostgreSQL sessions (`cw_sid` / `cw_admin_sid`), CSRF tokens, TOTP/WebAuthn passkey MFA, and recovery codes stored in the non-exposed `app_auth` schema. Supabase Auth remains selectable for rollback.
 - **Mandatory Email Verification**: Gated route protection (`RequireVerifiedEmail`) ensures unverified accounts cannot create or join rooms until verified.
 - **Google OAuth Integration**: One-click Google sign-in with automatic synchronization of age eligibility and terms of service acceptance.
 - **User Profiles**: Profile customizer (`/account/profile`) for display names, avatars, and appearance modes (Light, Dark, System).

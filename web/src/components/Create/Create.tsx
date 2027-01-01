@@ -80,22 +80,22 @@ const COVER_PRESETS: CoverPreset[] = [
   {
     id: "cinema",
     name: "Movie Night",
-    url: "/presets/cinema.jpg",
+    url: "/presets/cinema.webp",
   },
   {
     id: "cyberpunk",
     name: "Neon City",
-    url: "/presets/cyberpunk.jpg",
+    url: "/presets/cyberpunk.webp",
   },
   {
     id: "lofi",
     name: "Chill & Study",
-    url: "/presets/lofi.jpg",
+    url: "/presets/lofi.webp",
   },
   {
     id: "cosmic",
     name: "Space Voyage",
-    url: "/presets/cosmic.jpg",
+    url: "/presets/cosmic.webp",
   },
 ];
 
