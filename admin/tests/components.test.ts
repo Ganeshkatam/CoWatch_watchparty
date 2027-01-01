@@ -577,4 +577,69 @@ test("evaluatePasswordRules checks length, number, uppercase, and special charac
   assert.equal(evaluatePasswordRules("StrongPass1!").allValid, true);
 });
 
+/* 11. Admin Pages & Auth Client Invariants */
+test("all admin pages exclude deprecated Ui.tsx, native dialogs, Supabase/customer imports, and hex colours in migrated pages", () => {
+  const pagesDir = path.join(ADMIN_ROOT, "src/pages");
+  const pageFiles = fs.readdirSync(pagesDir).filter((f) => f.endsWith(".tsx"));
+  assert.ok(pageFiles.length >= 19, `Expected >= 19 admin page files, found ${pageFiles.length}`);
+
+  const migratedPages = new Set([
+    "AnalyticsPage.tsx",
+    "ModerationPage.tsx",
+    "AuditLogsPage.tsx",
+    "AccessControlPage.tsx",
+    "SubscriptionsPage.tsx",
+    "NotificationsPage.tsx",
+    "EmailsPage.tsx",
+    "SystemPage.tsx",
+  ]);
+
+  for (const file of pageFiles) {
+    const content = fs.readFileSync(path.join(pagesDir, file), "utf8");
+    assert.ok(!content.includes("components/Ui"), `${file} must not import deprecated components/Ui.tsx`);
+    assert.ok(!/window\.(alert|confirm|prompt)\(/.test(content), `${file} must not use native browser dialogs`);
+    assert.ok(!/@supabase\/supabase-js/.test(content), `${file} must not import @supabase/supabase-js`);
+    assert.ok(!/\.\.\/\.\.\/web\//.test(content), `${file} must not import from customer web/ app`);
+    if (migratedPages.has(file)) {
+      assert.doesNotMatch(content, /#[0-9a-fA-F]{3,8}\b/, `${file} must use semantic CSS tokens instead of hardcoded hex colours`);
+    }
+  }
+});
+
+test("admin permissions helpers format roles and filter search destinations strictly by backend permissions", () => {
+  assert.equal(formatRoleLabel("super_admin"), "Super Administrator");
+  assert.equal(formatRoleLabel("analyst"), "Read-only Analyst");
+  assert.equal(formatRoleLabel("custom_role"), "custom_role");
+
+  const analystDests = buildSearchDestinations(["overview:read", "analytics:read" as never]);
+  assert.ok(analystDests.some((d) => d.id === "overview" || d.to === "/"));
+  assert.ok(analystDests.some((d) => d.to === "/analytics"));
+  assert.ok(!analystDests.some((d) => d.to === "/access"));
+  assert.ok(!analystDests.some((d) => d.to === "/emails"));
+
+  const superDests = buildSearchDestinations([
+    "overview:read",
+    "users:read",
+    "rooms:read",
+    "moderation:read",
+    "subscriptions:read",
+    "announcements:read",
+    "emails:read",
+    "system:read",
+    "audit:read",
+    "access:manage",
+  ]);
+  for (const target of ["/", "/users", "/rooms", "/moderation", "/analytics", "/subscriptions", "/notifications", "/emails", "/system", "/audit-logs", "/access"]) {
+    assert.ok(superDests.some((d) => d.to === target), `Expected ${target} in super_admin search destinations`);
+  }
+});
+
+test("admin auth client hydrates CSRF on session load, clears on logout, and sends x-csrf-token on mutations", () => {
+  const authSource = fs.readFileSync(path.join(ADMIN_ROOT, "src/lib/auth.ts"), "utf8");
+  assert.match(authSource, /credentials:\s*"include"/, "admin auth client must include HttpOnly session cookies");
+  assert.match(authSource, /x-csrf-token/, "admin auth client must attach x-csrf-token header on mutations");
+  assert.match(authSource, /if \(res\?\.csrfToken\)\s*\{\s*setAdminCsrfToken\(res\.csrfToken\)/, "adminGetSession must hydrate CSRF token");
+  assert.match(authSource, /finally\s*\{\s*setAdminCsrfToken\(null\)/, "adminLogout must clear CSRF token");
+});
+
 console.log(`\nALL ADMIN COMPONENT TESTS PASSED: ${passed} passed, 0 failed.`);

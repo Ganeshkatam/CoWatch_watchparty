@@ -121,3 +121,11 @@ jobs:
           $TSX server/roomRealtimePhase4.test.ts
           $TSX server/roomCutoverPhase6.test.ts
           $TSX server/roomCutoverPhase7.test.ts
+          $TSX server/auth/auth.test.ts
+          $TSX server/routes/adminRouter.test.ts
+          $TSX server/routes/iceServersRouter.test.ts
+          $TSX server/security/ssrfProtection.test.ts
+          $TSX server/utils/roomPasscode.test.ts
+          $TSX server/strip_slashes.test.ts
+          $TSX web/src/media/local/localMedia.test.ts
+          $TSX web/src/utils/metadata.test.ts
