@@ -84,12 +84,21 @@ export class BoundedL1Cache {
 
 export const l1Cache = new BoundedL1Cache(1000);
 
+function sanitizeRedisError(message: string): string {
+  return String(message || "Unknown Redis error").replace(
+    /(rediss?:)?\/\/[^\s@]+@/gi,
+    "$1//[REDACTED]@",
+  );
+}
+
 // Helper to create managed, resilient Redis connections
 function createRedisClient(url: string | undefined, name: string): Redis | undefined {
   if (!url) return undefined;
+  const normalizedUrl = url.trim().replace(/^["']+|["']+$/g, "");
+  if (!normalizedUrl) return undefined;
   try {
-    const isTls = url.startsWith("rediss://");
-    const client = new Redis(url, {
+    const isTls = normalizedUrl.startsWith("rediss://");
+    const client = new Redis(normalizedUrl, {
       maxRetriesPerRequest: 2,
       retryStrategy: (times) => {
         return Math.min(times * 200, 3000);
@@ -107,7 +116,7 @@ function createRedisClient(url: string | undefined, name: string): Redis | undef
       ...(isTls ? { tls: {} } : {}),
     });
     client.on("error", (err) => {
-      console.warn(`[REDIS ${name.toUpperCase()} ERROR]:`, err.message);
+      console.warn(`[REDIS ${name.toUpperCase()} ERROR]:`, sanitizeRedisError(err.message));
     });
     client.on("connect", () => {
       console.log(`[REDIS ${name.toUpperCase()}]: Connected`);
@@ -117,7 +126,7 @@ function createRedisClient(url: string | undefined, name: string): Redis | undef
     });
     return client;
   } catch (err: any) {
-    console.warn(`[REDIS ${name.toUpperCase()} INIT FAILED]:`, err.message);
+    console.warn(`[REDIS ${name.toUpperCase()} INIT FAILED]:`, sanitizeRedisError(err.message));
     return undefined;
   }
 }
