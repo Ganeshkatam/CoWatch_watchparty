@@ -271,6 +271,98 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   });
 
   // ============================================================================
+  // 2B. ANALYTICS (REAL POSTGRESQL ROLLUPS — NO MOCK DATA)
+  // ============================================================================
+  router.get("/api/admin/analytics", requirePerm("overview:read"), async (req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+    const rawDays = Number(req.query.days);
+    const days = Number.isFinite(rawDays) ? Math.min(90, Math.max(7, Math.floor(rawDays))) : 30;
+
+    try {
+      const [
+        signupsSeriesRes,
+        roomsSeriesRes,
+        roomsByStatusRes,
+        roomsByPolicyRes,
+        reportsByStatusRes,
+        feedbackSummaryRes,
+        emailsByStatusRes,
+        plansDistRes,
+      ] = await Promise.all([
+        pool.query<{ day: string; count: number }>(
+          `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(u.id)::int AS count
+           FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
+           LEFT JOIN ${getAuthSql().table} u ON u.created_at::date = d.day::date
+           GROUP BY d.day ORDER BY d.day ASC`,
+          [days],
+        ),
+        pool.query<{ day: string; count: number }>(
+          `SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(r."roomId")::int AS count
+           FROM generate_series(current_date - ($1::int - 1), current_date, interval '1 day') AS d(day)
+           LEFT JOIN public.rooms r ON r."creationTime"::date = d.day::date
+           GROUP BY d.day ORDER BY d.day ASC`,
+          [days],
+        ),
+        pool.query<{ status: string; count: number }>(
+          `SELECT status, COUNT(*)::int AS count FROM public.rooms GROUP BY status ORDER BY count DESC`,
+        ),
+        pool.query<{ policy: string; count: number }>(
+          `SELECT COALESCE(access_policy, 'passcode') AS policy, COUNT(*)::int AS count FROM public.rooms GROUP BY 1 ORDER BY count DESC`,
+        ),
+        pool.query<{ status: string; count: number }>(
+          `SELECT status, COUNT(*)::int AS count FROM public.abuse_reports GROUP BY status ORDER BY count DESC`,
+        ),
+        pool.query<{ total: number; avg_rating: string | null; new_count: number; actioned_count: number }>(
+          `SELECT
+             COUNT(*)::int AS total,
+             ROUND(AVG(rating)::numeric, 2)::text AS avg_rating,
+             COUNT(*) FILTER (WHERE status = 'new')::int AS new_count,
+             COUNT(*) FILTER (WHERE status = 'actioned')::int AS actioned_count
+           FROM public.feedback`,
+        ),
+        pool.query<{ status: string; count: number }>(
+          `SELECT UPPER(status) AS status, COUNT(*)::int AS count FROM public.email_outbox GROUP BY 1 ORDER BY count DESC`,
+        ),
+        pool.query<{ plan_id: string; count: number }>(
+          `SELECT plan_id, COUNT(*)::int AS count FROM public.account_room_limits GROUP BY plan_id ORDER BY count DESC`,
+        ),
+      ]);
+
+      const emailMap = new Map(emailsByStatusRes.rows.map((r) => [r.status, r.count]));
+      const sent = emailMap.get("SENT") || 0;
+      const failed = emailMap.get("FAILED") || 0;
+      const emailDeliveryRate = sent + failed > 0 ? Math.round((sent / (sent + failed)) * 1000) / 10 : null;
+
+      res.json({
+        generatedAt: new Date().toISOString(),
+        windowDays: days,
+        series: {
+          signups: signupsSeriesRes.rows,
+          roomsCreated: roomsSeriesRes.rows,
+        },
+        breakdowns: {
+          roomsByStatus: roomsByStatusRes.rows,
+          roomsByPolicy: roomsByPolicyRes.rows,
+          reportsByStatus: reportsByStatusRes.rows,
+          emailsByStatus: emailsByStatusRes.rows,
+          plans: plansDistRes.rows,
+        },
+        feedback: {
+          total: feedbackSummaryRes.rows[0]?.total ?? 0,
+          avgRating: feedbackSummaryRes.rows[0]?.avg_rating ? Number(feedbackSummaryRes.rows[0].avg_rating) : null,
+          newCount: feedbackSummaryRes.rows[0]?.new_count ?? 0,
+          actionedCount: feedbackSummaryRes.rows[0]?.actioned_count ?? 0,
+        },
+        emailDeliveryRate,
+      });
+    } catch (err) {
+      console.error("[Admin] Analytics query error:", err);
+      res.status(500).json({ error: "Failed to load analytics data" });
+    }
+  });
+
+  // ============================================================================
   // 3. USER MANAGEMENT
   // ============================================================================
   router.get("/api/admin/users", requirePerm("users:read"), async (req: AuthedRequest, res: Response) => {

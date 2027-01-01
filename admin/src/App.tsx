@@ -6,7 +6,7 @@ import { useTheme, type ThemePreference } from "./theme/ThemeContext";
 import { AdminApplicationShell } from "./layouts";
 import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
-import { EmptyState, DataSummary, StatusBadge } from "./components/data-display";
+import { DataSummary, StatusBadge } from "./components/data-display";
 import { Alert, ConfirmationDialog, LoadingIndicator, ToastProvider } from "./components/feedback";
 import { PermissionGate } from "./components/operational";
 import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
@@ -29,23 +29,8 @@ import { EmailsPage } from "./pages/EmailsPage";
 import { SystemPage } from "./pages/SystemPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { AccessControlPage } from "./pages/AccessControlPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import type { AdminPermission } from "./types";
-
-const AnalyticsFoundationPage: React.FC = () => (
-  <div>
-    <PageHeader
-      title="Analytics"
-      subtitle="Historical platform metrics and rollups"
-      breadcrumbs={<Breadcrumbs items={[{ label: "Analytics" }]} />}
-    />
-    <div className="cw-card">
-      <EmptyState
-        title="Historical analytics rollups are not connected yet"
-        description="Per the foundation scope, no placeholder charts or fabricated metrics are shown. Analytics views will connect to verified PostgreSQL rollups and Redis time-series data in a later phase."
-      />
-    </div>
-  </div>
-);
 
 const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onRequestSignOut }) => {
   const { principal } = useAuth();
@@ -276,7 +261,7 @@ const AdminAppContent: React.FC = () => {
           <Route path="/users" element={<Protected perm="users:read" label="Users"><UsersPage /></Protected>} />
           <Route path="/rooms" element={<Protected perm="rooms:read" label="Rooms"><RoomsPage /></Protected>} />
           <Route path="/moderation" element={<Protected perm="moderation:read" label="Moderation"><ModerationPage /></Protected>} />
-          <Route path="/analytics" element={<AnalyticsFoundationPage />} />
+          <Route path="/analytics" element={<Protected perm="overview:read" label="Analytics"><AnalyticsPage /></Protected>} />
           <Route path="/subscriptions" element={<Protected perm="subscriptions:read" label="Subscriptions"><SubscriptionsPage /></Protected>} />
           <Route path="/notifications" element={<Protected perm="announcements:read" label="Notifications"><NotificationsPage /></Protected>} />
           <Route path="/emails" element={<Protected perm="emails:read" label="Email Operations"><EmailsPage /></Protected>} />
