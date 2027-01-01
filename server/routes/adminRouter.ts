@@ -147,6 +147,9 @@ function mapApiMutationToTopics(method: string, path: string): AdminRealtimeTopi
   if (path.startsWith("/api/admin/settings")) {
     return ["settings", "access", "system"];
   }
+  if (path.startsWith("/api/admin/account")) {
+    return ["access"];
+  }
   if (path.startsWith("/api/admin/feedback")) {
     return ["moderation", "overview", "analytics", "audit"];
   }
@@ -4187,14 +4190,55 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     });
   });
 
-  router.get("/api/admin/settings", requirePerm(), async (req: AuthedRequest, res: Response) => {
+  // Personal account settings (strictly scoped to the authenticated admin — no platform config).
+  router.get("/api/admin/account/settings", requirePerm(), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
     const isCustom = getAuthSql().isCustom;
     const userId = req.admin!.userId;
 
     try {
-      const [platformSettings, planRes, countsRes, notifTypesRes, mfaRes, sessionsRes] = await Promise.all([
+      const [mfaRes, sessionsRes] = await Promise.all([
+        isCustom
+          ? pool.query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM app_auth.user_authenticators
+             WHERE user_id = $1::uuid AND kind = 'totp' AND verified_at IS NOT NULL AND revoked_at IS NULL`,
+            [userId],
+          )
+          : Promise.resolve({ rows: [{ cnt: 0 }] }),
+        isCustom
+          ? pool.query(
+            `SELECT id, ip_address, user_agent, created_at, last_seen_at, idle_expires_at
+             FROM app_auth.user_sessions
+             WHERE user_id = $1::uuid AND audience = 'admin' AND revoked_at IS NULL AND idle_expires_at > clock_timestamp()
+             ORDER BY last_seen_at DESC NULLS LAST`,
+            [userId],
+          )
+          : Promise.resolve({ rows: [] }),
+      ]);
+
+      const mfaCount = mfaRes.rows[0]?.cnt ?? 0;
+      res.json({
+        security: {
+          mfaEnrolled: mfaCount > 0,
+          mfaCount,
+          activeSessionsCount: sessionsRes.rows.length,
+          yourSessions: sessionsRes.rows,
+        },
+      });
+    } catch (err) {
+      console.error("[Admin] Account settings load error:", err);
+      res.status(500).json({ error: "Failed to load account settings" });
+    }
+  });
+
+  // Platform settings (requires access:manage — strictly isolated from personal account/session data).
+  router.get("/api/admin/settings", requirePerm("access:manage"), async (_req: AuthedRequest, res: Response) => {
+    const pool = requireDb(res);
+    if (!pool) return;
+
+    try {
+      const [platformSettings, planRes, countsRes, notifTypesRes] = await Promise.all([
         getPlatformSettings(pool),
         pool.query(`
           SELECT id, display_name, description, max_total_rooms, max_watch_rooms,
@@ -4215,27 +4259,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           FROM public.notification_type_registry
           ORDER BY category ASC, type ASC
         `).catch(() => ({ rows: [] })),
-        isCustom
-          ? pool.query<{ cnt: number }>(
-            `SELECT COUNT(*)::int AS cnt FROM app_auth.user_authenticators
-             WHERE user_id = $1::uuid AND kind = 'totp' AND verified_at IS NOT NULL AND revoked_at IS NULL`,
-            [userId],
-          )
-          : Promise.resolve({ rows: [{ cnt: 0 }] }),
-        isCustom
-          ? pool.query(
-            `SELECT id, ip_address, user_agent, created_at, last_seen_at, idle_expires_at
-             FROM app_auth.user_sessions
-             WHERE user_id = $1::uuid AND audience = 'admin' AND revoked_at IS NULL AND idle_expires_at > clock_timestamp()
-             ORDER BY last_seen_at DESC NULLS LAST`,
-            [userId],
-          )
-          : Promise.resolve({ rows: [] }),
       ]);
 
       const defaultPlan = planRes.rows[0] ?? null;
       const counts = countsRes.rows[0] ?? { total_users: 0, total_rooms: 0, total_audit: 0, active_announcements: 0 };
-      const mfaCount = mfaRes.rows[0]?.cnt ?? 0;
 
       res.json({
         config: platformSettings,
@@ -4258,12 +4285,6 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
             maxDurationHours: defaultPlan.max_room_duration_hours,
           }
           : null,
-        security: {
-          mfaEnrolled: mfaCount > 0,
-          mfaCount,
-          activeSessionsCount: sessionsRes.rows.length,
-          yourSessions: sessionsRes.rows,
-        },
         status: {
           emailServiceConfigured: Boolean(config.EMAIL_SERVICE_URL),
           videoRelayConfigured: Boolean(config.TURN_HOST && config.TURN_SHARED_SECRET),
@@ -4472,7 +4493,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     }
   });
 
-  router.delete("/api/admin/settings/sessions/:sessionId", requirePerm(), async (req: AuthedRequest, res: Response) => {
+  router.delete("/api/admin/account/sessions/:sessionId", requirePerm(), async (req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
     if (!getAuthSql().isCustom) {

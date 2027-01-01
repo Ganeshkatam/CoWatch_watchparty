@@ -536,16 +536,15 @@ test("buildAdminNavEntries renders 6-item hierarchy filtered strictly by granted
   const moreGroup = superNav.find((e) => e.id === "more");
   assert.ok(moreGroup && moreGroup.kind === "group");
   assert.ok(moreGroup.items.some((i) => i.id === "access"));
-  assert.ok(moreGroup.items.some((i) => i.id === "account"));
+  assert.ok(moreGroup.items.some((i) => i.id === "settings" && i.to === "/settings"));
+  assert.ok(!moreGroup.items.some((i) => i.id === "account"), "Personal account settings must stay isolated under Profile menu");
 
   const modNav = buildAdminNavEntries(["overview:read", "users:read", "rooms:read", "moderation:read"]);
   assert.deepEqual(
     modNav.map((e) => e.label),
-    ["Home", "Users", "Rooms", "Moderation", "Analytics", "More"],
+    ["Home", "Users", "Rooms", "Moderation", "Analytics"],
   );
-  const modMore = modNav.find((e) => e.id === "more");
-  assert.ok(modMore && modMore.kind === "group");
-  assert.deepEqual(modMore.items.map((i) => i.id), ["account"]);
+  assert.equal(modNav.find((e) => e.id === "more"), undefined);
 
   const search = buildSearchDestinations(["users:read"]);
   assert.deepEqual(search.map((d) => d.to), ["/users", "/account"]);
@@ -663,7 +662,7 @@ test("admin permissions helpers format roles and filter search destinations stri
     "audit:read",
     "access:manage",
   ]);
-  for (const target of ["/", "/users", "/rooms", "/moderation", "/analytics", "/subscriptions", "/notifications", "/emails", "/system", "/audit-logs", "/access"]) {
+  for (const target of ["/", "/users", "/rooms", "/moderation", "/analytics", "/subscriptions", "/notifications", "/emails", "/system", "/audit-logs", "/access", "/settings", "/account"]) {
     assert.ok(superDests.some((d) => d.to === target), `Expected ${target} in super_admin search destinations`);
   }
 });

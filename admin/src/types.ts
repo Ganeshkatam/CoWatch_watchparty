@@ -448,7 +448,23 @@ export interface AccessOverviewPayload {
   policies?: Array<{ id: string; label: string; description: string; enforced: boolean }>;
 }
 
-export interface AdminSettingsPayload {
+export interface AccountSettingsPayload {
+  security: {
+    mfaEnrolled: boolean;
+    mfaCount: number;
+    activeSessionsCount: number;
+    yourSessions: Array<{
+      id: string;
+      ip_address: string | null;
+      user_agent: string | null;
+      created_at: string;
+      last_seen_at: string | null;
+      idle_expires_at: string;
+    }>;
+  };
+}
+
+export interface PlatformSettingsPayload {
   config?: PlatformSettingsConfig;
   platform: {
     name: string;
@@ -467,19 +483,6 @@ export interface AdminSettingsPayload {
     maxParticipants: number;
     maxDurationHours: number;
   } | null;
-  security: {
-    mfaEnrolled: boolean;
-    mfaCount: number;
-    activeSessionsCount: number;
-    yourSessions: Array<{
-      id: string;
-      ip_address: string | null;
-      user_agent: string | null;
-      created_at: string;
-      last_seen_at: string | null;
-      idle_expires_at: string;
-    }>;
-  };
   status: {
     emailServiceConfigured: boolean;
     videoRelayConfigured: boolean;

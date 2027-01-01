@@ -14,6 +14,7 @@ import {
   Shield,
   Sliders,
   Sun,
+  User,
 } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
 import { adminFetch, formatDate } from "./lib/api";
@@ -27,7 +28,7 @@ import { Alert, ConfirmationDialog, LoadingIndicator, Skeleton, ToastProvider, u
 import { Checkbox, FormField, Switch, TextInput } from "./components/forms";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
-import { buildAdminNavEntries, buildSearchDestinations, formatRoleLabel } from "./lib/permissions";
+import { buildAdminNavEntries, buildSearchDestinations, formatPermissionLabel, formatRoleLabel } from "./lib/permissions";
 import { sanitizeAdminReturnTo } from "./lib/auth";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
@@ -49,36 +50,42 @@ import { SystemPage } from "./pages/SystemPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { AccessControlPage } from "./pages/AccessControlPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
-import type { AdminPermission, AdminSettingsPayload, PlatformSettingsConfig } from "./types";
+import type { AccountSettingsPayload, AdminPermission, PlatformSettingsConfig, PlatformSettingsPayload } from "./types";
 
-type SettingsSection = "general" | "appearance" | "security" | "defaults" | "notifications" | "activity";
+type PlatformSettingsSection = "general" | "defaults" | "notifications" | "activity";
+type AccountSettingsSection = "profile" | "appearance" | "security";
 
-const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: React.ReactNode }> = [
+const PLATFORM_SETTINGS_SECTIONS: Array<{ id: PlatformSettingsSection; label: string; icon: React.ReactNode }> = [
   { id: "general", label: "General", icon: <Home size={15} /> },
-  { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
-  { id: "security", label: "Security & Sessions", icon: <Shield size={15} /> },
   { id: "defaults", label: "Room Defaults", icon: <Sliders size={15} /> },
   { id: "notifications", label: "Notifications & Email", icon: <Bell size={15} /> },
   { id: "activity", label: "Activity & Data", icon: <ScrollText size={15} /> },
 ];
 
-const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onRequestSignOut }) => {
-  const { principal, hasPermission } = useAuth();
-  const { preference, setPreference } = useTheme();
+const ACCOUNT_SETTINGS_SECTIONS: Array<{ id: AccountSettingsSection; label: string; icon: React.ReactNode }> = [
+  { id: "profile", label: "Profile", icon: <User size={15} /> },
+  { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
+  { id: "security", label: "Security & Sessions", icon: <Shield size={15} /> },
+];
+
+/**
+ * Platform-wide settings (Super Admin / access:manage only).
+ * Completely isolated from personal profile, theme, and session preferences.
+ */
+const PlatformSettingsPage: React.FC = () => {
+  const { hasPermission } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const canEditPlatform = hasPermission("access:manage");
-  const [section, setSection] = useState<SettingsSection>("general");
-  const [settings, setSettings] = useState<AdminSettingsPayload | null>(null);
+  const [section, setSection] = useState<PlatformSettingsSection>("general");
+  const [settings, setSettings] = useState<PlatformSettingsPayload | null>(null);
   const [draft, setDraft] = useState<PlatformSettingsConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const loadSettings = React.useCallback(async (keepDraft = false) => {
     try {
-      const res = await adminFetch<AdminSettingsPayload>("/api/admin/settings");
+      const res = await adminFetch<PlatformSettingsPayload>("/api/admin/settings");
       setSettings(res);
       if (res.config && !keepDraft) {
         setDraft(res.config);
@@ -99,17 +106,14 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
     return JSON.stringify(draft) !== JSON.stringify(settings.config);
   }, [draft, settings?.config]);
 
-  useAdminRealtime(["settings", "access", "subscriptions", "notifications"], () => {
+  useAdminRealtime(["settings", "subscriptions", "notifications"], () => {
     void loadSettings(dirty);
   });
-
-  if (!principal) return null;
 
   const canReadSubs = hasPermission("subscriptions:read");
   const canReadEmails = hasPermission("emails:read");
   const canReadAudit = hasPermission("audit:read");
   const canReadSystem = hasPermission("system:read");
-  const canManageAccess = hasPermission("access:manage");
 
   const saveSettings = async () => {
     if (!draft) return;
@@ -160,19 +164,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
     }
   };
 
-  const revokeOwnSession = async (sessionId: string) => {
-    setRevokingId(sessionId);
-    try {
-      await adminFetch(`/api/admin/settings/sessions/${sessionId}`, { method: "DELETE" });
-      toast.success("Session signed out.");
-      await loadSettings(true);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not sign out session");
-    } finally {
-      setRevokingId(null);
-    }
-  };
-
   const exportSnapshot = () => {
     if (!settings) return;
     const blob = new Blob([JSON.stringify({
@@ -185,32 +176,30 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "cowatch-settings-snapshot.json";
+    link.download = "cowatch-platform-settings.json";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    toast.success("Exported settings snapshot.");
+    toast.success("Exported platform settings snapshot.");
   };
 
   return (
     <div>
       <PageHeader
-        title="Settings"
-        subtitle="Configure platform behavior, status toggles, defaults, and your security preferences."
-        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Settings" }]} />}
+        title="Platform Settings"
+        subtitle="Configure CoWatch platform behavior, availability, media rules, and defaults."
+        breadcrumbs={<Breadcrumbs items={[{ label: "More" }, { label: "Platform Settings" }]} />}
         actions={
           <>
-            {canEditPlatform && dirty && (
+            {dirty && (
               <Button size="sm" variant="secondary" onClick={() => setDraft(settings?.config ?? null)}>
                 Discard Changes
               </Button>
             )}
-            {canEditPlatform && (
-              <Button size="sm" variant="primary" loading={saving} disabled={!dirty || !draft} onClick={() => void saveSettings()}>
-                Save Changes
-              </Button>
-            )}
+            <Button size="sm" variant="primary" loading={saving} disabled={!dirty || !draft} onClick={() => void saveSettings()}>
+              Save Changes
+            </Button>
             <Button size="sm" variant="secondary" leftIcon={<Download size={14} />} onClick={exportSnapshot} disabled={!settings}>
               Export
             </Button>
@@ -219,8 +208,8 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
       />
 
       <div className="cw-settings-shell">
-        <nav className="cw-settings-nav" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map((item) => (
+        <nav className="cw-settings-nav" aria-label="Platform settings sections">
+          {PLATFORM_SETTINGS_SECTIONS.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -246,7 +235,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         <TextInput
                           id="st-name"
                           value={draft.platform_name}
-                          disabled={!canEditPlatform}
                           onChange={(e) => setDraft({ ...draft, platform_name: e.target.value })}
                         />
                       </FormField>
@@ -254,7 +242,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         <TextInput
                           id="st-tagline"
                           value={draft.platform_tagline}
-                          disabled={!canEditPlatform}
                           onChange={(e) => setDraft({ ...draft, platform_tagline: e.target.value })}
                         />
                       </FormField>
@@ -263,7 +250,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                           id="st-email"
                           type="email"
                           value={draft.support_email}
-                          disabled={!canEditPlatform}
                           onChange={(e) => setDraft({ ...draft, support_email: e.target.value })}
                         />
                       </FormField>
@@ -294,7 +280,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         </div>
                         <Switch
                           checked={draft.maintenance_mode}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, maintenance_mode: checked })}
                           label=""
                         />
@@ -306,7 +291,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         </div>
                         <Switch
                           checked={draft.allow_new_registrations}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, allow_new_registrations: checked })}
                           label=""
                         />
@@ -318,7 +302,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         </div>
                         <Switch
                           checked={draft.allow_room_creation}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, allow_room_creation: checked })}
                           label=""
                         />
@@ -330,7 +313,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         </div>
                         <Switch
                           checked={draft.allow_public_rooms}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, allow_public_rooms: checked })}
                           label=""
                         />
@@ -348,21 +330,18 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         id="st-yt"
                         label="YouTube links"
                         checked={draft.allow_youtube}
-                        disabled={!canEditPlatform}
                         onChange={(e) => setDraft({ ...draft, allow_youtube: e.target.checked })}
                       />
                       <Checkbox
                         id="st-direct"
                         label="Direct video links"
                         checked={draft.allow_direct_links}
-                        disabled={!canEditPlatform}
                         onChange={(e) => setDraft({ ...draft, allow_direct_links: e.target.checked })}
                       />
                       <Checkbox
                         id="st-file"
                         label="Image uploads (avatars & room covers)"
                         checked={draft.allow_file_uploads}
-                        disabled={!canEditPlatform}
                         onChange={(e) => setDraft({ ...draft, allow_file_uploads: e.target.checked })}
                       />
                     </div>
@@ -374,7 +353,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         <span>Room Chat</span>
                         <Switch
                           checked={draft.enable_room_chat}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, enable_room_chat: checked })}
                           label=""
                         />
@@ -383,7 +361,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                         <span>Reactions & Presence</span>
                         <Switch
                           checked={draft.enable_reactions}
-                          disabled={!canEditPlatform}
                           onChange={(checked) => setDraft({ ...draft, enable_reactions: checked })}
                           label=""
                         />
@@ -391,16 +368,14 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                     </div>
                   </ChartContainer>
 
-                  <ChartContainer title="Quick Actions" subtitle="Manage configuration">
+                  <ChartContainer title="Quick Actions" subtitle="Manage platform configuration">
                     <div className="cw-quick-actions">
                       <button type="button" className="cw-quick-action" onClick={exportSnapshot} disabled={!settings}>
                         <span>Export Settings</span>
                       </button>
-                      {canEditPlatform && (
-                        <button type="button" className="cw-quick-action" onClick={() => setResetOpen(true)}>
-                          <span>Reset to Defaults</span>
-                        </button>
-                      )}
+                      <button type="button" className="cw-quick-action" onClick={() => setResetOpen(true)}>
+                        <span>Reset to Defaults</span>
+                      </button>
                       {canReadAudit && (
                         <button type="button" className="cw-quick-action" onClick={() => navigate("/audit-logs")}>
                           <span>View Change History</span>
@@ -410,97 +385,6 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
                   </ChartContainer>
                 </div>
               )}
-            </>
-          )}
-
-          {section === "appearance" && (
-            <ChartContainer title="Appearance" subtitle="Choose how the admin panel looks on this browser">
-              <SegmentedControl<ThemePreference>
-                ariaLabel="Theme preference"
-                value={preference}
-                onChange={setPreference}
-                options={[
-                  { value: "light", label: "Light", icon: <Sun size={14} /> },
-                  { value: "dark", label: "Dark", icon: <Moon size={14} /> },
-                  { value: "system", label: "System", icon: <Monitor size={14} /> },
-                ]}
-              />
-            </ChartContainer>
-          )}
-
-          {section === "security" && (
-            <>
-              <div className="cw-grid-2-1">
-                <ChartContainer title="Two-Step Verification" subtitle="Protect your admin account with an authenticator app">
-                  <div className="cw-service-list">
-                    <div className="cw-service-row">
-                      <span>Status</span>
-                      <StatusBadge
-                        tone={settings?.security.mfaEnrolled ? "success" : "warning"}
-                        value={settings?.security.mfaEnrolled ? "verified" : "pending"}
-                        label={settings?.security.mfaEnrolled ? "Enabled" : "Not Enabled"}
-                      />
-                    </div>
-                    <div className="cw-service-row">
-                      <span>Registered Devices</span>
-                      <span className="cw-tabular">{settings?.security.mfaCount ?? 0}</span>
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-                    <Button size="sm" variant="secondary" leftIcon={<KeyRound size={14} />} onClick={() => navigate("/setup-2fa")}>
-                      Manage Authenticator
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => navigate("/recovery-codes")}>
-                      Recovery Codes
-                    </Button>
-                  </div>
-                </ChartContainer>
-
-                <ChartContainer title="Session Control" subtitle="Quick actions for your browser session">
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                      Active admin sessions: <strong className="cw-tabular">{settings?.security.activeSessionsCount ?? 0}</strong>
-                    </div>
-                    <Button size="sm" variant="danger-subtle" onClick={onRequestSignOut}>
-                      Sign Out This Browser
-                    </Button>
-                    {canManageAccess && (
-                      <Button size="sm" variant="secondary" onClick={() => navigate("/access?tab=sessions")}>
-                        View All Team Sessions
-                      </Button>
-                    )}
-                  </div>
-                </ChartContainer>
-              </div>
-
-              <ChartContainer title="Your Active Sessions" subtitle="Browsers currently signed in with your account">
-                {(settings?.security.yourSessions.length ?? 0) === 0 ? (
-                  <EmptyState title="No active sessions listed" description="Your current browser session will appear here." />
-                ) : (
-                  <div className="cw-activity-list">
-                    {(settings?.security.yourSessions ?? []).map((s) => (
-                      <div key={s.id} className="cw-activity-row">
-                        <div>
-                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>
-                            {s.ip_address || "Active browser session"}
-                          </div>
-                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
-                            Last active {formatDate(s.last_seen_at || s.created_at)}
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="danger-subtle"
-                          loading={revokingId === s.id}
-                          onClick={() => void revokeOwnSession(s.id)}
-                        >
-                          Sign Out
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </ChartContainer>
             </>
           )}
 
@@ -603,12 +487,201 @@ const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onReq
       <ConfirmationDialog
         open={resetOpen}
         tier="reversible"
-        title="Reset Settings to Defaults?"
+        title="Reset Platform Settings to Defaults?"
         description="Restore platform name, status switches, media rules, and feature flags back to default values?"
         confirmLabel="Reset Settings"
         onCancel={() => setResetOpen(false)}
         onConfirm={() => void resetSettings()}
       />
+    </div>
+  );
+};
+
+/**
+ * Personal admin account preferences (accessible to every signed-in admin).
+ * Completely isolated from platform-wide configuration.
+ */
+const AccountSettingsPage: React.FC<{ onRequestSignOut: () => void }> = ({ onRequestSignOut }) => {
+  const { principal } = useAuth();
+  const { preference, setPreference } = useTheme();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [section, setSection] = useState<AccountSettingsSection>("profile");
+  const [account, setAccount] = useState<AccountSettingsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const loadAccount = React.useCallback(async () => {
+    try {
+      const res = await adminFetch<AccountSettingsPayload>("/api/admin/account/settings");
+      setAccount(res);
+    } catch {
+      // ignore transient errors on live refresh
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAccount();
+  }, [loadAccount]);
+
+  useAdminRealtime(["access"], () => {
+    void loadAccount();
+  });
+
+  if (!principal) return null;
+
+  const revokeOwnSession = async (sessionId: string) => {
+    setRevokingId(sessionId);
+    try {
+      await adminFetch(`/api/admin/account/sessions/${sessionId}`, { method: "DELETE" });
+      toast.success("Session signed out.");
+      await loadAccount();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not sign out session");
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Account Settings"
+        subtitle="Manage your personal profile, appearance, two-step verification, and browser sessions."
+        breadcrumbs={<Breadcrumbs items={[{ label: "Profile" }, { label: "Account Settings" }]} />}
+      />
+
+      <div className="cw-settings-shell">
+        <nav className="cw-settings-nav" aria-label="Account settings sections">
+          {ACCOUNT_SETTINGS_SECTIONS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`cw-settings-nav-item ${section === item.id ? "is-active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+          {section === "profile" && (
+            <ChartContainer title="Your Profile" subtitle="Details for the account signed in on this browser">
+              <DataSummary
+                items={[
+                  { label: "Display Name", value: principal.displayName || "—" },
+                  { label: "Email Address", value: principal.email },
+                  { label: "Role", value: formatRoleLabel(principal.role) },
+                  {
+                    label: "Access Areas",
+                    value: principal.permissions.length > 0
+                      ? principal.permissions.map((p) => formatPermissionLabel(p)).join(" · ")
+                      : "Standard access",
+                  },
+                ]}
+              />
+            </ChartContainer>
+          )}
+
+          {section === "appearance" && (
+            <ChartContainer title="Appearance" subtitle="Choose how the admin panel looks on this browser">
+              <SegmentedControl<ThemePreference>
+                ariaLabel="Theme preference"
+                value={preference}
+                onChange={setPreference}
+                options={[
+                  { value: "light", label: "Light", icon: <Sun size={14} /> },
+                  { value: "dark", label: "Dark", icon: <Moon size={14} /> },
+                  { value: "system", label: "System", icon: <Monitor size={14} /> },
+                ]}
+              />
+            </ChartContainer>
+          )}
+
+          {section === "security" && (
+            <>
+              <div className="cw-grid-2-1">
+                <ChartContainer title="Two-Step Verification" subtitle="Protect your account with an authenticator app">
+                  {loading && !account ? (
+                    <Skeleton height={88} />
+                  ) : (
+                    <>
+                      <div className="cw-service-list">
+                        <div className="cw-service-row">
+                          <span>Status</span>
+                          <StatusBadge
+                            tone={account?.security.mfaEnrolled ? "success" : "warning"}
+                            value={account?.security.mfaEnrolled ? "verified" : "pending"}
+                            label={account?.security.mfaEnrolled ? "Enabled" : "Not Enabled"}
+                          />
+                        </div>
+                        <div className="cw-service-row">
+                          <span>Registered Devices</span>
+                          <span className="cw-tabular">{account?.security.mfaCount ?? 0}</span>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+                        <Button size="sm" variant="secondary" leftIcon={<KeyRound size={14} />} onClick={() => navigate("/setup-2fa")}>
+                          Manage Authenticator
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => navigate("/recovery-codes")}>
+                          Recovery Codes
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </ChartContainer>
+
+                <ChartContainer title="This Session" subtitle="Manage your current browser sign-in">
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+                      Your active sessions: <strong className="cw-tabular">{account?.security.activeSessionsCount ?? 0}</strong>
+                    </div>
+                    <Button size="sm" variant="danger-subtle" onClick={onRequestSignOut}>
+                      Sign Out This Browser
+                    </Button>
+                  </div>
+                </ChartContainer>
+              </div>
+
+              <ChartContainer title="Your Active Sessions" subtitle="Browsers currently signed in with your account">
+                {loading && !account ? (
+                  <Skeleton height={96} />
+                ) : (account?.security.yourSessions.length ?? 0) === 0 ? (
+                  <EmptyState title="No active sessions listed" description="Your current browser session will appear here." />
+                ) : (
+                  <div className="cw-activity-list">
+                    {(account?.security.yourSessions ?? []).map((s) => (
+                      <div key={s.id} className="cw-activity-row">
+                        <div>
+                          <div style={{ fontWeight: "var(--weight-medium)", color: "var(--text-heading)" }}>
+                            {s.ip_address || "Active browser session"}
+                          </div>
+                          <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
+                            Last active {formatDate(s.last_seen_at || s.created_at)}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="danger-subtle"
+                          loading={revokingId === s.id}
+                          onClick={() => void revokeOwnSession(s.id)}
+                        >
+                          Sign Out
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ChartContainer>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
@@ -823,6 +896,7 @@ const AdminAppContent: React.FC = () => {
           <Route path="/system" element={<Protected perm="system:read" label="System Health"><SystemPage /></Protected>} />
           <Route path="/audit-logs" element={<Protected perm="audit:read" label="Audit Logs"><AuditLogsPage /></Protected>} />
           <Route path="/access" element={<Protected perm="access:manage" label="Access Control"><AccessControlPage /></Protected>} />
+          <Route path="/settings" element={<Protected perm="access:manage" label="Platform Settings"><PlatformSettingsPage /></Protected>} />
           <Route path="/account" element={<AccountSettingsPage onRequestSignOut={() => setLogoutOpen(true)} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

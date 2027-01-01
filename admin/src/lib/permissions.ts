@@ -106,8 +106,8 @@ export function buildAdminNavEntries(granted: readonly AdminPermission[]): TopNa
   }
   if (can("access:manage")) {
     moreItems.push({ id: "access", label: "Access Control", to: "/access", icon: icon(UserCog) });
+    moreItems.push({ id: "settings", label: "Platform Settings", to: "/settings", icon: icon(Settings) });
   }
-  moreItems.push({ id: "account", label: "Settings", to: "/account", icon: icon(Settings) });
 
   if (moreItems.length > 0) {
     entries.push({ kind: "group", id: "more", label: "More", icon: icon(LayoutGrid), items: moreItems });
@@ -131,6 +131,10 @@ export function buildSearchDestinations(granted: readonly AdminPermission[]): Ro
   }
   if (hasBackendPermission(granted, "announcements:read") && !flat.some((d) => d.to === "/notifications")) {
     flat.push({ id: "notifications", label: "Notifications", to: "/notifications" });
+  }
+  // Personal account settings live under the Profile menu, always searchable for signed-in admins.
+  if (!flat.some((d) => d.to === "/account")) {
+    flat.push({ id: "account", label: "Account Settings", to: "/account" });
   }
   return flat;
 }

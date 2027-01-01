@@ -14,7 +14,7 @@
 | **Rooms** (`/rooms`) | Active (`ROOM-002`), ended (`ROOM-003`), reported (`ROOM-004`), details (`ROOM-005`) | `rooms:read` |
 | **Moderation** (`/moderation`) | Overview (`MOD-001`), report queue (`MOD-002`), feedback triage, enforcement history (`MOD-007`) | `moderation:read` |
 | **Analytics** (`/analytics`) | Overview (`ANL-001`), users (`ANL-002`), rooms (`ANL-003`), platform usage (`ANL-005`) | `overview:read` / `system:read` |
-| **More ▾** | Subscriptions (`SUB-001`), Notifications (`NOT-001`), Email Operations (`MAIL-001`), System Health (`SYS-001`), Audit Logs (`AUD-001`), Access Control (`ACL-001`), Settings (`SET-001`) | Per-item permission (menu hides unauthorized items) |
+| **More ▾** | Subscriptions (`SUB-001`), Notifications (`NOT-001`), Email Operations (`MAIL-001`), System Health (`SYS-001`), Audit Logs (`AUD-001`), Access Control (`ACL-001`), Platform Settings (`SET-001`) | Per-item permission (menu hides unauthorized items; personal Account Settings live exclusively under the Profile menu at `/account`) |
 
 - **Right global controls:** Search (`OVR-001` / `OVR-011`) · Notifications (`OVR-002`) · Theme (`OVR-004`: Light / Dark / System) · Administrator Profile (`OVR-003`).
 

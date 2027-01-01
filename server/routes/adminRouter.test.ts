@@ -254,6 +254,18 @@ async function runAdminRouterTests() {
     const unauthSettings = await req("GET", "/api/admin/settings", "");
     check("Unauthenticated settings -> 401", unauthSettings.status === 401);
 
+    const analystReadSettings = await req("GET", "/api/admin/settings", ANALYST);
+    check("Analyst cannot read platform settings -> 403", analystReadSettings.status === 403);
+
+    const analystAccountSettings = await req("GET", "/api/admin/account/settings", ANALYST);
+    check(
+      "Analyst can read personal account settings -> 200 without platform config",
+      analystAccountSettings.status === 200
+        && Boolean(analystAccountSettings.json?.security)
+        && !("config" in (analystAccountSettings.json ?? {}))
+        && !("platform" in (analystAccountSettings.json ?? {})),
+    );
+
     const analystSessionRevoke = await req("DELETE", "/api/admin/access/sessions/00000000-0000-4000-8000-000000000099", ANALYST);
     check("Analyst cannot revoke admin sessions -> 403", analystSessionRevoke.status === 403);
 
