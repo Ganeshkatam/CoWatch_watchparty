@@ -138,7 +138,11 @@ async function performSafeAdminReload(targetBuildId?: string): Promise<boolean> 
 }
 
 export const AdminUpdateIndicator: React.FC = () => {
-  const current = getCurrentAdminBuildInfo();
+  const currentRef = useRef<AdminBuildInfo | null>(null);
+  if (currentRef.current === null) {
+    currentRef.current = getCurrentAdminBuildInfo();
+  }
+  const current = currentRef.current;
   const [state, setState] = useState<AdminUpdateState>("current");
   const [latest, setLatest] = useState<AdminBuildInfo | null>(null);
   const [firstDetectedAt, setFirstDetectedAt] = useState<number | null>(null);
@@ -151,6 +155,7 @@ export const AdminUpdateIndicator: React.FC = () => {
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
+    const activeBuild = currentRef.current ?? getCurrentAdminBuildInfo();
 
     const check = async (force = false) => {
       const ts = Date.now();
@@ -168,7 +173,7 @@ export const AdminUpdateIndicator: React.FC = () => {
         const manifest = (await res.json()) as AdminBuildInfo;
         if (!manifest || typeof manifest.buildId !== "string" || cancelled) return;
 
-        const nextState = evaluateAdminUpdateState(current, manifest);
+        const nextState = evaluateAdminUpdateState(activeBuild, manifest);
         if (nextState === "current") {
           writeSession(DETECTED_ID_KEY, null);
           writeSession(DETECTED_AT_KEY, null);
@@ -200,11 +205,13 @@ export const AdminUpdateIndicator: React.FC = () => {
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
-    const onOnline = () => void check();
+    const onFocus = () => void check();
+    const onOnline = () => void check(true);
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) void check(true);
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
     window.addEventListener("pageshow", onPageShow);
 
@@ -213,10 +220,11 @@ export const AdminUpdateIndicator: React.FC = () => {
       window.clearTimeout(startTimer);
       window.clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [current]);
+  }, [current.buildId, current.protocolVersion]);
 
   // Silent auto-refresh once recommended grace window elapses (no live countdown UI)
   useEffect(() => {
