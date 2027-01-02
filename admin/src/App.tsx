@@ -24,7 +24,7 @@ import { AdminApplicationShell } from "./layouts";
 import { AdminProfileMenu, Breadcrumbs, CommandPalette, NotificationMenu, PageHeader } from "./components/navigation";
 import { Button, IconButton, SegmentedControl } from "./components/ui/index";
 import { ChartContainer, DataSummary, EmptyState, StatusBadge } from "./components/data-display";
-import { Alert, ConfirmationDialog, LoadingIndicator, Skeleton, ToastProvider, useToast } from "./components/feedback";
+import { Alert, ConfirmationDialog, LoadingIndicator, PageSkeleton, Skeleton, ToastProvider, useToast } from "./components/feedback";
 import { Checkbox, FormField, Switch, TextInput } from "./components/forms";
 import { AdminUpdateIndicator } from "./components/feedback/AdminUpdateIndicator";
 import { PermissionGate } from "./components/operational";
@@ -271,7 +271,14 @@ const PlatformSettingsPage: React.FC = () => {
                     />
                   }
                 >
-                  {draft && (
+                  {loading && !draft ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                      <Skeleton height={28} />
+                      <Skeleton height={28} />
+                      <Skeleton height={28} />
+                      <Skeleton height={28} />
+                    </div>
+                  ) : draft ? (
                     <div className="cw-service-list">
                       <div className="cw-service-row">
                         <div>
@@ -318,7 +325,7 @@ const PlatformSettingsPage: React.FC = () => {
                         />
                       </div>
                     </div>
-                  )}
+                  ) : null}
                 </ChartContainer>
               </div>
 
@@ -400,7 +407,13 @@ const PlatformSettingsPage: React.FC = () => {
                 ) : undefined
               }
             >
-              {settings?.defaults ? (
+              {loading && !settings ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <Skeleton key={i} height={22} />
+                  ))}
+                </div>
+              ) : settings?.defaults ? (
                 <DataSummary
                   items={[
                     { label: "Default Plan", value: settings.defaults.planName },
@@ -429,7 +442,13 @@ const PlatformSettingsPage: React.FC = () => {
                 ) : undefined
               }
             >
-              {(settings?.notificationTypes.length ?? 0) === 0 ? (
+              {loading && !settings ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <Skeleton key={i} height={36} />
+                  ))}
+                </div>
+              ) : (settings?.notificationTypes.length ?? 0) === 0 ? (
                 <EmptyState title="No message types listed" description="Notification types will appear once configured." />
               ) : (
                 <div className="cw-service-list">
@@ -456,14 +475,22 @@ const PlatformSettingsPage: React.FC = () => {
 
           {section === "activity" && (
             <ChartContainer title="Platform Overview & Shortcuts" subtitle="Live record counts and operational tools">
-              <DataSummary
-                items={[
-                  { label: "Total Members", value: <span className="cw-tabular">{settings?.stats.totalUsers ?? 0}</span> },
-                  { label: "Total Rooms", value: <span className="cw-tabular">{settings?.stats.totalRooms ?? 0}</span> },
-                  { label: "Activity Log Entries", value: <span className="cw-tabular">{settings?.stats.totalAuditEvents ?? 0}</span> },
-                  { label: "Notification Types", value: <span className="cw-tabular">{settings?.stats.notificationTypesCount ?? 0}</span> },
-                ]}
-              />
+              {loading && !settings ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <Skeleton key={i} height={22} />
+                  ))}
+                </div>
+              ) : (
+                <DataSummary
+                  items={[
+                    { label: "Total Members", value: <span className="cw-tabular">{settings?.stats.totalUsers ?? 0}</span> },
+                    { label: "Total Rooms", value: <span className="cw-tabular">{settings?.stats.totalRooms ?? 0}</span> },
+                    { label: "Activity Log Entries", value: <span className="cw-tabular">{settings?.stats.totalAuditEvents ?? 0}</span> },
+                    { label: "Notification Types", value: <span className="cw-tabular">{settings?.stats.notificationTypesCount ?? 0}</span> },
+                  ]}
+                />
+              )}
               <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
                 {canReadAudit && (
                   <Button size="sm" variant="secondary" leftIcon={<ScrollText size={14} />} onClick={() => navigate("/audit-logs")}>
@@ -755,9 +782,7 @@ const AdminAppContent: React.FC = () => {
   if (loading && !PUBLIC_AUTH_PATHS.has(location.pathname)) {
     return (
       <AdminApplicationShell navEntries={[]} activePath={location.pathname} onNavigate={(to) => navigate(to)}>
-        <div style={{ display: "flex", justifyContent: "center", padding: "var(--space-10) var(--space-4)" }}>
-          <LoadingIndicator label="Loading..." />
-        </div>
+        <PageSkeleton kpis={4} />
       </AdminApplicationShell>
     );
   }

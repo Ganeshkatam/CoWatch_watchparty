@@ -9,6 +9,7 @@ export {
   useToast,
   LoadingIndicator,
   Skeleton,
+  PageSkeleton,
   ErrorState,
   ProgressIndicator,
 } from "./feedback";

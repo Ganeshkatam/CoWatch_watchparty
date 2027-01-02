@@ -210,6 +210,25 @@ export function useTabIndicator(
 }
 
 /**
+ * Subtle GSAP breathing pulse for loading skeletons, respecting prefers-reduced-motion.
+ */
+export function useSkeletonPulse<T extends HTMLElement>(ref: RefObject<T | null>): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReducedMotion() || typeof gsap.matchMedia !== "function") return;
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.fromTo(
+        el,
+        { opacity: 0.55 },
+        { opacity: 1, duration: 0.85, repeat: -1, yoyo: true, ease: "sine.inOut" },
+      );
+    }, el);
+    return () => mm.revert();
+  }, [ref]);
+}
+
+/**
  * Smooth numeric micro-tween for live KPI figures. Returns target immediately under reduced motion / SSR.
  */
 export function useCountUp(target: number | string, duration = 0.45): number | string {

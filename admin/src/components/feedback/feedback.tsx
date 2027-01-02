@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
-import { useOverlayAnimation } from "../../theme/motion";
+import { useOverlayAnimation, useSkeletonPulse } from "../../theme/motion";
 import { Button, IconButton } from "../ui/controls";
 
 /* ── Overlay Stack, Background Inert Isolation & Focus Trap ──────────────── */
@@ -743,10 +743,49 @@ export const LoadingIndicator: React.FC<{ label?: string }> = ({ label = "Loadin
   </div>
 );
 
-export const Skeleton: React.FC<{ height?: number; width?: string | number }> = ({
-  height = 16,
-  width = "100%",
-}) => <span className="cw-skeleton" style={{ height, width }} aria-hidden="true" />;
+export const Skeleton: React.FC<{
+  height?: number;
+  width?: string | number;
+  radius?: number | string;
+}> = ({ height = 16, width = "100%", radius }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useSkeletonPulse(ref);
+  return (
+    <span
+      ref={ref}
+      className="cw-skeleton"
+      style={{ height, width, ...(radius !== undefined ? { borderRadius: radius } : {}) }}
+      aria-hidden="true"
+    />
+  );
+};
+
+export const PageSkeleton: React.FC<{ kpis?: number }> = ({ kpis = 4 }) => (
+  <div className="cw-dash" role="status" aria-label="Loading page content">
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+      <Skeleton height={28} width={220} />
+      <Skeleton height={14} width="min(380px, 85%)" />
+    </div>
+    <div className={kpis === 6 ? "cw-kpi-strip-6" : kpis === 5 ? "cw-kpi-strip-5" : "cw-dash-kpi-grid"}>
+      {Array.from({ length: kpis }).map((_, i) => (
+        <div key={i} className="cw-card">
+          <Skeleton height={58} />
+        </div>
+      ))}
+    </div>
+    <div className="cw-dash-mid-v2">
+      <div className="cw-card">
+        <Skeleton height={220} />
+      </div>
+      <div className="cw-card">
+        <Skeleton height={220} />
+      </div>
+      <div className="cw-card">
+        <Skeleton height={220} />
+      </div>
+    </div>
+  </div>
+);
 
 export interface ErrorStateProps {
   title?: string;

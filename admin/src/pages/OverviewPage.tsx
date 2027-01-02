@@ -193,13 +193,57 @@ export const OverviewPage: React.FC = () => {
       {error && <ErrorState message={error} onRetry={() => void load()} />}
 
       {loading && !data && (
-        <div className="cw-dash-kpi-grid">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="cw-card">
-              <Skeleton height={56} />
+        <>
+          <div className="cw-dash-kpi-grid" role="status" aria-label="Loading dashboard">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="cw-dash-kpi">
+                <Skeleton height={44} width={44} radius="var(--radius-lg)" />
+                <div className="cw-dash-kpi-body" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  <Skeleton height={12} width="55%" />
+                  <Skeleton height={24} width="40%" />
+                  <Skeleton height={11} width="70%" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="cw-dash-mid-v2">
+            <div className="cw-card cw-dash-panel">
+              <Skeleton height={20} width={150} />
+              <Skeleton height={34} />
+              <Skeleton height={34} />
+              <Skeleton height={34} />
+              <Skeleton height={34} />
             </div>
-          ))}
-        </div>
+            <div className="cw-card cw-dash-panel">
+              <Skeleton height={20} width={130} />
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} height={24} />
+              ))}
+            </div>
+            <div className="cw-card cw-dash-panel">
+              <Skeleton height={20} width={120} />
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} height={18} />
+              ))}
+            </div>
+          </div>
+          <div className="cw-dash-bot-grid">
+            <div className="cw-card cw-dash-panel">
+              <Skeleton height={20} width={180} />
+              <Skeleton height={42} />
+              <Skeleton height={42} />
+              <Skeleton height={42} />
+            </div>
+            <div className="cw-card cw-dash-panel">
+              <Skeleton height={20} width={150} />
+              <div className="cw-dash-summary-grid">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Skeleton key={i} height={58} radius="var(--radius-lg)" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
       )}
 
       {data && (

@@ -377,13 +377,37 @@ export const SystemPage: React.FC = () => {
       {error && <ErrorState message={error} onRetry={() => void load()} />}
 
       {loading && !data && (
-        <div className="cw-kpi-strip-6">
-          <Skeleton height={88} />
-          <Skeleton height={88} />
-          <Skeleton height={88} />
-          <Skeleton height={88} />
-          <Skeleton height={88} />
-          <Skeleton height={88} />
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }} role="status" aria-label="Loading system status">
+          <div style={{ display: "flex", gap: "var(--space-3)", borderBottom: "1px solid var(--divider)", paddingBottom: "var(--space-2)" }}>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} height={28} width={88} radius="var(--radius-pill)" />
+            ))}
+          </div>
+          <div className="cw-kpi-strip-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="cw-card">
+                <Skeleton height={12} width="55%" />
+                <div style={{ marginTop: "var(--space-2)" }}><Skeleton height={24} width="65%" /></div>
+                <div style={{ marginTop: "var(--space-2)" }}><Skeleton height={11} width="80%" /></div>
+              </div>
+            ))}
+          </div>
+          <div className="cw-grid-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="cw-card">
+                <Skeleton height={16} width="55%" />
+                <div style={{ marginTop: "var(--space-3)" }}><Skeleton height={150} /></div>
+              </div>
+            ))}
+          </div>
+          <div className="cw-grid-1-5-1">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="cw-card">
+                <Skeleton height={16} width="50%" />
+                <div style={{ marginTop: "var(--space-3)" }}><Skeleton height={120} /></div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
