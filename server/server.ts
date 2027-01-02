@@ -157,22 +157,18 @@ export async function handleFatalError(
       postgres && typeof postgres.end === "function"
         ? postgres.end().catch((err: unknown) => console.error("[LIFECYCLE] Error closing PostgreSQL pool:", err))
         : Promise.resolve(),
-    ]).then(() =>
-      Promise.allSettled([
-        coreRedis?.client
-          ? Promise.resolve(coreRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting core Redis:", err))
-          : Promise.resolve(),
-        edgeRedis?.client
-          ? Promise.resolve(edgeRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting edge Redis:", err))
-          : Promise.resolve(),
-        metricsRedis?.client
-          ? Promise.resolve(metricsRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting metrics Redis:", err))
-          : Promise.resolve(),
-        securityRedis?.client
-          ? Promise.resolve(securityRedis.client.disconnect()).catch((err: unknown) => console.error("[LIFECYCLE] Error disconnecting security Redis:", err))
-          : Promise.resolve(),
-      ]),
-    );
+    ]).then(() => {
+      const uniqueClients = Array.from(
+        new Set([coreRedis?.client, edgeRedis?.client, metricsRedis?.client, securityRedis?.client].filter(Boolean)),
+      );
+      return Promise.allSettled(
+        uniqueClients.map((client) =>
+          Promise.resolve(client!.disconnect()).catch((err: unknown) =>
+            console.error("[LIFECYCLE] Error disconnecting Redis client:", err),
+          ),
+        ),
+      );
+    });
     await Promise.race([drainActions, drainTimeout]);
 
     console.log(`[LIFECYCLE] Clean shutdown complete for ${type}`);

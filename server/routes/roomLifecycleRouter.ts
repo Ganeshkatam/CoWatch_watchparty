@@ -6,7 +6,7 @@ import { validateUserToken as defaultValidateUserToken, extractCustomerToken } f
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { isValidCanonicalUuid } from "../utils/roomIdentifier.ts";
 import { getPlatformSettings } from "../utils/platformSettings.ts";
-import { invalidateCacheKey } from "../utils/redis.ts";
+import { invalidateCacheKeys } from "../utils/redis.ts";
 import { emitAdminTopics } from "./adminRouter.ts";
 
 export function extractBearerToken(req: Request): string | undefined {
@@ -260,7 +260,12 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
       }
 
       emitAdminTopics(["rooms", "overview", "analytics", "system"], "room.started");
-      void invalidateCacheKey(`roomInfo:row:${roomId}`).catch(() => {});
+      void invalidateCacheKeys([
+        `roomInfo:row:${roomId}`,
+        memoryRoom?.roomId ? `roomInfo:row:${memoryRoom.roomId}` : null,
+        memoryRoom?.joiningId ? `roomInfo:row:${memoryRoom.joiningId}` : null,
+        `entitlement:${decoded.uid}`,
+      ]);
 
       res.json({
         success: true,
@@ -493,7 +498,12 @@ export function createRoomLifecycleRouter(options: RoomLifecycleRouterOptions): 
           }
         }
         emitAdminTopics(["rooms", "overview", "analytics", "system"], "room.ended");
-        void invalidateCacheKey(`roomInfo:row:${roomId}`).catch(() => {});
+        void invalidateCacheKeys([
+          `roomInfo:row:${roomId}`,
+          memoryRoom.roomId ? `roomInfo:row:${memoryRoom.roomId}` : null,
+          memoryRoom.joiningId ? `roomInfo:row:${memoryRoom.joiningId}` : null,
+          `entitlement:${decoded.uid}`,
+        ]);
         unregisterRoomNamespace(roomId);
         if (memoryRoom.roomId && memoryRoom.roomId !== roomId) {
           unregisterRoomNamespace(memoryRoom.roomId);

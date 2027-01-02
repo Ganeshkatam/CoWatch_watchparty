@@ -180,51 +180,73 @@ export class ManagedRedisClient {
   }
 }
 
-// 4 Isolated Redis Instances (Core, Edge, Metrics, Security)
-// In production: REDIS_CORE_URL, REDIS_EDGE_URL, and REDIS_METRICS_URL are strictly required.
-// REDIS_URL (when set as a distinct 4th instance) powers dedicated rate-limiting & security isolation.
+// Redis Topology (supports 2-instance consolidated or 3/4-instance dedicated deployments)
+// Production requires REDIS_CORE_URL and REDIS_EDGE_URL:
+//   - Instance A (Core + Security): REDIS_CORE_URL (optional separate REDIS_URL for dedicated rate limits)
+//   - Instance B (Edge + Metrics):  REDIS_EDGE_URL (optional separate REDIS_METRICS_URL for dedicated analytics)
+// When tiers share a URL (or optional URLs are omitted), the exact same ManagedRedisClient
+// and TCP connection are reused to avoid duplicate connections and ready-check overhead.
+function normalizeRedisUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim().replace(/^["']+|["']+$/g, "");
+  return trimmed || undefined;
+}
+
 let coreUrl: string | undefined;
 let edgeUrl: string | undefined;
 let metricsUrl: string | undefined;
 let securityUrl: string | undefined;
 
 if (config.NODE_ENV === "production") {
+  coreUrl = normalizeRedisUrl(config.REDIS_CORE_URL);
+  edgeUrl = normalizeRedisUrl(config.REDIS_EDGE_URL);
+
   const missing = [
-    ["REDIS_CORE_URL", config.REDIS_CORE_URL],
-    ["REDIS_EDGE_URL", config.REDIS_EDGE_URL],
-    ["REDIS_METRICS_URL", config.REDIS_METRICS_URL],
+    ["REDIS_CORE_URL", coreUrl],
+    ["REDIS_EDGE_URL", edgeUrl],
   ]
     .filter(([, value]) => !value)
     .map(([name]) => name);
 
   if (missing.length > 0) {
     throw new Error(
-      `[REDIS TOPOLOGY FATAL] Production requires dedicated Redis URLs: ${missing.join(", ")}`
+      `[REDIS TOPOLOGY FATAL] Production requires Redis URLs: ${missing.join(", ")}`
     );
   }
 
-  coreUrl = config.REDIS_CORE_URL;
-  edgeUrl = config.REDIS_EDGE_URL;
-  metricsUrl = config.REDIS_METRICS_URL;
-  securityUrl = config.REDIS_URL && config.REDIS_URL !== coreUrl ? config.REDIS_URL : undefined;
+  const rawMetrics = normalizeRedisUrl(config.REDIS_METRICS_URL);
+  metricsUrl = rawMetrics || edgeUrl;
+
+  const rawSecurity = normalizeRedisUrl(config.REDIS_URL);
+  securityUrl =
+    rawSecurity && rawSecurity !== coreUrl && rawSecurity !== edgeUrl && rawSecurity !== metricsUrl
+      ? rawSecurity
+      : undefined;
 } else {
   // Local development / testing compatibility fallback
-  coreUrl = config.REDIS_CORE_URL || config.REDIS_URL || undefined;
-  edgeUrl = config.REDIS_EDGE_URL || config.REDIS_URL || undefined;
-  metricsUrl = config.REDIS_METRICS_URL || config.REDIS_URL || undefined;
+  const fallback = normalizeRedisUrl(config.REDIS_URL);
+  coreUrl = normalizeRedisUrl(config.REDIS_CORE_URL) || fallback;
+  edgeUrl = normalizeRedisUrl(config.REDIS_EDGE_URL) || fallback;
+  metricsUrl = normalizeRedisUrl(config.REDIS_METRICS_URL) || edgeUrl;
   securityUrl =
-    config.REDIS_URL &&
-    config.REDIS_URL !== config.REDIS_CORE_URL &&
-    config.REDIS_URL !== config.REDIS_EDGE_URL &&
-    config.REDIS_URL !== config.REDIS_METRICS_URL
-      ? config.REDIS_URL
+    fallback &&
+    fallback !== coreUrl &&
+    fallback !== edgeUrl &&
+    fallback !== metricsUrl
+      ? fallback
       : undefined;
 }
 
 export const coreRedis = new ManagedRedisClient("core", coreUrl);
 export const edgeRedis = new ManagedRedisClient("edge", edgeUrl);
-export const metricsRedis = new ManagedRedisClient("metrics", metricsUrl);
-export const securityRedis = new ManagedRedisClient("security", securityUrl);
+export const metricsRedis: ManagedRedisClient =
+  metricsUrl && metricsUrl === edgeUrl
+    ? edgeRedis
+    : new ManagedRedisClient("metrics", metricsUrl);
+export const securityRedis: ManagedRedisClient =
+  securityUrl && securityUrl === coreUrl
+    ? coreRedis
+    : new ManagedRedisClient("security", securityUrl);
 
 function getRateLimitClient(): ManagedRedisClient {
   return securityRedis.client ? securityRedis : coreRedis;
@@ -232,19 +254,20 @@ function getRateLimitClient(): ManagedRedisClient {
 
 export const redisSecurity = {
   isConfigured(): boolean {
-    return Boolean(securityRedis.client);
+    return Boolean(getRateLimitClient().client);
   },
   isAvailable(): boolean {
-    const target = getRateLimitClient();
-    return target.isReady();
+    return getRateLimitClient().isReady();
   },
   getStatus(): string {
-    return securityRedis.getStatus();
+    return getRateLimitClient().getStatus();
   },
 };
 
 export async function waitForRedisReady(timeoutMs = 5000): Promise<boolean> {
-  const clients = [coreRedis.client, edgeRedis.client, metricsRedis.client, securityRedis.client].filter(Boolean) as Redis[];
+  const clients = Array.from(
+    new Set([coreRedis.client, edgeRedis.client, metricsRedis.client, securityRedis.client].filter(Boolean) as Redis[]),
+  );
   if (clients.length === 0) return false;
   const readyPromises = clients.map((c) => {
     if (c.status === "ready") return Promise.resolve(true);
@@ -678,6 +701,34 @@ export async function invalidateCacheKey(key: string): Promise<void> {
   // 3. Publish invalidation for other instances via Redis Core
   if (redisCore.isAvailable()) {
     await redisCore.publishInvalidation("cache_invalidation", key);
+  }
+}
+
+/**
+ * Invalidates multiple cache keys (e.g. room UUID + joiningId aliases) in parallel.
+ */
+export async function invalidateCacheKeys(keys: readonly (string | null | undefined)[]): Promise<void> {
+  const unique = Array.from(new Set(keys.filter((k): k is string => Boolean(k))));
+  if (unique.length === 0) return;
+  await Promise.all(unique.map((k) => invalidateCacheKey(k).catch(() => {})));
+}
+
+/**
+ * Write-through cache helper: call ONLY after PostgreSQL commit succeeds.
+ * Updates L1 RAM and Redis Edge immediately, then notifies sibling instances to drop stale L1.
+ */
+export async function setCacheKey<T>(
+  key: string,
+  value: T,
+  options: { l1TtlMs?: number; l2TtlSec?: number; broadcast?: boolean } = {},
+): Promise<void> {
+  const { l1TtlMs = 5_000, l2TtlSec = 60, broadcast = false } = options;
+  l1Cache.set(key, value, l1TtlMs);
+  if (redisEdge.isAvailable() && !RedisMetrics.isDegradedMode()) {
+    await redisEdge.set(key, value, l2TtlSec).catch(() => {});
+  }
+  if (broadcast && redisCore.isAvailable()) {
+    await redisCore.publishInvalidation("cache_invalidation", key).catch(() => {});
   }
 }
 

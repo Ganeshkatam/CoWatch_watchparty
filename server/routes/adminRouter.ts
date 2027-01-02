@@ -46,7 +46,7 @@ import type { Room } from "../room.ts";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
-import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, redisCount, securityRedis, RedisMetrics } from "../utils/redis.ts";
+import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, redisCount, redisEdge, redisSecurity, setCacheKey, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
 import {
@@ -751,7 +751,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get("/api/admin/overview", requirePerm("overview:read"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
-    const cachedOverview = l1Cache.get<Record<string, unknown>>("admin:overview:v1");
+    let cachedOverview = l1Cache.get<Record<string, unknown>>("admin:overview:v1");
+    if (!cachedOverview && redisEdge.isAvailable()) {
+      cachedOverview = (await redisEdge.get<Record<string, unknown>>("admin:overview:v1")) ?? undefined;
+      if (cachedOverview) {
+        l1Cache.set("admin:overview:v1", cachedOverview, 5_000);
+        RedisMetrics.recordCacheHit("admin_overview");
+      }
+    }
     if (cachedOverview) {
       res.json(cachedOverview);
       return;
@@ -908,18 +915,13 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           redisCore: coreRedis.client?.status || "disconnected",
           redisEdge: edgeRedis.client?.status || "disconnected",
           redisMetrics: metricsRedis.client?.status || "disconnected",
-          redisSecurity: securityRedis.client?.status || "unconfigured",
+          redisSecurity: redisSecurity.getStatus(),
           emailServiceConfigured: Boolean(config.EMAIL_SERVICE_URL && config.EMAIL_SERVICE_API_SECRET),
           turnMode: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         },
         recentAudit: recentAuditRes.rows,
       };
-      l1Cache.set("admin:overview:v1", overviewPayload, 5_000);
-      if (edgeRedis.isReady()) {
-        void edgeRedis.execute("admin_overview", "set", (c) =>
-          c.set("edge:cache:admin:overview:v1", JSON.stringify(overviewPayload), "EX", 20),
-        ).catch(() => {});
-      }
+      void setCacheKey("admin:overview:v1", overviewPayload, { l1TtlMs: 5_000, l2TtlSec: 20 });
       res.json(overviewPayload);
     } catch (err) {
       console.error("[Admin] Overview query error:", err);
@@ -936,7 +938,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
     const rawDays = Number(req.query.days);
     const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(7, Math.floor(rawDays))) : 30;
     const analyticsCacheKey = `admin:analytics:v1:${days}`;
-    const cachedAnalytics = l1Cache.get<Record<string, unknown>>(analyticsCacheKey);
+    let cachedAnalytics = l1Cache.get<Record<string, unknown>>(analyticsCacheKey);
+    if (!cachedAnalytics && redisEdge.isAvailable()) {
+      cachedAnalytics = (await redisEdge.get<Record<string, unknown>>(analyticsCacheKey)) ?? undefined;
+      if (cachedAnalytics) {
+        l1Cache.set(analyticsCacheKey, cachedAnalytics, 15_000);
+        RedisMetrics.recordCacheHit("admin_analytics");
+      }
+    }
     if (cachedAnalytics) {
       res.json(cachedAnalytics);
       return;
@@ -1208,12 +1217,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         },
         emailDeliveryRate,
       };
-      l1Cache.set(analyticsCacheKey, overviewPayload, 15_000);
-      if (edgeRedis.isReady()) {
-        void edgeRedis.execute("admin_analytics", "set", (c) =>
-          c.set(`edge:cache:${analyticsCacheKey}`, JSON.stringify(overviewPayload), "EX", 60),
-        ).catch(() => {});
-      }
+      void setCacheKey(analyticsCacheKey, overviewPayload, { l1TtlMs: 15_000, l2TtlSec: 60 });
       res.json(overviewPayload);
     } catch (err) {
       console.error("[Admin] Analytics query error:", err);
@@ -1831,7 +1835,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   router.get("/api/admin/moderation/summary", requirePerm("moderation:read"), async (_req: AuthedRequest, res: Response) => {
     const pool = requireDb(res);
     if (!pool) return;
-    const cachedMod = l1Cache.get<Record<string, unknown>>("admin:mod:summary:v1");
+    let cachedMod = l1Cache.get<Record<string, unknown>>("admin:mod:summary:v1");
+    if (!cachedMod && redisEdge.isAvailable()) {
+      cachedMod = (await redisEdge.get<Record<string, unknown>>("admin:mod:summary:v1")) ?? undefined;
+      if (cachedMod) {
+        l1Cache.set("admin:mod:summary:v1", cachedMod, 5_000);
+        RedisMetrics.recordCacheHit("admin_mod_summary");
+      }
+    }
     if (cachedMod) {
       res.json(cachedMod);
       return;
@@ -1886,12 +1897,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
         totalReports: r.total_reports,
         feedbackCount: countsRes.rows[0]?.feedback_count ?? 0,
       };
-      l1Cache.set("admin:mod:summary:v1", modPayload, 5_000);
-      if (edgeRedis.isReady()) {
-        void edgeRedis.execute("admin_mod_summary", "set", (c) =>
-          c.set("edge:cache:admin:mod:summary:v1", JSON.stringify(modPayload), "EX", 20),
-        ).catch(() => {});
-      }
+      void setCacheKey("admin:mod:summary:v1", modPayload, { l1TtlMs: 5_000, l2TtlSec: 20 });
       res.json(modPayload);
     } catch (err) {
       console.error("[Admin] Moderation summary error:", err);
@@ -3513,7 +3519,14 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // 9. SYSTEM OPERATIONS & HEALTH
   // ============================================================================
   router.get("/api/admin/system/health", requirePerm("system:read"), async (_req: AuthedRequest, res: Response) => {
-    const cachedHealth = l1Cache.get<Record<string, unknown>>("admin:system:health:v1");
+    let cachedHealth = l1Cache.get<Record<string, unknown>>("admin:system:health:v1");
+    if (!cachedHealth && redisEdge.isAvailable()) {
+      cachedHealth = (await redisEdge.get<Record<string, unknown>>("admin:system:health:v1")) ?? undefined;
+      if (cachedHealth) {
+        l1Cache.set("admin:system:health:v1", cachedHealth, 4_000);
+        RedisMetrics.recordCacheHit("admin_health");
+      }
+    }
     if (cachedHealth) {
       res.json(cachedHealth);
       return;
@@ -3633,7 +3646,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       core: coreRedis.client?.status || "disconnected",
       edge: edgeRedis.client?.status || "disconnected",
       metrics: metricsRedis.client?.status || "disconnected",
-      security: securityRedis.client?.status || "unconfigured",
+      security: redisSecurity.getStatus(),
       snapshot: RedisMetrics.getSnapshot(),
     };
 
@@ -3665,12 +3678,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       checks.emailService = { status: "unconfigured" };
     }
 
-    l1Cache.set("admin:system:health:v1", checks, 4_000);
-    if (edgeRedis.isReady()) {
-      void edgeRedis.execute("admin_health", "set", (c) =>
-        c.set("edge:cache:admin:system:health:v1", JSON.stringify(checks), "EX", 10),
-      ).catch(() => {});
-    }
+    void setCacheKey("admin:system:health:v1", checks, { l1TtlMs: 4_000, l2TtlSec: 10 });
     res.json(checks);
   });
 

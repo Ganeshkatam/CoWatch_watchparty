@@ -3,7 +3,7 @@ import type { Server } from "socket.io";
 import type { Pool } from "pg";
 import config from "../config.ts";
 import { Room } from "../room.ts";
-import { redisCount as defaultRedisCount } from "../utils/redis.ts";
+import { getOrFetch, invalidateCacheKeys, redisCount as defaultRedisCount } from "../utils/redis.ts";
 import { validateUserToken as defaultValidateUserToken, extractCustomerToken } from "../utils/supabase.ts";
 import { sanitizeRoomId as defaultSanitizeRoomId } from "../strip_slashes.ts";
 import { makeRoomName as defaultMakeRoomName } from "../utils/moniker.ts";
@@ -92,47 +92,64 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
     }
 
     try {
-      const result = await postgres.query(
-        `SELECT
-           e.plan_id            AS "planId",
-           e.plan_display_name  AS "planDisplayName",
-           e.enabled,
-           e.max_total_rooms    AS "maxTotalRooms",
-           e.max_watch_rooms    AS "maxWatchRooms",
-           e.max_permanent_rooms AS "maxPermanentRooms",
-           e.max_participant_capacity AS "maxParticipantCapacity",
-           e.max_room_duration_hours  AS "maxRoomDurationHours",
-           e.has_overrides      AS "hasOverrides",
-           COALESCE(u.total_rooms,     0) AS "usageTotalRooms",
-           COALESCE(u.watch_rooms,     0) AS "usageWatchRooms",
-           COALESCE(u.permanent_rooms, 0) AS "usagePermanentRooms"
-         FROM public.resolve_account_entitlement($1) e
-         LEFT JOIN public.account_room_usage u ON u.account_id = $1`,
-        [decoded.uid]
-      );
+      const fetchEntitlement = async (): Promise<RoomEntitlementResponse | null> => {
+        const result = await postgres.query(
+          `SELECT
+             e.plan_id            AS "planId",
+             e.plan_display_name  AS "planDisplayName",
+             e.enabled,
+             e.max_total_rooms    AS "maxTotalRooms",
+             e.max_watch_rooms    AS "maxWatchRooms",
+             e.max_permanent_rooms AS "maxPermanentRooms",
+             e.max_participant_capacity AS "maxParticipantCapacity",
+             e.max_room_duration_hours  AS "maxRoomDurationHours",
+             e.has_overrides      AS "hasOverrides",
+             COALESCE(u.total_rooms,     0) AS "usageTotalRooms",
+             COALESCE(u.watch_rooms,     0) AS "usageWatchRooms",
+             COALESCE(u.permanent_rooms, 0) AS "usagePermanentRooms"
+           FROM public.resolve_account_entitlement($1) e
+           LEFT JOIN public.account_room_usage u ON u.account_id = $1`,
+          [decoded.uid]
+        );
 
-      if (result.rows.length === 0) {
+        if (result.rows.length === 0) {
+          return null;
+        }
+
+        const row = result.rows[0];
+        return {
+          planId: String(row.planId ?? ""),
+          planDisplayName: String(row.planDisplayName ?? ""),
+          enabled: Boolean(row.enabled),
+          maxTotalRooms: Number(row.maxTotalRooms),
+          maxWatchRooms: Number(row.maxWatchRooms),
+          maxPermanentRooms: Number(row.maxPermanentRooms),
+          maxParticipantCapacity: Number(row.maxParticipantCapacity),
+          maxRoomDurationHours: Number(row.maxRoomDurationHours),
+          hasOverrides: Boolean(row.hasOverrides),
+          usageTotalRooms: Number(row.usageTotalRooms),
+          usageWatchRooms: Number(row.usageWatchRooms),
+          usagePermanentRooms: Number(row.usagePermanentRooms),
+        };
+      };
+
+      // Redis-first read: L1 RAM -> Redis Edge -> PostgreSQL (populates Redis on miss).
+      // Injected test mocks bypass L1 cache so each test sees its fresh stubbed result.
+      const response =
+        options.validateUserTokenFn
+          ? await fetchEntitlement()
+          : await getOrFetch<RoomEntitlementResponse | null>(
+              `entitlement:${decoded.uid}`,
+              fetchEntitlement,
+              { l1TtlMs: 10_000, l2TtlSec: 60, feature: "entitlements" },
+            );
+
+      if (!response) {
         res.status(404).json({
           error: { code: "ACCOUNT_ENTITLEMENT_NOT_FOUND", message: "No subscription plan found for this account." },
         });
         return;
       }
-
-      const row = result.rows[0];
-      const response: RoomEntitlementResponse = {
-        planId: String(row.planId ?? ""),
-        planDisplayName: String(row.planDisplayName ?? ""),
-        enabled: Boolean(row.enabled),
-        maxTotalRooms: Number(row.maxTotalRooms),
-        maxWatchRooms: Number(row.maxWatchRooms),
-        maxPermanentRooms: Number(row.maxPermanentRooms),
-        maxParticipantCapacity: Number(row.maxParticipantCapacity),
-        maxRoomDurationHours: Number(row.maxRoomDurationHours),
-        hasOverrides: Boolean(row.hasOverrides),
-        usageTotalRooms: Number(row.usageTotalRooms),
-        usageWatchRooms: Number(row.usageWatchRooms),
-        usagePermanentRooms: Number(row.usagePermanentRooms),
-      };
       res.json(response);
     } catch (err: any) {
       const msg: string = err?.message ?? "";
@@ -512,6 +529,12 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       rooms.set(newRoom.joiningId, newRoom);
     }
     const responseRoomId = createdRoomId || name;
+    void invalidateCacheKeys([
+      `entitlement:${decoded.uid}`,
+      `roomInfo:row:${name}`,
+      createdRoomId ? `roomInfo:row:${createdRoomId}` : null,
+      createdJoiningId ? `roomInfo:row:${createdJoiningId}` : null,
+    ]);
     res.json({
       name,
       roomId: responseRoomId,
@@ -592,6 +615,11 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       res.status(403).json({ error: { code: "FORBIDDEN", message: "Forbidden" } });
       return;
     }
+    void invalidateCacheKeys([
+      `roomInfo:row:${cleanRoomId}`,
+      memRoom?.roomId ? `roomInfo:row:${memRoom.roomId}` : null,
+      memRoom?.joiningId ? `roomInfo:row:${memRoom.joiningId}` : null,
+    ]);
     res.json({ success: true });
   });
 
@@ -755,6 +783,12 @@ export function createRoomConfigRouter(options: RoomConfigRouterOptions): Router
       );
 
       await client.query('COMMIT');
+      void invalidateCacheKeys([
+        `roomInfo:row:${roomId}`,
+        room.roomId ? `roomInfo:row:${room.roomId}` : null,
+        memRoom?.joiningId ? `roomInfo:row:${memRoom.joiningId}` : null,
+        permanenceChanged ? `entitlement:${decoded.uid}` : null,
+      ]);
       res.json({ success: true });
     } catch (err: any) {
       try {
