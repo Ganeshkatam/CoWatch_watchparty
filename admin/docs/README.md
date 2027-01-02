@@ -35,12 +35,13 @@ Every capability across these documents is labeled against verified source code 
 | [07-ui-ux-specification.md](./07-ui-ux-specification.md) | Information architecture, layout shell, design tokens, states, accessibility, and screen inventory for mockups |
 | [08-testing-and-release.md](./08-testing-and-release.md) | Automated verification evidence, gaps, env vars, deployment checklist, rollback, and CI roadmap |
 
-## Verified Baseline Snapshot (2027-01-01)
+## Verified Snapshot (2027-01-02)
 
-- **Repository commit:** `3acdc30d` (`main`, pushed to `origin/main`)
-- **Production DB:** `ymsgibplkzuxicwfhefw` (PostgreSQL 17.12, `26` `public` tables, RLS enabled on `26/26`)
+- **Production DB:** `ymsgibplkzuxicwfhefw` (PostgreSQL 17.12, `app_auth` custom auth live, RLS enabled on `public` tables)
+- **Live deployment:** `admin/` deployed independently to Vercel (`admin.cowatch.grkone.in`) with path-scoped builds (`admin/vercel.json`) and CDN `no-store` headers on `/version.json`
 - **Admin foundation migration:** `20261231_admin_panel_foundation` **[Live / Verified]**
-- **Seeded `super_admin`:** `katamganesh61@gmail.com` (`0852a8ca-bb53-4870-abd6-d5f368259e4f`) **[Live / Verified]** (`admin_members = 1`, `admin_audit_logs = 1`)
-- **Frontend build & audit:** `admin/` builds cleanly (`1,698` modules), `0` npm vulnerabilities (`react-router-dom@^7.18.8`) **[Implemented — Pending Deploy]**
-- **Pending deployment:** Set `ADMIN_ORIGINS` on backend and deploy `admin/` to its dedicated Vercel project/domain.
-- **Pending architectural change:** Move authentication off Supabase Auth into non-exposed `app_auth` schema (`docs/superpowers/plans/2027-01-01-custom-auth-migration-plan.md`) **[Planned / Proposed]**.
+- **Seeded `super_admin`:** `katamganesh61@gmail.com` (`0852a8ca-bb53-4870-abd6-d5f368259e4f`) **[Live / Verified]**
+- **Settings isolation:** Super-admin **Platform Settings** (`/settings`, `/api/admin/settings`, `access:manage` under `More`) isolated from personal **Account Settings** (`/account`, `/api/admin/account/settings`, Profile menu only) **[Live / Verified]**
+- **Health & Redis topology:** Supports consolidated 2-Redis mode (`Core+Security`, `Edge+Metrics`) and 3/4-Redis mode with live deduplicated `PING` latency probes, real container CPU/memory/heap readings, and Redis-persisted 24h API traffic/latency charts **[Implemented]**
+- **UI & accessibility:** Per-section mobile/tablet layouts (2×2 KPI grids, snap-scroll KPI rails, mobile bottom sheets, omitted decorative auth hero blocks), GSAP-animated loading skeletons (`useSkeletonPulse` + `PageSkeleton`), `inert`/focus-trap/scroll-lock overlay isolation, and stabilized `AdminUpdateIndicator` polling **[Implemented]**
+- **Verification:** `admin` build + component tests (`25/25`) and `server` build + `adminRouter.test.ts` (`45/45`) passing locally.

@@ -19,7 +19,7 @@
 - **Right global controls:** Search (`OVR-001` / `OVR-011`) · Notifications (`OVR-002`) · Theme (`OVR-004`: Light / Dark / System) · Administrator Profile (`OVR-003`).
 
 ## 2. Active State & Visual Rules
-- Active top-level item uses **Burnt Orange** (`--brand-primary-soft` bg, `2px` bottom bar in `#E1642D`, high-contrast text `--brand-text-on-soft`).
+- Active top-level item uses **Burnt Orange** (`--brand-primary-soft` bg, `--brand-primary` border, high-contrast text `--brand-text-on-soft`) with no bottom underline bar.
 - `More` dropdown stays highlighted whenever the active route belongs to any child module under `More`.
 - Header surface inherits active theme (`--bg-surface`, bottom divider `--divider`). Zero violet or blue branding.
 
@@ -34,4 +34,4 @@
 ## 4. Access Channels & Direct URLs
 - Every full page and nested record route (`/users/:id`, `/rooms/:id`, `/moderation/reports/:id`, `/audit-logs/:id`) checks authentication & permissions on direct load/refresh.
 - Unauthenticated visit redirects to `/login?next=<path>`; unauthorized visit renders `AUTH-008` Access Denied; session expiry redirects cleanly via `AUTH-007`.
-- **Responsive:** Desktop shows all 6 center items; tablet tightens spacing; mobile (`<768px`) collapses center items into a themed slide-over sheet (`AdminApplicationShell` drawer).
+- **Responsive:** Desktop shows all 6 center items; tablet tightens spacing and collapses global search to icon-only; mobile (`<768px`) collapses center items into a bottom-sheet `Menu` (`AdminApplicationShell` drawer) featuring a balanced 2-column primary icon-tile grid (`Home` spanning full width when odd) and a bordered card list for `More` items, animated with `gsap.matchMedia()`.

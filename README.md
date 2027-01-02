@@ -74,11 +74,20 @@ CoWatch is a private, real-time synchronized video streaming and collaborative w
 - **Credential Isolation**: Provider credentials and sender identities exist only in the remote email-service environment; CoWatch retains webhook signing secrets and delivery state.
 - **Development Dry Run**: The remote service can simulate provider acceptance in non-production environments without external credentials.
 
-### 9. Multi-Tier Distributed Redis Architecture
-- **Flexible Configuration**: Supports single-instance Redis for local development or a 3-tier distributed cluster in production:
-  - **Redis Core**: Distributed leases, locks, idempotency tokens, and rate limiting.
-  - **Redis Edge**: High-volume disposable cache and real-time user presence.
-  - **Redis Metrics**: Telemetry, operational statistics, and rate quota counters.
+### 9. Flexible 2-Redis (or 3/4-Redis) Architecture
+- **Consolidated 2-Instance Production Default**: Uses two isolated Upstash/Redis instances with shared TCP connections (no duplicate clients or double disconnects on shutdown), while remaining compatible with 3- or 4-instance dedicated deployments:
+  - **Core + Security (`REDIS_CORE_URL`)**: Distributed leases, locks, cache-invalidation pub/sub, and rate limits. (Optional separate `REDIS_URL` for a dedicated Security instance.)
+  - **Edge + Metrics (`REDIS_EDGE_URL`)**: Disposable L2 cache, room presence hash, and 24–48h hourly API traffic/latency metrics. (Optional separate `REDIS_METRICS_URL` for a dedicated Metrics instance.)
+- **Redis-First Reads & DB-First Writes**: Hot read paths (`platformSettings`, `profile`, `roomInfo`, `roomEntitlements`, admin `overview`/`analytics`/`moderation/summary`/`system/health`/`plans`) read **L1 RAM → Redis Edge → PostgreSQL** and populate Redis on miss. Mutations write **PostgreSQL first**, then update or invalidate affected Redis keys and broadcast cross-instance invalidation.
+- **Security Invariant**: Auth/session revocation, RBAC, and write-time quotas remain authoritative in PostgreSQL (never decided from Redis Edge).
+
+### 10. Standalone Platform Admin Panel (`admin/`)
+- **Independent Package & Deployment**: Built with React 18, TypeScript, Vite 7, and GSAP (`gsap.matchMedia()`) — deployed separately to Vercel with path-scoped builds (`admin/vercel.json`) and CDN `no-store` headers for `/version.json`.
+- **Documented Top Navigation**: Permission-filtered horizontal top bar (`Home · Users · Rooms · Moderation · Analytics · More`, no permanent sidebar) with a redesigned mobile bottom-sheet `Menu`.
+- **Isolated Settings Surfaces**: Super-admin **Platform Settings** (`/settings`, `/api/admin/settings`, `access:manage` only under `More`) are strictly isolated from personal **Account Settings** (`/account`, `/api/admin/account/settings`, exclusively under the Profile menu).
+- **Responsive Design & Motion**: Per-section layouts (2×2 phone KPI grids, horizontal snap-scroll KPI rails, balanced 2-col tablet grids, native mobile bottom sheets, omitted decorative auth hero blocks on `≤ 900px`), GSAP-animated loading skeletons across all pages, and `prefers-reduced-motion` support.
+- **Full Overlay Isolation**: Portaled modals, drawers, command palette, and mobile detail sheets lock background `#root` with `inert` + `aria-hidden`, trap keyboard focus, contain scroll (`overscroll-behavior: contain`), and handle nested `Escape` safely.
+- **Live System Health**: Concurrent deduplicated `PING` latency probes for active Redis tiers, real container CPU/memory/heap metrics, and Redis-persisted 24h API traffic/latency charts.
 
 ---
 
@@ -157,8 +166,15 @@ EMAIL_SERVICE_WORKER_SECRET=replace_with_email_service_worker_secret
 # ZeptoMail webhook verification remains on CoWatch
 ZEPTOMAIL_WEBHOOK_SECRET=replace_with_zeptomail_webhook_secret
 
-# Optional: Redis Architecture
-REDIS_URL=rediss://default:[PASSWORD]@[ENDPOINT].upstash.io:6379
+# 2-Redis Production Topology (Core+Security and Edge+Metrics)
+REDIS_CORE_URL=rediss://default:[PASSWORD]@[CORE_ENDPOINT].upstash.io:6379
+REDIS_EDGE_URL=rediss://default:[PASSWORD]@[EDGE_ENDPOINT].upstash.io:6379
+# Optional dedicated overrides (omit to share the 2 instances above)
+# REDIS_URL=rediss://default:[PASSWORD]@[SECURITY_ENDPOINT].upstash.io:6379
+# REDIS_METRICS_URL=rediss://default:[PASSWORD]@[METRICS_ENDPOINT].upstash.io:6379
+
+# Admin Panel CORS allowlist
+ADMIN_ORIGINS=https://admin.cowatch.grkone.in
 
 # Optional: Media Infrastructure
 YOUTUBE_API_KEY=your_youtube_api_key
@@ -288,11 +304,36 @@ To enable the YouTube search modal inside the media dock:
 
 
 
-### 2. Distributed Redis Tiering
-In production environments with multiple Node.js instances or PM2 clusters, configure dedicated Redis instances in `.env`:
-- `REDIS_CORE_URL`: Manages atomic outbox leases, distributed locks, and rate limit counters.
-- `REDIS_EDGE_URL`: Handles ephemeral presence data, cache lookups, and session tokens.
-- `REDIS_METRICS_URL`: Records aggregate metrics and operational telemetry.
+### 2. Standalone Package Commands
+Each service lives in its own standalone package (`web/`, `admin/`, `server/`, `email-service/`) with no root `package.json`:
+
+```bash
+# Build & typecheck
+npm --prefix web run build
+npm --prefix admin run build
+npm --prefix server run build
+npm --prefix email-service run typecheck
+
+# Key test suites
+node ./server/node_modules/tsx/dist/cli.mjs admin/tests/components.test.ts
+node ./server/node_modules/tsx/dist/cli.mjs server/routes/adminRouter.test.ts
+node ./server/node_modules/tsx/dist/cli.mjs server/routes/roomConfigRouter.test.ts
+node ./server/node_modules/tsx/dist/cli.mjs server/routes/roomLifecycleRouter.test.ts
+node ./server/node_modules/tsx/dist/cli.mjs server/utils/roomPasscode.test.ts
+```
+
+### 3. Distributed Redis Tiering
+Production requires only two Redis instances (and still accepts 3 or 4 separate URLs when configured):
+- `REDIS_CORE_URL`: Distributed leases, locks, pub/sub invalidation, and rate limits (shares with Security when `REDIS_URL` is omitted or matches).
+- `REDIS_EDGE_URL`: Disposable L2 cache, room presence, and 24–48h hourly API metrics/latency (shares with Metrics when `REDIS_METRICS_URL` is omitted or matches).
+- `REDIS_URL` *(optional)*: Dedicated Security / rate-limit Redis instance (must use read-write credentials, never read-only `default_ro`).
+- `REDIS_METRICS_URL` *(optional)*: Dedicated Metrics Redis instance.
+
+### 4. Performance & Low-Latency Room Creation
+- `POST /createRoom` validates input first and executes platform settings lookup, entitlement resolution, and passcode hashing concurrently via `Promise.all()`.
+- Room passcodes use `bcryptjs` cost `10` (existing cost-12 hashes continue verifying transparently).
+- Custom auth sessions (`AUTH_ENGINE=custom`) use a bounded 5s in-memory cache with immediate eviction on logout, session revocation, password reset, and account disable.
+- The web client navigates to newly created rooms via SPA routing (`history.push`) and uploads custom cover photos asynchronously without blocking entry.
 
 ---
 
