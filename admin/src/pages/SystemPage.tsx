@@ -258,11 +258,12 @@ export const SystemPage: React.FC = () => {
 
   const services = useMemo(() => {
     if (!data) return [];
-    return [
+    const lat = data.redis.latencies;
+    const list: Array<{ name: string; state: HealthState; latencyMs: number | null; detail?: string }> = [
       {
         name: "Core Service",
         state: toHealthState(data.api.status),
-        latencyMs: null as number | null,
+        latencyMs: null,
         detail: `Uptime ${formatUptime(data.api.uptimeSeconds)}`,
       },
       {
@@ -271,31 +272,66 @@ export const SystemPage: React.FC = () => {
         latencyMs: data.database.latencyMs ?? null,
         detail: data.database.connections !== undefined ? `${data.database.connections} active connections` : undefined,
       },
-      {
+    ];
+
+    if (data.redis.shared?.securitySharesCore) {
+      list.push({
+        name: "Live & Security Cache",
+        state: toHealthState(data.redis.core),
+        latencyMs: lat?.core ?? null,
+        detail: "Room sync & rate limits",
+      });
+    } else {
+      list.push({
         name: "Live Cache",
         state: toHealthState(data.redis.core),
-        latencyMs: null,
-        detail: `Edge: ${humanStateLabel(toHealthState(data.redis.edge))}`,
-      },
-      {
+        latencyMs: lat?.core ?? null,
+        detail: "Room coordination",
+      });
+      list.push({
         name: "Security Cache",
         state: toHealthState(data.redis.security),
-        latencyMs: null,
-        detail: "Rate limits & abuse shield",
-      },
-      {
-        name: "Email Service",
-        state: toHealthState(data.emailService.status),
-        latencyMs: data.emailService.latencyMs ?? null,
-        detail: data.emailService.status === "healthy" ? "Delivering normally" : undefined,
-      },
-      {
-        name: "Video & Audio",
-        state: toHealthState(data.turn.status),
-        latencyMs: null,
-        detail: data.turn.configured ? "Full relay ready" : "Direct connections only",
-      },
-    ];
+        latencyMs: lat?.security ?? null,
+        detail: "Rate limits & protection",
+      });
+    }
+
+    if (data.redis.shared?.metricsSharesEdge) {
+      list.push({
+        name: "Edge & Metrics Cache",
+        state: toHealthState(data.redis.edge),
+        latencyMs: lat?.edge ?? null,
+        detail: "Fast reads & traffic stats",
+      });
+    } else {
+      list.push({
+        name: "Edge Cache",
+        state: toHealthState(data.redis.edge),
+        latencyMs: lat?.edge ?? null,
+        detail: "Fast reads & presence",
+      });
+      list.push({
+        name: "Metrics Cache",
+        state: toHealthState(data.redis.metrics),
+        latencyMs: lat?.metrics ?? null,
+        detail: "Traffic & timing history",
+      });
+    }
+
+    list.push({
+      name: "Email Service",
+      state: toHealthState(data.emailService.status),
+      latencyMs: data.emailService.latencyMs ?? null,
+      detail: data.emailService.latencyMs !== undefined ? `Checked in ${data.emailService.latencyMs} ms` : undefined,
+    });
+    list.push({
+      name: "Video & Audio",
+      state: toHealthState(data.turn.status),
+      latencyMs: null,
+      detail: data.turn.configured ? "Relay & direct enabled" : "Direct connections only",
+    });
+
+    return list;
   }, [data]);
 
   const onlineCount = services.filter((s) => s.state === "healthy").length;
@@ -583,12 +619,35 @@ export const SystemPage: React.FC = () => {
                 <section className="cw-card">
                   <h2 style={{ margin: "0 0 var(--space-3)", fontSize: "var(--text-md)", color: "var(--text-heading)" }}>Cache Services</h2>
                   <DataSummary
-                    items={[
-                      { label: "Live Cache", value: <StatusBadge value={data.redis.core} label={humanStateLabel(toHealthState(data.redis.core))} /> },
-                      { label: "Edge Cache", value: <StatusBadge value={data.redis.edge} label={humanStateLabel(toHealthState(data.redis.edge))} /> },
-                      { label: "Metrics Cache", value: <StatusBadge value={data.redis.metrics} label={humanStateLabel(toHealthState(data.redis.metrics))} /> },
-                      { label: "Security Cache", value: <StatusBadge value={data.redis.security || "unknown"} label={humanStateLabel(toHealthState(data.redis.security))} /> },
-                    ]}
+                    items={
+                      (() => {
+                        const lat = data.redis.latencies;
+                        const renderBadge = (raw: string | undefined, ms: number | null | undefined) => (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                            <StatusBadge value={raw || "unknown"} label={humanStateLabel(toHealthState(raw))} />
+                            {ms !== null && ms !== undefined && (
+                              <span className="cw-tabular" style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
+                                {ms} ms
+                              </span>
+                            )}
+                          </span>
+                        );
+                        const rows: Array<{ label: string; value: React.ReactNode }> = [];
+                        if (data.redis.shared?.securitySharesCore) {
+                          rows.push({ label: "Live & Security Cache", value: renderBadge(data.redis.core, lat?.core) });
+                        } else {
+                          rows.push({ label: "Live Cache", value: renderBadge(data.redis.core, lat?.core) });
+                          rows.push({ label: "Security Cache", value: renderBadge(data.redis.security, lat?.security) });
+                        }
+                        if (data.redis.shared?.metricsSharesEdge) {
+                          rows.push({ label: "Edge & Metrics Cache", value: renderBadge(data.redis.edge, lat?.edge) });
+                        } else {
+                          rows.push({ label: "Edge Cache", value: renderBadge(data.redis.edge, lat?.edge) });
+                          rows.push({ label: "Metrics Cache", value: renderBadge(data.redis.metrics, lat?.metrics) });
+                        }
+                        return rows;
+                      })()
+                    }
                   />
                 </section>
                 <section className="cw-card">

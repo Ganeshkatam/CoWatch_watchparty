@@ -152,10 +152,18 @@ export const OverviewPage: React.FC = () => {
   const services = data
     ? [
         { name: "Database", ...mapServicePill(data.services.database) },
-        { name: "Live Cache", ...mapServicePill(data.services.redisCore) },
-        { name: "Edge Cache", ...mapServicePill(data.services.redisEdge) },
-        { name: "Metrics Cache", ...mapServicePill(data.services.redisMetrics) },
-        { name: "Security Cache", ...mapServicePill(data.services.redisSecurity ?? "unconfigured") },
+        ...(data.services.redisShared?.securitySharesCore
+          ? [{ name: "Live & Security Cache", ...mapServicePill(data.services.redisCore) }]
+          : [
+              { name: "Live Cache", ...mapServicePill(data.services.redisCore) },
+              { name: "Security Cache", ...mapServicePill(data.services.redisSecurity ?? "unconfigured") },
+            ]),
+        ...(data.services.redisShared?.metricsSharesEdge
+          ? [{ name: "Edge & Metrics Cache", ...mapServicePill(data.services.redisEdge) }]
+          : [
+              { name: "Edge Cache", ...mapServicePill(data.services.redisEdge) },
+              { name: "Metrics Cache", ...mapServicePill(data.services.redisMetrics) },
+            ]),
         { name: "Email Service", ...mapServicePill(data.services.emailServiceConfigured) },
         { name: "Video & Audio", ...mapServicePill(data.services.turnMode) },
       ]

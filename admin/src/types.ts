@@ -77,6 +77,10 @@ export interface OverviewData {
     redisEdge: string;
     redisMetrics: string;
     redisSecurity?: string;
+    redisShared?: {
+      metricsSharesEdge?: boolean;
+      securitySharesCore?: boolean;
+    };
     emailServiceConfigured: boolean;
     turnMode: string;
   };
@@ -562,6 +566,16 @@ export interface SystemHealthData {
     edge: string;
     metrics: string;
     security?: string;
+    latencies?: {
+      core: number | null;
+      edge: number | null;
+      metrics: number | null;
+      security: number | null;
+    };
+    shared?: {
+      metricsSharesEdge?: boolean;
+      securitySharesCore?: boolean;
+    };
     snapshot?: Record<string, unknown>;
   };
   emailService: {

@@ -46,7 +46,7 @@ import type { Room } from "../room.ts";
 import config from "../config.ts";
 import { postgres as defaultPostgres } from "../utils/postgres.ts";
 import { supabaseAdmin as defaultSupabaseAdmin } from "../utils/supabase.ts";
-import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, redisCount, redisEdge, redisSecurity, setCacheKey, RedisMetrics } from "../utils/redis.ts";
+import { coreRedis, edgeRedis, getOrFetch, invalidateCacheKey, l1Cache, metricsRedis, redisCount, redisEdge, redisSecurity, securityRedis, setCacheKey, RedisMetrics } from "../utils/redis.ts";
 import { createAuthRepository } from "../auth/repository.ts";
 import { emitNotificationCreated } from "../notifications/notificationSocketNamespace.ts";
 import {
@@ -916,6 +916,10 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
           redisEdge: edgeRedis.client?.status || "disconnected",
           redisMetrics: metricsRedis.client?.status || "disconnected",
           redisSecurity: redisSecurity.getStatus(),
+          redisShared: {
+            metricsSharesEdge: metricsRedis === edgeRedis,
+            securitySharesCore: !securityRedis.client,
+          },
           emailServiceConfigured: Boolean(config.EMAIL_SERVICE_URL && config.EMAIL_SERVICE_API_SECRET),
           turnMode: config.TURN_HOST && config.TURN_SHARED_SECRET ? "relay" : "stun_only",
         },
@@ -3641,12 +3645,55 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
       checks.database = { status: "unconfigured" };
     }
 
-    // Cache services check
+    // Cache services check — live PING probe with measured latency (deduplicated for shared 2-Redis topology).
+    const probeRedisPing = async (managed: typeof coreRedis): Promise<{ status: string; latencyMs: number | null }> => {
+      if (!managed.client) return { status: "unconfigured", latencyMs: null };
+      if (managed.client.status !== "ready") return { status: managed.client.status, latencyMs: null };
+      const start = Date.now();
+      try {
+        await Promise.race([
+          managed.client.ping(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Ping timeout")), 2000)),
+        ]);
+        return { status: "ready", latencyMs: Date.now() - start };
+      } catch {
+        return { status: "unreachable", latencyMs: Date.now() - start };
+      }
+    };
+
+    const activeSecurityClient = securityRedis.client ? securityRedis : coreRedis;
+    const probeResults = new Map<typeof coreRedis, Promise<{ status: string; latencyMs: number | null }>>();
+    const getProbe = (managed: typeof coreRedis) => {
+      let existing = probeResults.get(managed);
+      if (!existing) {
+        existing = probeRedisPing(managed);
+        probeResults.set(managed, existing);
+      }
+      return existing;
+    };
+
+    const [coreProbe, edgeProbe, metricsProbe, securityProbe] = await Promise.all([
+      getProbe(coreRedis),
+      getProbe(edgeRedis),
+      getProbe(metricsRedis),
+      getProbe(activeSecurityClient),
+    ]);
+
     checks.redis = {
-      core: coreRedis.client?.status || "disconnected",
-      edge: edgeRedis.client?.status || "disconnected",
-      metrics: metricsRedis.client?.status || "disconnected",
-      security: redisSecurity.getStatus(),
+      core: coreProbe.status,
+      edge: edgeProbe.status,
+      metrics: metricsProbe.status,
+      security: activeSecurityClient.client ? securityProbe.status : "unconfigured",
+      latencies: {
+        core: coreProbe.latencyMs,
+        edge: edgeProbe.latencyMs,
+        metrics: metricsProbe.latencyMs,
+        security: activeSecurityClient.client ? securityProbe.latencyMs : null,
+      },
+      shared: {
+        metricsSharesEdge: metricsRedis === edgeRedis,
+        securitySharesCore: activeSecurityClient === coreRedis,
+      },
       snapshot: RedisMetrics.getSnapshot(),
     };
 
